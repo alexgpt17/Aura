@@ -923,6 +923,385 @@ ab5: 34 pages (25 fixtures, 9 snapshots), both themes. 3 rounds in `--scheme dar
   - Archive TintApp and upload.
   - Fill in the review notes and submit.
 
+### Session 9 progress (Nov 20)
+- **Engine tests:** `npm run test:engine` 299/299.
+- **Release build (read only, nothing changed):**
+  - The "Stub auraDebug.js (Release)" phase runs after Resources in `TintExtension Extension`, fails the build if the file is missing, and Archive uses Release. `content.js` reaches the HUD and inspector only through `DBG` (null with the stub).
+  - `AURA_DEBUG_LOGGING = false` in `content.js` and `background.js`; every `console.log` is behind it. Failure-path `console.error`/`warn` stay on. RN `src/storage.js` has 12 ungated `console.log`s (device log only; left).
+  - SafeFrame: `content.js` `applyTheme()` returns in a SafeFrame ad frame and on ad-network hosts (SUBMISSION_READINESS item 1 is done).
+  - Versions: every target is 1.0 (1) through `$(MARKETING_VERSION)`/`$(CURRENT_PROJECT_VERSION)`; a bump only if a build 1 was uploaded before (asked).
+  - PrivacyInfo.xcprivacy in TintApp, the extension and ContentBlocker (and FocusFilter, not embedded); all `NSPrivacyTracking` false, no collected types. No network calls in the app or the extension.
+- **Found:** Settings → Focus Mode ("Automatic Themes") is reachable, but FocusFilterExtension isn't embedded, so the Focus-mode mapping can't work; the time-of-day schedule does (2.1 risk; asked whether to hide the row). The live privacy page (gh-pages) still lists alexmartens1111@gmail.com; `docs/` on main has alxndr.martens@gmail.com.
+- **App Store Connect drafts:** review notes, App Privacy, guideline checklist, screenshot shot list in a Claude doc (https://claude.ai/artifact/6BHrzpZnPapfMeAnKt9q8i).
+
+### A/B vs Session 8c (`32e79a8`), release baseline (ab7)
+Same 34 pages as ab5/ab6 (25 fixtures, 9 snapshots), both themes, Chromium. 2 rounds `--scheme dark` (order alternated) and 1 round `--scheme light`, gated on load < 6; plus 8c-vs-8c and 8d-vs-8d controls.
+- **Layout Δ:** 0 everywhere. **Low-contrast text:** identical (the same 1 element on airbnb-chips dark, google-aimode light, ucdavis-registrar dark in both engines). **Unthemed ms:** 0–6 ms blips in both directions (noise).
+- **Paint differences, all explained (identical in all three pairs, none in 8d-vs-8d):**
+  - `fixture-masks` `.more-partial::before` and `snapshot-reddit-post` 4 × `faceplate-partial::before`: #0E1113 (light scheme: #FFF) → the theme's page color. R-4 pseudo masks.
+  - `fixture-walmart-popup`: card `div.flex` transparent → themed (X-12 inline `var()` fill); both `.BaseHighlight::before` arrows #001E60 → card color (pseudo nubs).
+  - Flake: `snapshot-airbnb` dark active-tab heart, link blue vs pink (dark r1 only; 8c-vs-8c shows the same flip). GitHub icons and the Urban Plates store list didn't flip this time.
+  - `fixture-google-aimode` "DOM differs (141 vs 144)" in some pairs: the fixture's streamed answer/entity panel racing the dump; 8c-vs-8c shows it too. Not comparable, not a difference.
+- **Timing:** totals per run within noise (Aura ms Σ 8c/8d: 14.9/15.2 s, 17.1/14.8 s, 16.7/15.4 s). `snapshot-airbnb` dark max task looked higher in 8d (133/221/136 vs 106/110/107); rerun 5 × alternating at load 2: 8c 108–214 (median 117), 8d 110–174 (median 139), Aura ms medians 1501/1496, settled 2926/2850. Noise. Typing p95 unchanged.
+- No regressions; no engine changes this session.
+
+## Sessions 10–14 — Nov 20/21 phone findings, category fixes, self-directed sweep (release slips to after 14)
+Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Google AI Mode, Amazon, ChatGPT, Target, Booking. Not user-ready; fix by category across all sites, then a self-directed sweep and a perf pass. Session 9's release checks stay done; submission happens in Session 14 (moved from 13 on Nov 21 after the Nov 21 findings added C9/C10).
+
+### Nov 20 findings by category
+| ID | Site / screenshot | What's wrong | Category (engine cause, likely) |
+|---|---|---|---|
+| A-5 (still failing) | Airbnb "Prices include all fees" (0751) | Outlined pill with no fill over listing text | **C1 transparent floating layers**: a frosted/translucent pill, `rgba(255,255,255,.8)` + blur, stripped and never repainted |
+| A-6 | Airbnb "Inspiration…" tab row arrows (0752 vs 0754 light) | White square arrow buttons and a white fade on a dark theme | **C3 fades** + **C2 light controls**: the row's arrow button fill and its fade gradient aren't themed (X-8 covered only the `::before` fade) |
+| X-16 | GitHub ☰ first open after reload (0756/0757) | Safari top and bottom bars white on first open, themed on every later open | **C5 first-interaction lag**: the full-screen panel appears before Aura re-syncs theme-color / tint candidates; the second open hits the cached paint |
+| X-17 | GitHub "Approve and merge" chapter pill (0758) | A light progress fill sweeps under white text | **C2 light controls**: an animated inner fill element (width/transform transition) keeps its light fill under themed text |
+| X-18 | GitHub "Next chapter" tooltip (0758) | Dark vertical bar through the tooltip text | **C1/C3 pseudo nubs**: possibly the 8d nub fix painting a stretched pseudo. **Check 8c vs 8d first; if it's an 8d regression, it's the top fix** |
+| X-19 | GitHub lower section (0758/0759) | Light grid section stays light on dark | **C4 backgrounds**: a section filled only by a background-image pattern on a light base, kept as "decorative image" |
+| X-20 | GitHub X / Amazon menu X (0757, 0763) | Purple/blue square around the close button | **C6 Aura's own rule**: `:focus-visible { outline-color: var(--aura-link) }` (content.js ~1294) brands focus rings that programmatic focus triggers on touch |
+| G-9 | Google AI Mode, first composer open (0762, 0765) | Strip under the composer isn't themed until reopened; composer shows Google's gray until typing | **C5 first-interaction lag**: composer and band mount or restyle on focus; Aura themes them only on a later pass |
+| G-10 | Google AI Mode, sometimes (0766) | Theme-color curtain over the whole page for ~1 s after opening the composer | **C1 layers**: the page dim (`.lgo9kc`, `#000` + opacity transition) painted with the theme color mid-transition → opaque curtain |
+| AM-1 | Amazon search suggestions (0769/0770/0778) | Dropdown transparent; suggestions overlap the nav text | **C1 transparent floating layers** (absolute dropdown, no z-index role) |
+| AM-2 | Amazon search button (0769) | Grey square; magnifier invisible | **C2 light controls** / icon: the icon is a sprite or background-image (or dark SVG) on a themed fill |
+| AM-3 | Amazon search field edges (0769) | Blue corner slivers at the left edge | **C4**: the field's border-radius / gradient border is partially themed |
+| CG-1 | ChatGPT ☰ (0771/0772) | Theme flashes, then ChatGPT's own dark sidebar (#212121) and coral links take over | **C7 site's own dark CSS + late-mounted drawer**: token-based surfaces (`--sidebar-surface` etc.) beat Aura's sheet after hydration |
+| TG-1 | Target sticky filter chips (0773, 0775) | White arrow disc + fade over the chips; the sticky row goes see-through over products | **C2 + C3** and **C1 sticky** |
+| TG-2 | Target "Label info" accordion (0774) | Expanded/active row light (#f5f6f7) with light text | **C2 stateful fills**: an `[aria-expanded]` active-row fill isn't decided |
+| TG-3 | Target "Show more" fade (0774) | Grey glow fade around the clipped text | **C3 fades** (the gradient fade of a collapsed block) |
+| BK-1 | Booking "Done" (0777) | Disabled light button, light text | **C2 disabled controls**: no `:disabled` / `aria-disabled` handling exists in content.js |
+| Perf | Amazon, Reddit, AI chat typing; first-load theming | Slight input lag; theme load could be faster | **C8 performance** |
+
+### Category fixes (rules apply on every site, no per-site code)
+- **C1 Transparent floating layers.** Popups, dropdowns, tooltips, frosted pills, sticky rows, page dims.
+  - An absolute or fixed layer that overlaps text and has authored paint (solid, translucent, or backdrop-filter) keeps an opaque themed fill.
+  - Translucent dims and scrims stay dims: never theme-color an element whose opacity is transitioning, or whose authored color is black/white at alpha.
+  - Reuse the authored-paint probe and layer engine from Sessions 4/8b (`visitStickyElement`, the overlay pass, hanging-popover rules).
+- **C2 Light controls on dark themes.** One decision path for every control-like element.
+  - Covers buttons, chips, discs, arrows, active/expanded rows, progress fills and disabled states.
+  - Rule: if the fill is light and the text or icon would be light, either theme the fill (keeping it distinct from its container) or keep the authored text color.
+  - Extend `settleButtons` / `settleAddedButtons` with `:disabled` / `aria-disabled`, `[aria-expanded="true"]` / `[aria-selected]` / `[aria-current]` rows, and animated inner fill elements.
+- **C3 Fades and gradients.**
+  - Every gradient whose stops go to a light color, or to the page's authored background, re-targets the themed color behind it: element fades, `::before`/`::after` fades, collapsed-content "show more" fades, carousel-edge fades.
+  - Generalizes `settlePseudoMasks` and the X-8 fade visitor to element gradients and to the controls that carry the fade.
+- **C4 Backgrounds and patterns.** A large section whose base color is light and whose image is a repeating pattern (grid, dots) gets the theme base, with the pattern kept at reduced contrast or dropped. Field borders and gradient borders are themed in full or not at all.
+- **C5 First-interaction lag.**
+  - Whatever appears on the first open, focus or expand is themed in the same frame. Extend the added-node fast path (8d `settleAddedButtons`) to added layers, attribute/class flips on open (`aria-expanded`, `open`, `hidden` removal) and focus.
+  - Re-sync theme-color and tint at once when a full-screen layer appears.
+  - Pre-theme hidden-but-present menus during idle time so the first open is already painted.
+- **C6 Focus rings.** Stop branding `:focus-visible` outlines. Keep the site's outline but swap its color only when it would be invisible on the themed background. A one-rule change.
+- **C7 Sites with their own dark CSS.**
+  - Read the site's design tokens on `:root` and on drawer roots (`--*-surface`, `--bg-*`) and override them with themed values at the same specificity, re-applied when the site toggles its theme class.
+  - Fall back to the per-surface paint path when no tokens exist.
+- **C8 Performance.**
+  - Input: typing-path profile on Amazon, Reddit and ChatGPT shapes. Aim for zero Aura work per keystroke outside the edited subtree, and coalesce contrast work on input to idle time.
+  - Load: measure cache-hit first paint and time to settled on snapshots. Precompute the first-screen pass from the per-site cache, and start the shadow-root slices earlier.
+  - Gate: typing p95 and load must not regress on any page in A/B.
+- **C9 Icon contrast (added Nov 21; RL-1, DP-2).**
+  - Small icons (≲ 48 px): an inline `<svg>` whose shapes resolve to one non-`currentColor` fill/stroke, or a `mask-image`/`-webkit-mask` icon with a solid `background-color`.
+  - Under 3:1 against the themed backdrop (`effectiveBg`) → the theme text color (the link color inside a link).
+  - Skip multi-color marks via `svgShapesLookMultiColor` (content.js ~2919); never touch `<img>` (pass 3g owns logos); keep brand icons that already pass 3:1.
+  - Small-surface pass; pure decision in `themeHeuristics.js` with unit tests; fixture + A/B.
+- **C10 Scrims and dims (added Nov 21; G-10).** A dim keeps its authored alpha and opacity transition; only its color becomes a dark shade of the theme (`color-mix` of `--aura-bg` toward black). Never opaque (Nov 20 curtain), never left plain gray (Nov 21).
+
+### Sessions (each: live DOM read, then fix by category, then fixtures, then A/B vs the previous commit, then a phone check; commit when the user says)
+- **Session 10: user-found issues, C1 + C2 + C6 (the biggest visible share).**
+  - Live phone-shaped DOM for Airbnb, Amazon, Target, Booking, GitHub.
+  - First, X-18 8c-vs-8d bisect. Then build fixtures that model each case, both schemes.
+- **Session 11 (re-planned Nov 21): the top remaining user-visible issues.** Commit Session 10 first (baseline).
+  - C5 first interaction: G-9 (mount/focus must do what blur does), CG-1a (link → text color flash; decide nav/menu links in the first pass), X-16 (GitHub first-open tint).
+  - C10 scrims: G-10.
+  - C7 + C3: CG-1b (ChatGPT drawer tokens, header/footer band and its gradient fade, gray circles).
+  - C1: AM-1 (read Amazon's mobile markup in Chrome at ~400 px, mobile UA if needed; else ask the user for a phone Web Inspector capture); recheck AM-2/AM-3.
+  - DP-1 if the S10 build doesn't already fix it.
+  - Harness: the "first interaction" scenario (open → dump → close → reopen → dump; the dumps must match) and a tint probe on first open.
+- **Session 12: C3 fades + C4 backgrounds + C9 icons.**
+  - TG-3, X-19, the gradient-fill half of DP-1; RL-1, DP-2.
+  - New sweep detectors: dark icons on dark themes, light gradient stops on dark themes.
+- **Session 13: self-directed sweep + C8 performance.**
+  - Live harness (iPhone 15 Pro profile, dark and light scheme, logged out, view-only) over TEST_SITES plus N-1…N-25 (~50 sites). **Live-capture approval ends with Session 12: ask the user to extend it at the start of Session 13.**
+  - Detectors: text-over-text overlap; light fill under light text / bright control areas (`lowContrast`, extended); light gradient stops; dark icons; first-open vs reopen mismatch; flash frames.
+  - Triage into categories, fix the top ones, re-sweep. Then the perf pass with before/after numbers.
+- **Session 14: regression pass + release.**
+  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split).
+  - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Release likely early to mid December.
+
+### Session 10 (Nov 20–21): C1 + C2 + X-18. Done, A/B clean; not committed (phone check next). Baseline `b66faa4` (worktree `../Aura-s9`)
+**Reads:**
+- Live, dark scheme, Playwright iPhone profile: snapshots `github-home` (and `-menu`), `airbnb-explore`; `snapshot.js` now also saves `<name>.live.png`.
+- Amazon, Target and Booking answer Playwright with bot checks, so they were read in your Chrome at 500 px instead (desktop markup).
+- New fixtures: `fixture-reveal` (TG-1, A-5, AM-1) and `fixture-controls` (A-6, X-17, X-18, BK-1, TG-2). New harness action `hover` (`:hover` without focus, as iOS leaves it after a tap).
+
+**Causes and fixes (all general, none per site):**
+- **X-18 "Next chapter" bar (not an 8d regression; 8c draws the same bar):**
+  - Primer Brand's `[popover]` tooltip draws its body and arrow with `border-image: conic-gradient(var(--c)) fill` plus `clip-path`, over a background of the same color.
+  - Aura repainted only the background (through the inline-highlight writer, which took the `<span>` for a highlighted word), so the arrow's 1em fill column stayed.
+  - Fix: the inline-highlight writer skips overlay elements. `syncOverlayBorderImages` gives an overlay that has a gradient border image its themed fill (only those elements, so ordinary bordered dialogs keep their border color).
+- **A-6 Airbnb row arrows, Target's arrow disc:**
+  - The row fade is the arrow button's own `::before`, which Aura already themed. The button itself, filled with the fade's opaque color (white), stayed white.
+  - Fix: the fade's host control, when it's filled with the fade's color, takes the same themed color, and its icon the theme text (a pseudo-sheet rule behind the probe guard).
+- **A-5 Airbnb pill, TG-1 Target sticky chips:**
+  - Fixed/sticky layers that start at `opacity: 0` / `visibility: hidden` were skipped as "hidden", then revealed by an attribute flip the observer doesn't watch (Target: `data-enabled`).
+  - Fix: hidden layers are decided as if shown; the paint is invisible until the reveal.
+- **X-17 GitHub chapter pill:**
+  - The progress band (absolute, inset 0, z-index −1, a constant light gray even in GitHub's dark CSS) was taken for a popup and painted on its own, or cleared by the bright pass.
+  - Fix: layers inside a control belong to `settleButtons`. A band gets a shade apart from the control's final fill when Aura fills the control or when the band would fight its label (`controlLayersFor`).
+- **Stripped or repainted control fills (fixture: GitHub's round "Next chapter" button, a `role=button` "Search" div, Target's disc):**
+  - The button pass decided the text against the authored fill while another rule had removed or replaced it (the layout strip clears `div` fills; the bright pass clears icon-only white buttons; the fade-host rule): black text on the theme.
+  - Fix: text is decided against what actually shows.
+- **TG-2 tapped accordion:**
+  - iOS keeps `:hover` on a tapped control and doesn't focus it, so a light hover fill appeared with no mutation.
+  - Fix: `pointerup` re-decides the control after the hover applies, reading fresh paint.
+  - Also: the authored-paint cache key now includes state attributes (`aria-expanded/selected/current/pressed/checked`, `disabled`, `data-state`, `open`). A state change without a class change used to return the old state's paint, one cause of "only right after an interaction".
+- **AM-2 Amazon magnifier (and likely AM-3):**
+  - An old Amazon `SITE_FIXES` rule painted `.nav-input` with a surface fill. That class also covers the transparent submit `<input>` laid over the magnifier sprite, so the icon was hidden.
+  - Fix: narrowed to text inputs. (Editing an existing site rule, not adding one.)
+
+**A/B vs `b66faa4` (ab8):**
+- **Setup:** 39 pages (TEST_SITES fixtures and snapshots, plus `fixture-reveal`, `fixture-controls`, `snapshot-github-home(-menu)`, `snapshot-airbnb-explore`), both themes. 2 rounds `--scheme dark` (order alternated) and 1 round light, load-gated, plus an s9-vs-s9 control.
+- **Layout Δ:** 0 everywhere.
+- **Low-contrast text:** only down (`fixture-airbnb-chips` 1→0, `fixture-controls` 3→0). Urban Plates 11 in one round: the known store-list flake.
+- **Paint differences, all explained:**
+  - The fixes: fixtures, Airbnb row arrow + icon, GitHub chapter band, LogoSuite pause button text.
+  - Hidden layers now pre-painted at opacity 0:
+    - Target bar and Airbnb pill (fixture).
+    - GitHub's closed header dropdowns and menu backdrop (theme color, or their own authored black in GitHub's dark CSS as a "scrim").
+    - Wikipedia's closed `#mw-mf-page-left`.
+    - Google's page dim `.lgo9kc`, which keeps its authored `#000` (identical look).
+  - Flakes: the Airbnb heart, the GitHub icons.
+- **Timing:**
+  - The first A/B showed `snapshot-reddit-post` +69…+292 ms Aura time. Causes: the border-image step (a style read over every overlay, ~90 ms/pass) and the button layer scan.
+  - Fixed: the step now reads only open popovers, the layer scan checks structure first, and `probeKey` skips elements with no other attributes.
+  - Re-measured alternating:
+    - Reddit snapshot medians 897 vs 886 ms (dark) and 966 vs 940 ms (light).
+    - `fixture-hydration` 557 vs 543 ms; `fixture-late-text` 676 vs 674 ms.
+    - Typing p95 the same (30–34 ms).
+  - A final full round after these trims: no paint change against the ab8 s10 round except the two flakes.
+
+**Phone check (Session 10):**
+- Dark, light and split: A-5, A-6, X-17, X-18, TG-1 (sticky row and its disc), TG-2 (tap "Label info"), AM-2/AM-3 (magnifier, field corners), BK-1, plus the regression rows W-1, A-1…A-4, R-1…R-4, X-11/X-12, G-1…G-7.
+- X-20: compare with Aura off for that site.
+- AM-1 and BK-1 are unconfirmed shapes: a screenshot if they still fail.
+
+**Not reproduced / deferred:**
+- **AM-1:** the dropdown is opaque in the fixture; the phone's mobile markup is unknown (Playwright gets a bot wall).
+- **BK-1:** Booking's mobile "Done" isn't in the desktop picker. The fixture's disabled buttons are readable, and the faint span label matches Aura-off. Phone recheck.
+- **X-20:** the close-button ring is the site's focus outline after programmatic focus, which Aura recolors to the link color. Check with Aura off for that site before changing it.
+- **Session 11 items:** X-16, X-19, G-9, G-10, CG-1, TG-3.
+
+### Nov 21 phone results (Session 10 build, plus two sites from the pre-S10 build)
+- **Session 10:** the user reports the fixes look right except Amazon's search bar. Rows A-5, A-6, X-17, X-18, TG-1, TG-2 marked ✓ pending a per-row confirm; BK-1 still a guess.
+- **AM-1 still failing** (mobile suggestions see-through). AM-2/AM-3 unclear ("except for amazon (search bar)"): recheck.
+- **G-9 clarified (IMG_0783):** the composer and bottom toolbar keep Google's gray until the box is focused and then **left**: blur re-themes, mount and focus don't.
+- **G-10 changed (IMG_0783):** the dim behind the open composer is plain gray, not a theme shade → new category C10.
+- **CG-1 clarified (IMG_0787 → 0788):** (a) items flash the theme's link color (coral), then the text color (cream); (b) header and footer bands keep ChatGPT's #212121 with a gradient fade into the themed purple; search and gear circles gray.
+- **DP-1 new (depop.com, IMG_0779, pre-S10 build):** selected "Buy" pill is a light gradient under white text. Recheck on the S10 build first.
+- **DP-2 / RL-1 new (depop.com IMG_0779, ralphlauren.com IMG_0780):** dark icons on the black theme (Depop's gray feature icons; Ralph Lauren's navy header icons) → new category C9.
+- Expected: G-9, G-10 and CG-1 were Session 11 work and unchanged by Session 10. Sessions re-split into 11–14 (above).
+
+### Decisions (Nov 20)
+- **Release:** slips until after Sessions 10–13 and a clean phone pass (likely early December); Nov 23 is missed.
+- **Live capture:** approved for all of Sessions 10–12. Playwright iPhone profile outside the sandbox, plus Claude in Chrome for Google and Walmart. Logged out, view-only actions, no forms. Record this in the harness memory note.
+- **Sweep:** TEST_SITES plus N-1…N-25 (~50 sites). I fix low-risk categories on my own with A/B proof and report after; anything risky is listed for the user's decision.
+- **Still open, for Session 14:** build number (was a build 1 uploaded before?), Focus Mode row (hide or keep), privacy page email on gh-pages.
+
+### Rules (unchanged)
+- Fix by category, no per-site rules, layout Δ 0. No engine edits during an A/B.
+- Live capture outside the sandbox is approved for Sessions 10–12 only (logged out, view-only); ask again after that. Never sign in or submit forms.
+- Anything risky is proposed for v1.0.1. Commit locally only, when told.
+
+### Verification
+- `npm run test:engine` plus new unit tests for the C2 disabled/expanded decision and C6.
+- Per session: the harness A/B against the previous commit in `--scheme dark` and light (≥ 2 alternating rounds, load-gated). Every paint difference explained; layout Δ 0; typing p95 and load not worse.
+- New fixtures for each finding, each failing on the old engine and passing on the new.
+- Session 13: the sweep's detector counts before and after.
+- Phone check of the new TEST_SITES rows (A-5, A-6, X-16…X-20, G-9, G-10, AM-1…3, CG-1, TG-1…3, BK-1, DP-1, DP-2, RL-1) after each session.
+
+
+## After Session 9: untested-site sweep (v1.0.1)
+Planning only (written Nov 20, no engine work, nothing captured). These are sites not yet in TEST_SITES.md, ranked by how likely they are to break under Aura and how often iPhone users open them. The risk comes from failure categories the engine has already hit (root causes #1–#8 and Sessions 3–8d). High-priority rows are also in TEST_SITES.md as untested `N-` rows. Logged-in flows are for **you** on the phone; never sign in or submit anything for a test.
+
+**Category keys:**
+- **SD** shadow DOM / web components (R-1, X-9; pseudo masks in shadow roots are still open)
+- **CJ** CSS-in-JS / hashed classes (no stable selectors; authored-paint probe only)
+- **IV** inline `var()` fills (X-12)
+- **PM** pseudo-element masks, nubs and fades (R-4, X-8, tooltip arrows)
+- **ST** sticky/fixed headers and bottom bars (R-1, A-2/A-3, U-1, G-5)
+- **MO** modals, sheets, cookie/consent banners (A-1, R-3, B-2, G-4)
+- **SPA** hydration-heavy SPAs and infinite feeds (Load-6, typing lag #1, late text 6-1)
+- **DM** site's own dark-mode CSS (G-6, R-4; iPhone in dark mode)
+- **CV** canvas, map, video or editor surfaces (X-3 curtain risk)
+- **GR** gradients and background images (G-6 stops, X-10, B-3 blends)
+- **IF** iframes and embeds (ad SafeFrames, payment and login frames)
+- **FL** forms and floating labels (F-1, F-2, F-4)
+- **LG** logos and brand colors (light buttons on dark #5, B-1)
+
+**Priority:** high = top-traffic site that hits 2 or more categories with a known open edge; med = popular, 1–2 categories; low = niche or mostly static.
+
+### Search and reference
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| bing.com | Search with Copilot answer; tap into Copilot chat; images tab | CJ, GR, ST, SPA, DM | Copilot answer card gradients and fades (the G-6 shape); sticky tab bar see-through; chat composer lag | high |
+| duckduckgo.com | Results page; scroll for infinite results; settings sheet | DM, ST, MO | Own dark theme fights the theme (DM); "Install the app" bottom sheet scrim | med |
+| google.com/maps (web) | Already X-3 (curtain). Add: place sheet dragged up, directions panel | CV, ST, MO | Bottom place sheet transparent over the map; light buttons on the sheet | med |
+| news.google.com | For You feed, a full-coverage story | SPA, ST, CJ | Late text in a hydrating feed; sticky topic tabs | med |
+| translate.google.com | Type text; open the language picker | FL, MO, ST | Language picker sheet see-through; textarea vs result card contrast | med |
+| britannica.com | Article with the ad rail and sticky "Ask" bar | IF, ST, GR | Ads painted (IF), hero gradient over image | low |
+| dictionary.com / merriam-webster.com | A word page | IF, ST, MO | Ad iframes, consent sheet, sticky word header | low |
+| imdb.com | Title page; cast list; trailer | CV, GR, ST, LG | Yellow brand buttons with light text (#5); hero gradient over poster | med |
+| fandom.com | Already W-3 (menu). Add: article with the video player and the sticky bottom ad | CV, IF, ST | Floating video player and sticky ad bar painted or curtained | med |
+| quora.com | Answer page logged out; the sign-in wall | MO, SPA, CJ | Login wall: solid curtain instead of a scrim, or the card goes see-through | med |
+
+### Email and productivity
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| outlook.live.com (mobile web) | Inbox, open a mail, compose (don't send) | SPA, CJ, IF, ST, FL | Mail body iframe themed or not; Fluent UI hashed classes; compose toolbar light buttons | high |
+| mail.yahoo.com / yahoo.com | Home feed; a mail | IF, SPA, ST, GR | Heavy ads (IF); homepage hero gradients; sticky header | med |
+| proton.me/mail (web) | Inbox | DM, SPA, SD | Own dark theme; composer | low |
+| docs.google.com (Docs editor, viewing a doc) | Open a doc in view mode; open comments | CV, CJ, MO | Canvas-rendered page in newer Docs: theme behind a white canvas page or a curtain; comment sheet | high |
+| docs.google.com/spreadsheets | Open a sheet view | CV, ST | Canvas grid with themed chrome mismatch; frozen-row header transparency | med |
+| drive.google.com | File list; ⋮ menu on a file; preview a PDF | CJ, MO, CV, ST | Bottom action sheet see-through; PDF viewer curtain | med |
+| notion.so (public page) | A public Notion page; toggles, callouts, tables | CJ, IV, SPA | Callout and colored-block fills set inline (`background: var()`/rgba): X-12 shape; light code blocks | high |
+| office.com / onedrive.live.com | Home; open a Word doc in the browser viewer | IF, CV, CJ | Viewer iframe; canvas page; Fluent UI | med |
+| calendar.google.com | Month and day views; open an event | CJ, ST, MO | Event chips' colors (brand-colored fills with white text) flattened; event sheet | med |
+| icloud.com | Mail/Notes web after sign-in | SD, SPA, CJ | Web components (SD); sidebar transparency | low |
+| trello.com / asana.com public board | A board | GR, CJ, ST | Board background images under lists (X-10 rule might drop them); card labels | low |
+| canva.com | Home and an editor (view) | CV, CJ, MO | Editor canvas curtain; template thumbnails darkened | low |
+| dropbox.com | File list, preview | CV, MO | Preview overlay | low |
+
+### AI chat apps
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| chatgpt.com | Logged-out chat; type a long prompt; streaming answer; code block; the sign-up sheet | SPA, DM, ST, MO, FL | Typing lag in the composer (#1); streaming text late-colored (6-1); composer pill and bottom fade (the G-5/G-6 shapes); own dark CSS | high |
+| gemini.google.com | Chat, streaming answer, the composer | SD, SPA, DM, GR | Google web components (SD); composer band and fade like G-5/G-8; gradient "sparkle" text | high |
+| claude.ai | Logged-out landing; chat if signed in | SPA, DM, ST | Composer and bottom fade; code blocks | med |
+| perplexity.ai | Ask a question; sources carousel; follow-up | SPA, ST, PM, DM | Carousel edge fades (X-8); sticky follow-up bar | high |
+| copilot.microsoft.com | Chat; voice button | SPA, GR, CJ | Gradient backgrounds; composer | med |
+| character.ai / poe.com | A chat | SPA, ST | Bubble fills; composer lag | low |
+
+### Social
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| instagram.com (web) | Feed; a post; the "Open app" banner and login sheet | SPA, MO, ST, CJ, CV | Login nag modal: curtain vs scrim (A-1 shape); sticky top bar; video posts | high |
+| facebook.com (m.facebook.com) | Feed, a group, comment sheet (don't post) | SPA, CJ, ST, MO, IV | Hashed classes everywhere; comment sheet as a bottom sheet; inline var fills; typing in comments | high |
+| x.com | Already X-1 (white slabs). Add: open a post's replies; the login wall; image viewer | SPA, ST, MO, DM | Own dim/dark CSS; image viewer opacity; sticky "Sign up" bottom bar | high |
+| tiktok.com (web) | For You; a video page; comments sheet | CV, MO, ST, SPA | Full-screen video curtain; comments sheet see-through; "Open TikTok" banner | high |
+| threads.net | Feed, a thread | SPA, CJ, PM | Thread connector lines and masks (the R-4 shape) | med |
+| linkedin.com | Feed logged out; a job post; the sign-in modal | MO, ST, SPA, LG | Sign-in sheet; blue brand buttons; sticky bottom "Join" bar | med |
+| pinterest.com | Home grid; a pin; login wall | MO, GR, SPA | Masonry images darkened; login wall curtain | med |
+| bsky.app | Feed; a thread | SPA, DM, PM | Thread connectors; own dark theme | low |
+| discord.com (web) | Landing; a channel if signed in | DM, GR, SPA | Already dark site; brand gradients | low |
+| tumblr.com | Dashboard; a post | SPA, CV | Embedded media | low |
+| nextdoor.com | Feed | MO, SPA | Login sheet | low |
+
+### Video and streaming
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| m.youtube.com | Already X-1 (slabs). Add: a watch page, the description sheet, comments sheet, Shorts | CV, MO, SD, DM, ST | Engagement panels (bottom sheets) see-through; Shorts overlay text; own dark CSS; web components | high |
+| netflix.com (web) | Logged-out landing; FAQ accordion | GR, LG, FL | Hero image gradient; red brand button | med |
+| twitch.tv | A live channel; chat | CV, SPA, DM | Player curtain; chat late text | med |
+| hulu.com / disneyplus.com / max.com | Landing pages | GR, LG, MO | Hero gradients over art; cookie banners | low |
+| spotify.com (open.spotify.com) | A playlist page; the sign-up bar | DM, GR, ST | Album-colored header gradient; bottom sign-up bar | med |
+| vimeo.com | A video page | CV, IF | Embedded player | low |
+
+### News
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| cnn.com | Homepage, an article with video, the cookie/consent sheet | IF, CV, MO, ST | Ads repainted (SafeFrame check covers only SafeFrame); sticky video player; consent sheet curtain | high |
+| nytimes.com | An article; the paywall/regwall sheet | MO, ST, IF | Paywall gradient fade over article (the G-6 fade shape) and the sheet; sticky header | high |
+| foxnews.com | Homepage, article | IF, ST, CV | Ads; sticky video | med |
+| bbc.com / bbc.co.uk | Article; consent | MO, ST, LG | Consent sheet; sticky header | med |
+| washingtonpost.com | Article, regwall | MO, GR | Fade over article; sheet | med |
+| apnews.com / reuters.com | Article | IF, ST | Ads, sticky header | med |
+| usatoday.com / local news (Gannett) | Article | IF, MO, CV | Ad iframes, autoplay video, interstitial | med |
+| theguardian.com | Article; the "support us" banner | MO, GR, ST | Bottom contributions banner opacity | low |
+| medium.com | An article; the member wall | MO, ST, DM | Gradient fade over the article end; sign-up sheet | med |
+| substack.com | A post; the subscribe pop-up | MO, FL | Subscribe modal card; email field label | low |
+
+### Shopping
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| target.com | Home; a product; the cart drawer (no checkout) | CJ, IV, MO, ST, LG | Red brand buttons; cart side sheet; inline var fills (design tokens like Walmart) | high |
+| ebay.com | Search; a listing; image viewer | GR, MO, LG, ST | Image viewer opacity; filter sheet; light buttons | high |
+| etsy.com | Search; a listing; the filter sheet | MO, CJ, GR | Filter bottom sheet see-through; product photos darkened (B-3) | med |
+| costco.com | Home; product | IF, ST | Sticky header; promo banners | med |
+| bestbuy.com | Product; the location/store pop-up | MO, PM, ST | Popover with arrow nub (X-12 shape) | med |
+| homedepot.com / lowes.com | Product; store picker | MO, ST, PM | Store picker sheet; tooltip nubs | med |
+| shein.com / temu.com | Home; a product; the coupon pop-ups | MO, GR, CJ, SPA | Stacked promo modals: curtain or see-through; spin-wheel canvas | high |
+| nike.com | Product; size picker | MO, GR, LG | Size grid button states lost (F-1-like); bottom sheet | med |
+| apple.com | iPhone page; Buy flow (no purchase) | GR, CV, ST | Gradient text and video sections; sticky product nav (frosted) | med |
+| sephora.com / ulta.com | Product; reviews | MO, IF, CJ | Review widget iframes; swatches lose their colors | med |
+| instacart.com | Store page; cart sheet | MO, SPA, ST | Cart sheet; sticky search | med |
+| wayfair.com / ikea.com | Product; image zoom | GR, MO | Photo blends (B-3) | low |
+| zillow.com / redfin.com | Map search; a listing | CV, ST, MO | Map curtain; listing photo carousel controls | med |
+| craigslist.org | List; a post | — | Plain HTML, low risk | low |
+
+### Food delivery and restaurants
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| doordash.com | Address entry sheet; a store; item sheet (no order) | MO, FL, ST, CJ | Item bottom sheet see-through; floating labels on address field (F-2) | high |
+| ubereats.com | Store; item modal | MO, CJ, ST | Same shapes, Uber's Base Web hashed classes | high |
+| grubhub.com | Store; item | MO, FL | Item modal | med |
+| starbucks.com | Menu; sign-in prompt | MO, LG | Green brand buttons; sheets | low |
+| chipotle.com / mcdonalds.com | Order flow to the menu | MO, ST, GR | Category sticky bar (U-1 shape); hero images | med |
+| opentable.com / yelp.com | Restaurant page; booking widget | IF, MO, CV | Map embeds; booking sheet | med |
+
+### Travel
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| booking.com | Search; results; a property; date picker | MO, ST, FL, PM | Date picker sheet; sticky filters; tooltip nubs; "Genius" sign-in modal | high |
+| expedia.com | Search form; results | FL, MO, ST | Floating labels on search fields; date picker | high |
+| united.com / delta.com / southwest.com | Flight search; a fare grid | FL, ST, MO, LG | Fare-class grid colors flattened; floating labels | med |
+| tripadvisor.com | A hotel; reviews | MO, IF | Login wall; ads | med |
+| kayak.com / google.com/travel | Results | ST, MO | Sticky filter bar | low |
+| uber.com / lyft.com (web) | Ride request page | CV, FL | Map curtain | low |
+
+### Banking and finance (read-only, never sign in for a test)
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| chase.com | Public homepage and the sign-in page (don't type) | FL, IF, LG, MO | Floating labels on the login fields (F-4 shape); login iframe | high |
+| bankofamerica.com / wellsfargo.com | Public homepage and sign-in page | FL, LG, GR | Same; brand gradients | med |
+| paypal.com | Login page (don't type) | FL, LG | Floating labels | med |
+| venmo.com / cash.app | Landing | GR, LG | Brand gradients | low |
+| robinhood.com / finance.yahoo.com | A stock page | CV, ST | Charts are canvas/SVG: line colors and fills lost or curtain | med |
+| coinbase.com | A price page | CV, GR | Chart; gradients | low |
+| irs.gov | Pay page; forms list | FL, ST | Gov design system | low |
+
+### School and university portals
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| canvas.instructure.com (your school's Canvas) | Dashboard; a course; a quiz page view; the mobile ☰ | ST, MO, IF, CJ | Course cards' colored headers (inline styles) flattened; embedded LTI iframes; sticky header | high |
+| Google Classroom (classroom.google.com) | Stream; an assignment | SD, CJ, ST | Class banner images (X-10 rule); Google components | med |
+| blackboard / D2L / Moodle (whichever you use) | Course home | ST, IF, FL | Frames, legacy tables | med |
+| quizlet.com | A set; flashcards | CV, MO, GR | Flip-card surfaces; sign-up wall | med |
+| khanacademy.org | A video and an exercise | CV, FL, IF | Exercise input fields; math rendering | low |
+| chegg.com / coursehero.com | A page with the paywall blur | MO, GR | Blurred-content overlays treated as scrims | low |
+| ucdavis.edu (other than X-13/X-14) | schedulebuilder, my.ucdavis.edu | ST, FL, LG | Pastel headers (X-13 shape) | med |
+
+### Government, health, weather, sports
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| dmv.ca.gov / usa.gov / ssa.gov | A service page; alert banners | ST, LG, MO | Gov alert banners (yellow/red) with white text flattened (X-13 shape) | med |
+| healthline.com / mayoclinic.org | Article; ad rail | IF, ST, GR | Ads; hero gradients (the WebMD X-10 shape) | med |
+| mychart (your provider) | Login page (don't type) | FL, MO | Floating labels | med |
+| cvs.com / walgreens.com | Pharmacy page; store picker | MO, PM, LG | Popovers with nubs | low |
+| weather.com | Today; hourly; radar | CV, IF, GR, ST | Radar map curtain; heavy ads; gradient hero | high |
+| accuweather.com / weather.gov | Forecast | GR, IF | Ads; condition icons | low |
+| espn.com | Scores; a game page; the live gamecast | SPA, CV, ST, LG | Team-colored score bugs flattened (white text on team color); sticky score strip; live updates late-colored | high |
+| nfl.com / nba.com / mlb.com | Scores; a game | LG, ST, CV | Team colors; video | med |
+| bleacherreport.com / theathletic.com | Feed | SPA, MO | App banner sheet | low |
+
+### Forums and developer sites
+| Site | What to open | Stresses | Likely to go wrong | Pri |
+|---|---|---|---|---|
+| stackoverflow.com | A question with code blocks; the cookie banner | MO, LG, DM | Code-block contrast; consent sheet | med |
+| developer.mozilla.org | A reference page; the sidebar | DM, ST | Own dark theme; sticky sidebar toggle | low |
+| github.com (beyond X-1/X-7/X-8) | A file view with syntax highlighting; a PR diff | CV, DM, ST | Diff red/green rows flattened; syntax colors lost on dark themes | med |
+| discourse forums (any) | A topic | SPA, ST | Sticky topic header | low |
+| news.ycombinator.com | Front page | LG | Orange bar; low risk | low |
+| apps.apple.com | An app page | GR, ST | Gradient headers; screenshots darkened | low |
+
+### Optional before submitting (your call)
+Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.com (composer typing + streaming), m.youtube.com watch page (description and comments sheets), instagram.com (login nag modal), facebook.com feed, target.com product + cart drawer, doordash.com store + item sheet, booking.com search + date picker, cnn.com article (ads, sticky video, consent), espn.com scores, docs.google.com doc in view mode. They're N-1…N-10 in TEST_SITES.md. A failure here is v1.0.1 material unless it's a crash, a full-page curtain or unreadable text on a whole page.
+
 ## Session log
 - **Session 1 (Oct 22):**
   - Audit and root causes, this plan, and TEST_SITES.md.
@@ -982,6 +1361,8 @@ ab5: 34 pages (25 fixtures, 9 snapshots), both themes. 3 rounds in `--scheme dar
 - **Nov 19 phone check of 8c:** G-6 and F-2 passed, lag better; R-4 Reddit connectors, X-12 Walmart popover and X-11 Walmart menu flash still failing; new Gmail rows GM-1…GM-4 and G-8 (AI Mode composer strip). Schedule: release Nov 21–22, deadline Nov 23. Next: Session 8d.
 - **Session 8d (Nov 19):** ab4 regressions explained (debounce backoff; Walmart's own color fade), 8c committed (`32e79a8`, worktree `../Aura-s8c`). Walmart read live in Chrome: X-12 inline `background: var()` fills lost on re-probe + pseudo arrows; X-11 drawer buttons settled before the next frame. R-4: pseudo-element masks with the page's root fill as fallback. Gmail (mobile UI needs a phone UA) and G-8 deferred to v1.0.1. A/B vs 8c in both schemes; Airbnb "Accept all" distinct-button re-decide fix.
 - **Nov 20:** phone check of 8d passed (R-4, X-11, X-12, Airbnb Accept all, regression sweep). 8d committed. Next: Session 9.
+- **Session 9 (Nov 20):** release checks (debug stub, logging, SafeFrame, versions, privacy manifests), ASC drafts doc, ab7 A/B vs 8c (no regressions), untested-site sweep list. Phone pass found ~15 defects (Sessions 10–13 table); release slipped to after Session 13 (decided Nov 20). Live capture approved for Sessions 10–12; sweep = TEST_SITES + N-1…N-25, low-risk categories fixed autonomously.
+- **Session 10 (Nov 20–21):** C1/C2 fixes + X-18 (A/B ab8 clean, not yet committed). Nov 21 phone: fixes look right except Amazon search; G-9/G-10/CG-1 clarified; DP-1, DP-2, RL-1 found; categories C9 (icons) and C10 (scrims) added; sessions re-split to 11–14, release after 14.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

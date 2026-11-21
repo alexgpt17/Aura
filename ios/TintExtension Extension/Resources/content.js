@@ -106,6 +106,7 @@
     let changeListenerAttached = false;
     let transitionendListenerAttached = false;
     let focusListenersAttached = false;
+    let tapListenerAttached = false;
     let toggleListenerAttached = false;
     let userInputListenersAttached = false;
     // Reveal-animation properties worth forcing a repaint pass over —
@@ -705,7 +706,10 @@
             css: `
                 /* Search field renders solid white; inputs aren't covered by
                    the universal transparency rule, so theme it explicitly. */
-                #nav-search-keywords, .nav-input {
+                /* Text fields only (Session 10, AM-2): .nav-input is also the
+                   transparent submit <input> laid over the magnifier sprite,
+                   and the surface fill covered the icon. */
+                #nav-search-keywords, input.nav-input:not([type="submit"]):not([type="button"]):not([type="image"]) {
                     background-color: var(--aura-surface) !important;
                     color: var(--aura-text) !important;
                 }
@@ -1510,6 +1514,9 @@
 
         let style;
         try { style = getComputedStyle(el); } catch (e) { return; }
+        // So do the absolute layers inside a button (a progress band):
+        // settleButtons decides them with the control (Session 10, X-17).
+        if (style.position === 'absolute' && (controlLayerPaints.has(el) || isInsideControl(el))) return;
         // The only writes below need a background image (the layout-gradient
         // clear) or a light fill: anything else is skipped before the rect,
         // modal-card and search-field reads (Session 8c: most elements).
@@ -1642,9 +1649,24 @@
     let notransPending = [];
     let notransRaf = 0;
 
+    // The cache key: class names, plus the state attributes sites style
+    // fills by (Session 10): a selected tab, an expanded accordion header,
+    // a disabled button or an open popup changes its fill with no class
+    // change, and the cached paint was the old state's.
+    const PROBE_STATE_ATTRS = ['aria-expanded', 'aria-selected', 'aria-current', 'aria-pressed', 'aria-checked', 'disabled', 'data-state', 'open'];
     function probeKey(el) {
-        if (typeof el.className === 'string') return el.className;
-        try { return el.getAttribute('class') || ''; } catch (e) { return ''; }
+        let key;
+        if (typeof el.className === 'string') key = el.className;
+        else { try { key = el.getAttribute('class') || ''; } catch (e) { key = ''; } }
+        // Most elements carry no attribute besides class: no reads.
+        if (!el.attributes || el.attributes.length < (key ? 2 : 1)) return key;
+        try {
+            for (let i = 0; i < PROBE_STATE_ATTRS.length; i++) {
+                const v = el.getAttribute(PROBE_STATE_ATTRS[i]);
+                if (v !== null) key += '|' + PROBE_STATE_ATTRS[i] + '=' + v;
+            }
+        } catch (e) {}
+        return key;
     }
 
     // Other passes' inline background writes (all !important) hide the
@@ -2593,7 +2615,20 @@
         if (isLikelyModalCardCached(el, modalCardCache, vh, vw)) return;
         let rect;
         try { rect = el.getBoundingClientRect(); } catch (e) { return; }
-        if (H.stickySkipReason(stickyInfoFor(el, style, rect, vh, vw))) {
+        const info = stickyInfoFor(el, style, rect, vh, vw);
+        let skip = H.stickySkipReason(info);
+        // A hidden layer (opacity 0 / visibility hidden) is decided as if
+        // shown (Session 10): sites reveal bars and pills by flipping an
+        // attribute the observer doesn't watch (Target's sticky chips:
+        // data-enabled; Airbnb's "Prices include all fees" pill), so it
+        // came out see-through. Painted while hidden, it's right the
+        // moment it shows; the paint itself is invisible until then.
+        if (skip === 'hidden') {
+            info.visibility = 'visible';
+            info.opacity = '1';
+            skip = H.stickySkipReason(info);
+        }
+        if (skip) {
             releaseLayerRoot(el, 'sticky');
             return;
         }
@@ -2658,11 +2693,19 @@
         // The shape test first: it rejects nearly every element on cheap
         // style reads (Session 8c).
         if (H.isLikelyFloatingIconControl(el, getComputedStyle, { vh, vw })
-            && !isChromeRepaintDisabledForHost() && !isAdThemingSkipped(el)) {
+            && !isChromeRepaintDisabledForHost() && !isAdThemingSkipped(el) && !isInsideControl(el)) {
             out.push(el);
             return;
         }
         if (entry) releaseLayerRoot(el, 'icon');
+    }
+
+    // A layer inside a button is part of the control (a progress band, a
+    // pressed-state layer, an icon disc): settleButtons decides it with
+    // the button (Session 10, X-17), not as a popup of its own.
+    function isInsideControl(el) {
+        const p = el.parentElement;
+        return !!(p && p.closest && p.closest(NESTED_BUTTON_SELECTOR));
     }
 
     // Positioned popovers with no ARIA role (Walmart's "Spanish/Español
@@ -2684,7 +2727,8 @@
             && style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
             && !(H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName])
             && !H.isOverlayChrome(el) && !(H.isSearchChrome && H.isSearchChrome(el))
-            && !(layerPaints.has(el) && !entry) && !isAdThemingSkipped(el);
+            && !(layerPaints.has(el) && !entry) && !isAdThemingSkipped(el)
+            && !isInsideControl(el);
         let rect = null;
         if (nominated) {
             try { rect = el.getBoundingClientRect(); } catch (e) { rect = null; }
@@ -2745,7 +2789,54 @@
                     else evaluateAuthoredLayer(el, 'overlay', 'popover');
                 },
             },
+            () => syncOverlayBorderImages(),
         ];
+    }
+
+    // Overlays drawn with a border-image (Session 10, X-18: GitHub's Primer
+    // Brand tooltip draws its body and arrow with `border-image:
+    // conic-gradient(var(--c)) fill`, clipped by clip-path, over a
+    // background in the same color). The overlay rule repaints the
+    // background only, so the arrow and the fill column stayed: a dark bar
+    // through the text. The border image takes the overlay's themed fill.
+    // Only elements that have a gradient border image are touched (a solid
+    // image on an ordinary bordered dialog would replace its border color).
+    const borderImagePaints = new Map();   // el -> saved inline border-image-source
+    const BORDER_IMAGE_MAX = 40;
+    function syncOverlayBorderImages() {
+        if (!currentTheme || !H) return;
+        // Only open popovers (Primer's tooltip is one): the style read below
+        // forces a recalc, which on Reddit cost ~90 ms a pass over every
+        // dialog/menu/listbox and ~40 ms over its role=tooltip nodes.
+        // Matching :popover-open needs no style.
+        let els;
+        try { els = document.querySelectorAll('[popover]:popover-open'); } catch (e) { return; }
+        if (!els.length) return;
+        for (let i = 0; i < els.length && i < BORDER_IMAGE_MAX; i++) {
+            const el = els[i];
+            let src = '';
+            let bg = '';
+            try {
+                const cs = getComputedStyle(el);
+                src = cs.borderImageSource;
+                bg = cs.backgroundColor;
+            } catch (e) { continue; }
+            const c = H.parseCssRgb(bg);
+            if (!/gradient\(/i.test(src) || /url\(/i.test(src) || !(c && c.a >= 0.5)) continue;
+            const want = `linear-gradient(${bg}, ${bg})`;
+            if (!borderImagePaints.has(el)) borderImagePaints.set(el, [el.style.getPropertyValue('border-image-source'), el.style.getPropertyPriority('border-image-source')]);
+            if (el.style.getPropertyValue('border-image-source') !== want) el.style.setProperty('border-image-source', want, 'important');
+        }
+    }
+
+    function revertOverlayBorderImages() {
+        borderImagePaints.forEach((saved, el) => {
+            try {
+                if (saved[0]) el.style.setProperty('border-image-source', saved[0], saved[1]);
+                else el.style.removeProperty('border-image-source');
+            } catch (e) {}
+        });
+        borderImagePaints.clear();
     }
 
     // Google-only: clear dark Ask-anything pill shells that CSS :has misses.
@@ -4140,12 +4231,15 @@
             entry.els = [btn];
             buttonFillKept.add(btn);
         } else {
+            if (entry.layers) entry.layers.forEach(restoreControlLayer);
             buttonPaints.delete(btn);
             buttonFillKept.delete(btn);
         }
     }
 
-    function settleButtons(buttons) {
+    // force: read the site's paint fresh (a tap's :hover fill doesn't change
+    // the class names the authored-paint cache is keyed on).
+    function settleButtons(buttons, force) {
         if (!buttons.length || !currentTheme || !H || !H.buttonPaintDecision) return;
         const vw = passViewport().vw || 1;
         const themeText = currentTheme.text || '#ffffff';
@@ -4191,7 +4285,7 @@
         for (let i = 0; i < buttons.length; i++) {
             if (buttonPaints.has(buttons[i])) releaseButtonPaint(buttons[i], true);
         }
-        const allPaints = readAuthoredPaint(probeList.length ? buttons.concat(probeList) : buttons);
+        const allPaints = readAuthoredPaint(probeList.length ? buttons.concat(probeList) : buttons, force);
         const paints = allPaints;
         const chainPaints = allPaints;
         // Reads: each visible button's style, and the themed container.
@@ -4206,13 +4300,23 @@
             let pw = vw;
             try { if (parent) pw = parent.getBoundingClientRect().width || vw; } catch (e) {}
             const fill = H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(paints[i] && paints[i].bg);
+            // The fill the site authored isn't what shows (Session 10): the
+            // layout strip clears a role=button <div>'s fill, the bright pass
+            // an icon-only white <button>'s. Deciding the text against the
+            // authored fill left black text on the theme ("Search",
+            // GitHub's round "Next chapter" button).
+            // Or another rule repainted it (the fade-host rule, a layer
+            // paint): the text is read against what shows.
+            const live = H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(style.backgroundColor);
+            const stripped = !!fill && fill.a >= 0.5 && !(live && live.a >= 0.5);
+            const repainted = !stripped && !buttonFillKept.has(b) && !!fill && fill.a >= 0.5 && !!live && H.fillContrast(live, fill) >= 1.5;
             // The container as themed now: the nearest ancestor that paints.
             const chain = [];
             let themed = '';
             // A fill that stands apart from the theme background and can't
             // be a surface strip is kept whatever it sits on: no walk.
             const surfaceShape = fill && rect.width / pw >= 0.8 && H.isNeutralFill(fill);
-            if (fill && fill.a >= 0.5 && (surfaceShape || !H.fillStandsApart(fill, themeBgParsed))) {
+            if (fill && fill.a >= 0.5 && (stripped || surfaceShape || !H.fillStandsApart(fill, themeBgParsed))) {
                 for (let n = maskParentOf(b), d = 0; n && d < BUTTON_CONTAINER_DEPTH
                     && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) {
                     chain.push(n);
@@ -4225,11 +4329,11 @@
             // surface: only those chains are probed (deduplicated: the
             // buttons of one shadow root share most of their ancestors).
             const needsContainer = !!fill && fill.a >= 0.5 && (surfaceShape || !H.fillStandsApart(fill, themedParsed));
-            seen.push({ b, i, style, rect, pw, fill, chain: needsContainer ? chain : [], themed, themedParsed });
+            seen.push({ b, i, style, rect, pw, fill, stripped, repainted, live, chain: needsContainer ? chain : [], themed, themedParsed });
         }
         const decisions = [];
         for (let s = 0; s < seen.length; s++) {
-            const { b, i, style, rect, pw, fill: shownFill, chain, themed, themedParsed } = seen[s];
+            const { b, i, style, rect, pw, fill: shownFill, stripped, repainted, live, chain, themed, themedParsed } = seen[s];
             // The container as authored: the nearest ancestor that painted.
             let container = null;
             for (let j = 0; j < chain.length && !container; j++) {
@@ -4239,7 +4343,7 @@
             }
             const distinctFill = container && shownFill && themedParsed && textParsed
                 ? distinctButtonFill(themedParsed, textParsed, H.fillContrast(shownFill, container)) : null;
-            const d = H.buttonPaintDecision({
+            let d = H.buttonPaintDecision({
                 fill: H.parseCssRgb(paints[i] && paints[i].bg),
                 gradientStop: H.firstGradientStop(style.backgroundImage),
                 text: H.parseCssRgb(style.color),
@@ -4250,8 +4354,27 @@
                 themedContainer: themedParsed,
                 distinctFill,
             });
+            // A stripped fill that gets no fill of ours: the text sits on the
+            // themed container, so it's read against that.
+            if ((stripped || repainted) && (d.mode === 'none' || d.mode === 'text')) {
+                d = H.buttonPaintDecision({
+                    fill: repainted ? live : themedParsed,
+                    text: H.parseCssRgb(style.color),
+                    themeBg: currentTheme.background || '#121212',
+                    themeText,
+                    widthFrac: 0,
+                    container: null,
+                });
+                if (d.mode === 'surface') d = { mode: 'text', color: themeText };
+            }
             if (d.mode === 'none') {
                 if (buttonFillKept.has(b)) releaseButtonPaint(b);
+                // The fill and text stay, but a band inside can still fight
+                // the text (X-17 on GitHub's dark CSS).
+                const authored = H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(paints[i] && paints[i].bg);
+                const label = H.parseCssRgb(style.color);
+                const kept = authored && label ? controlLayersFor(b, rect, authored, authored, label, false) : [];
+                if (kept.length) decisions.push(b, { mode: 'layers' }, [], kept);
                 continue;
             }
             // Written as rgb(): the other passes parse what they read back.
@@ -4269,8 +4392,13 @@
             const fill = d.mode === 'surface'
                 ? H.parseHexColor(currentTheme.background || '#121212')
                 : d.mode === 'distinct' ? distinctFill
+                : stripped ? themedParsed
+                : repainted ? live
                 : (H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(paints[i] && paints[i].bg));
             const els = [b];
+            const layers = [];
+            const themedFill = d.mode === 'surface' || d.mode === 'distinct';
+            const authoredFill = H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(paints[i] && paints[i].bg);
             const inner = b.querySelectorAll('*');
             for (let k = 0, n = 0; k < inner.length && n < BUTTON_MAX_DESCENDANTS; k++) {
                 if (inner[k] instanceof SVGElement) continue;
@@ -4279,13 +4407,21 @@
                 try { c = H.parseCssRgb(getComputedStyle(inner[k]).color); } catch (e) {}
                 if (!c || !fill || H.hasPoorContrast(c, fill, 3.0)) els.push(inner[k]);
             }
-            decisions.push(b, d, els);
+            const label = H.parseCssRgb(d.color) || H.parseHexColor(d.color) || textParsed;
+            if (authoredFill && fill && label) layers.push(...controlLayersFor(b, rect, fill, authoredFill, label, themedFill));
+            decisions.push(b, d, els, layers);
         }
         // Writes after all reads (one style recalc).
-        for (let i = 0; i < decisions.length; i += 3) {
+        for (let i = 0; i < decisions.length; i += 4) {
             const b = decisions[i];
             const d = decisions[i + 1];
             const els = decisions[i + 2];
+            const layers = decisions[i + 3];
+            for (let k = 0; k < layers.length; k++) {
+                const [layer, bg] = layers[k];
+                if (!controlLayerPaints.has(layer)) controlLayerPaints.set(layer, [layer.style.getPropertyValue('background-color'), layer.style.getPropertyPriority('background-color')]);
+                if (layer.style.getPropertyValue('background-color') !== bg) layer.style.setProperty('background-color', bg, 'important');
+            }
             const surface = d.mode === 'surface' || d.mode === 'distinct';
             const bg = d.mode === 'surface' ? 'var(--aura-elevated)' : d.mode === 'distinct' ? d.bg : '';
             buttonFillKept.delete(b);
@@ -4309,8 +4445,76 @@
                 els[k].style.setProperty('-webkit-text-fill-color', d.color, 'important');
                 buttonTextEls.add(els[k]);
             }
-            buttonPaints.set(b, { els, surface, mode: d.mode, bg, color: d.color });
+            const prevLayers = buttonPaints.has(b) && buttonPaints.get(b).layers;
+            const nowLayers = layers.map(l => l[0]);
+            if (prevLayers) prevLayers.forEach(l => { if (nowLayers.indexOf(l) < 0) restoreControlLayer(l); });
+            buttonPaints.set(b, { els, surface, mode: d.mode, bg, color: d.color, layers: nowLayers });
         }
+    }
+
+    // The authored fill of an absolute, text-less child laid over the whole
+    // control (a progress band, a pressed-state layer), or null. Its width
+    // can be scaled to 0 (a progress band before it grows), so the height
+    // and the layout width are what's measured. Our own write is lifted
+    // for the read.
+    const controlLayerPaints = new Map();   // layer -> saved inline background-color
+    function controlFillLayer(el, cs, btnRect) {
+        if (el.firstElementChild || String(el.textContent || '').trim()) return null;
+        let r;
+        try { r = el.getBoundingClientRect(); } catch (e) { return null; }
+        if (!btnRect.height || r.height < 0.8 * btnRect.height || el.offsetWidth < 0.5 * btnRect.width) return null;
+        let bg = cs.backgroundColor;
+        const saved = controlLayerPaints.get(el);
+        if (saved) {
+            const ours = el.style.getPropertyValue('background-color');
+            restoreControlLayer(el);
+            try { bg = getComputedStyle(el).backgroundColor; } catch (e) {}
+            el.style.setProperty('background-color', ours, 'important');
+            controlLayerPaints.set(el, saved);
+        }
+        let c = H.parseCssRgb(bg);
+        // A <div> layer's fill is cleared by the layout strip: read the
+        // site's own through the probe.
+        if (!(c && c.a >= 0.5)) {
+            const p = readAuthoredPaint([el])[0];
+            c = H.parseCssRgb(p && p.bg);
+        }
+        return c && c.a >= 0.5 ? c : null;
+    }
+
+    // [layer, rgb] for the fill layers inside a control (Session 10, X-17:
+    // GitHub's chapter pill progress band, absolute inset 0 behind the
+    // label, revealed and grown later). They follow the control: a shade
+    // apart from its new fill when Aura fills it, or when the band would
+    // fight the label (GitHub's dark CSS: a dark pill, light text, a
+    // constant light-gray band).
+    function controlLayersFor(btn, rect, fill, authoredFill, label, themedFill) {
+        const out = [];
+        const inner = btn.querySelectorAll('*');
+        for (let k = 0, n = 0; k < inner.length && n < BUTTON_MAX_DESCENDANTS; k++) {
+            if (inner[k] instanceof SVGElement) continue;
+            n++;
+            // Structure first (no style read): a fill layer is empty.
+            if (inner[k].firstElementChild || String(inner[k].textContent || '').trim()) continue;
+            let cs;
+            try { cs = getComputedStyle(inner[k]); } catch (e) { continue; }
+            if (cs.position !== 'absolute') continue;
+            const layer = controlFillLayer(inner[k], cs, rect);
+            if (!layer || !(themedFill || H.hasPoorContrast(label, layer, 3.0))) continue;
+            const shade = distinctButtonFill(fill, label, H.fillContrast(layer, authoredFill));
+            if (shade) out.push([inner[k], 'rgb(' + shade.r + ', ' + shade.g + ', ' + shade.b + ')']);
+        }
+        return out;
+    }
+
+    function restoreControlLayer(el) {
+        const saved = controlLayerPaints.get(el);
+        if (!saved) return;
+        try {
+            if (saved[0]) el.style.setProperty('background-color', saved[0], saved[1]);
+            else el.style.removeProperty('background-color');
+        } catch (e) {}
+        controlLayerPaints.delete(el);
     }
 
     // The nearest of chain[from..] that paints now (its computed background),
@@ -4855,6 +5059,11 @@
         if (sheet.textContent !== css) sheet.textContent = css;
     }
 
+    function releaseFadeHost(el) {
+        const token = el.getAttribute('data-aura-fade');
+        return !!(token && fadePseudoRules.delete(token + '::host'));
+    }
+
     function releaseFade(el, pseudo) {
         if (pseudo) {
             const token = el.getAttribute('data-aura-fade');
@@ -4886,6 +5095,7 @@
         }
         let rulesChanged = false;
         const pseudoImg = new Map();
+        const hostFill = new Map();
         if (pseudos.length) {
             const sheet = pseudoBgStyleEl;
             if (sheet && fadePseudoRules.size) sheet.disabled = true;
@@ -4894,6 +5104,9 @@
                 let ps;
                 try { ps = getComputedStyle(el, pseudo); } catch (e) { continue; }
                 pseudoImg.set(i, isFadePaint(ps.backgroundColor, ps.backgroundImage) ? ps.backgroundImage : null);
+                if (isButtonLikeElement(el)) {
+                    try { hostFill.set(i, H.parseCssRgb(getComputedStyle(el).backgroundColor)); } catch (e) {}
+                }
             }
             if (sheet) sheet.disabled = false;
         }
@@ -4936,6 +5149,7 @@
             }
             if (!img || onImage || !H.isMaskFill(H.gradientFadeColor(img), behind)) {
                 if (releaseFade(el, pseudo)) rulesChanged = true;
+                if (pseudo && releaseFadeHost(el)) rulesChanged = true;
                 continue;
             }
             // Fade into what's behind it now: the nearest painted node (a
@@ -4957,6 +5171,17 @@
                 if (!token) { token = String(++fadeTokenCounter); el.setAttribute('data-aura-fade', token); }
                 const rule = `[data-aura-fade="${token}"]${pseudo} { background-image: ${themed} !important; }`;
                 if (fadePseudoRules.get(token + pseudo) !== rule) { fadePseudoRules.set(token + pseudo, rule); rulesChanged = true; }
+                // The control that carries the fade, filled with the fade's
+                // opaque color, is the fade's solid end (Session 10, A-6:
+                // Airbnb's white 20x40 row arrows; Target's white arrow disc
+                // on its chip row): it takes the same color, its icon the
+                // theme text. Behind the probe guard, so the site's own fill
+                // stays readable to the authored-paint reads.
+                const host = hostFill.get(i);
+                if (host && host.a >= 0.5 && H.isMaskFill(H.gradientFadeColor(img), host)) {
+                    const hostRule = `[data-aura-fade="${token}"]:where(:not([data-aura-probe])) { background-color: ${color} !important; color: var(--aura-text) !important; }`;
+                    if (fadePseudoRules.get(token + '::host') !== hostRule) { fadePseudoRules.set(token + '::host', hostRule); rulesChanged = true; }
+                } else if (releaseFadeHost(el)) rulesChanged = true;
             } else {
                 if (!fadePaints.has(el)) fadePaints.set(el, [el.style.getPropertyValue('background-image'), el.style.getPropertyPriority('background-image')]);
                 if (el.style.getPropertyValue('background-image') !== themed || el.style.getPropertyPriority('background-image') !== 'important') {
@@ -5747,7 +5972,11 @@
         // alpha >= 0.15): decided before the text and ancestor reads below,
         // which ran for every span (Session 8c).
         const backgroundColor = H.parseCssRgb(style.backgroundColor);
-        if (!backgroundColor || !(backgroundColor.a >= 0.15)) {
+        // An overlay (a [popover] tooltip <span>, X-18) is the overlay
+        // rule's, not a highlighted word's.
+        let overlay = false;
+        try { overlay = !!(H.OVERLAY_SELECTOR && el.matches(H.OVERLAY_SELECTOR)); } catch (e) {}
+        if (overlay || !backgroundColor || !(backgroundColor.a >= 0.15)) {
             if (inlineHighlightModified.has(el)) revertInlineHighlightElement(el);
             return;
         }
@@ -6423,6 +6652,7 @@
         revertAskAnythingComposer();
         revertGoogleAiChatSurface();
         revertButtonPaints();
+        revertOverlayBorderImages();
         revertStateControls();
         revertMaskPaints();
         revertFadePaints();
@@ -7358,6 +7588,31 @@
                 };
                 document.addEventListener('focusin', onFocusChange, { capture: true, passive: true });
                 document.addEventListener('focusout', onFocusChange, { capture: true, passive: true });
+            }
+            // A tapped control (Session 10, TG-2): iOS keeps :hover on it
+            // after the tap and doesn't focus it, so a site's light
+            // :hover/:active fill (Target's accordion header) appeared
+            // under themed light text with no mutation and no focus event.
+            // The control is re-decided once the hover has applied, and
+            // again after its own transition.
+            if (!tapListenerAttached) {
+                tapListenerAttached = true;
+                document.addEventListener('pointerup', (event) => {
+                    if (!currentTheme) return;
+                    const t = event.target && event.target.nodeType === 1 ? event.target : null;
+                    const btn = t && t.closest ? t.closest(NESTED_BUTTON_SELECTOR) : null;
+                    if (!btn) return;
+                    const settle = () => {
+                        if (!currentTheme || !btn.isConnected) return;
+                        safePass(() => settleButtons([btn], true));
+                        discardOwnMutationRecords();
+                    };
+                    setTimeout(() => {
+                        settle();
+                        const wait = longestTransitionMs([btn]);
+                        if (wait > 0) setTimeout(settle, wait + 34);
+                    }, 60);
+                }, { capture: true, passive: true });
             }
         }
 

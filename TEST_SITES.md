@@ -31,7 +31,7 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | A-1 | airbnb.com → Log in (cookie popup appears) | Whole card opaque; nothing shows through or sticks out at its edges; "Accept all" / "Only necessary" readable; backdrop dimmed, not solid | | |
 | A-2 | airbnb.com explore page, scroll slowly then fast | Header, search bar and category chips stay opaque; no content shows through; spacing between header and search bar matches Aura-off (HUD layout diff = 0) | | |
 | A-3 | airbnb.com bottom tab bar, on login and explore, while scrolling | Bar opaque; Explore/Wishlists/… labels readable | | |
-| A-5 | airbnb.com explore: the pills on listing photos ("Guest favorite", "Prices include all fees") | Look like Aura-off (not see-through); text readable on the photo (added Nov 16) | | |
+| A-5 | airbnb.com explore: the pills on listing photos ("Guest favorite", "Prices include all fees") | Look like Aura-off (not see-through); text readable on the photo (added Nov 16; "Prices include all fees" still see-through Nov 20: IMG_0751) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
 | A-4 | airbnb.com category chips under the search bar | No square boxes around the emoji icons; labels readable | | |
 | B-1 | Light buttons: Amazon "Add to Cart", GitHub "Sign up", a cookie banner "Accept" | Button text readable | | |
 | B-3 | amazon.com product page → "Similar products" grid | Product photos look like Aura-off, not darkened to near-black. On a dark theme each photo sits on its own white background (the light-gray tile behind it isn't kept); on a light theme they blend as with Aura off | | |
@@ -62,3 +62,47 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | GM-3 (v1.0.1) | Gmail: open an email → "Details" | The "To:" value is readable, like "Date:" (new Nov 19: IMG_0748) | | |
 | GM-4 (v1.0.1) | Gmail inbox and ☰ menu, scroll up and down several times | The top bar ("Gmail is better on the app" banner + toolbar) stays opaque; no list or menu text visible through it (new Nov 19: IMG_0744, 0746) | | |
 | G-8 (v1.0.1) | google.com AI Mode answer → tap the composer (focused, keyboard up) | The strip under the composer (the search-pill bar, e.g. "uc davis") takes the theme like the unfocused state, not dark gray; the dim tint over the page stays (new Nov 19, low priority: IMG_0739 vs 0740) | | |
+| N-1 (untested) | chatgpt.com logged out: type a long prompt fast, let the answer stream, open a code block | No typing lag; streamed text readable as it arrives; composer pill and the fade above it opaque/themed, no gray band | | |
+| N-2 (untested) | m.youtube.com watch page: open the description sheet and the comments sheet; one Short | Sheets opaque, video not curtained, overlay text on Shorts readable | | |
+| N-3 (untested) | instagram.com logged out: a post, then the login nag modal | Modal card opaque, backdrop dimmed not solid; top bar opaque | | |
+| N-4 (untested) | m.facebook.com logged out: feed and a post's comments | No white slabs; comment sheet opaque; buttons readable | | |
+| N-5 (untested) | target.com product page → open the cart/fulfillment drawer (no checkout) | Drawer opaque; red buttons readable; no see-through popovers | | |
+| N-6 (untested) | doordash.com: address sheet, a store, an item sheet (don't order) | Sheets opaque; floating labels clean (F-2 shape); sticky category bar opaque | | |
+| N-7 (untested) | booking.com: search, date picker, results with sticky filter bar | Date picker opaque and selected dates distinct; sticky bars opaque; tooltip nubs match | | |
+| N-8 (untested) | cnn.com article with video; the consent sheet | Ads untouched; sticky video player not curtained; consent card opaque | | |
+| N-9 (untested) | espn.com scores and one game page | Team-colored score bugs keep readable text; sticky score strip opaque; live updates not dark text | | |
+| N-10 (untested) | docs.google.com: open a shared doc in view mode, open comments | Page readable (no theme behind a white canvas or a curtain); comment sheet opaque | | |
+| N-11 (untested) | bing.com search with a Copilot answer | Answer card fade into the theme (G-6 shape); sticky tabs opaque | | |
+| N-12 (untested) | outlook.live.com inbox → a mail → compose (don't send) | Mail body readable; toolbar buttons readable; compose sheet opaque | | |
+| N-13 (untested) | A public notion.so page with callouts, colored blocks and a table | Colored blocks keep a fill their text reads on; no see-through callouts | | |
+| N-14 (untested) | gemini.google.com chat: streaming answer + composer | Composer band themed; no lag; gradient text readable | | |
+| N-15 (untested) | perplexity.ai: ask, scroll the sources carousel, follow-up bar | Carousel edge fades into theme; sticky follow-up bar opaque | | |
+| N-16 (untested) | x.com: a post's replies, the image viewer, the bottom "Sign up" bar | Viewer opaque; bottom bar opaque; replies readable | | |
+| N-17 (untested) | tiktok.com: a video page and the comments sheet | No curtain over video; sheet opaque | | |
+| N-18 (untested) | nytimes.com article until the regwall | Fade over article into the theme; sheet opaque; backdrop dimmed | | |
+| N-19 (untested) | ebay.com listing → image viewer; search → filter sheet | Viewer and sheet opaque; buttons readable | | |
+| N-20 (untested) | shein.com or temu.com home with coupon pop-ups | Pop-ups opaque, backdrop dimmed, no curtain | | |
+| N-21 (untested) | ubereats.com store → item modal (don't order) | Modal opaque; option checkboxes distinct | | |
+| N-22 (untested) | expedia.com search form + date picker | Floating labels clean; date picker opaque | | |
+| N-23 (untested) | chase.com sign-in page (don't type) | Field labels clean on the border (F-4 shape); no white boxes | | |
+| N-24 (untested) | Your Canvas (instructure) dashboard, a course, the ☰ menu | Course card color headers kept; menu opaque; embedded frames readable | | |
+| N-25 (untested) | weather.com today + radar | Radar map not curtained; ads untouched; hero readable | | |
+| A-6 | airbnb.com explore → "Inspiration for future getaways" tab row, tap the ‹ › arrows | Arrow buttons and the edge fades take the theme; no white squares or white fade (new Nov 20: IMG_0752 vs 0754) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
+| X-16 | github.com: reload, open the ☰ menu the **first** time | Safari top and bottom bars take the theme on the first open, as on later opens (new Nov 20: IMG_0756 vs 0757) | ❌ Nov 20 | |
+| X-17 | github.com homepage: the auto-advancing chapter pill ("Approve and merge", "Review changes") | Text readable while the progress fill sweeps through the pill (new Nov 20: IMG_0758) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
+| X-18 | github.com homepage: "Next chapter" tooltip under the › button | No dark bar through the tooltip text; arrow matches the tooltip (new Nov 20: IMG_0758) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
+| X-19 | github.com homepage, scroll to the grid-pattern sections ("Let Copilot handle the models") | Section takes the theme, no light slab (new Nov 20: IMG_0758, 0759) | ❌ Nov 20 | |
+| X-20 | Close buttons after opening a menu: github.com ☰ X, amazon.com menu X | No colored square around the X unless the site shows one with Aura off (new Nov 20: IMG_0757, 0763) | ❌ Nov 20 | |
+| G-9 | google.com AI Mode: open the composer the **first** time after load | Composer and the bottom toolbar take the theme at once. Nov 21: they keep Google's gray until you focus the box and then **leave** it, so the blur path re-themes but mount/focus don't (IMG_0762, 0765, 0778, 0783) | ❌ Nov 21 (S11) | |
+| G-10 | google.com AI Mode: open the composer several times | The dim behind the composer stays translucent and is a dark shade of the theme: never an opaque theme curtain (Nov 20, intermittent: IMG_0766), never plain gray (Nov 21: IMG_0783) | ❌ Nov 21 (S11) | |
+| AM-1 | amazon.com: type in the search box | Suggestions dropdown opaque; no nav text through it (new Nov 20: IMG_0769, 0770) | ❌ Nov 21: still failing on the S10 build (mobile markup never read; S11) | |
+| AM-2 | amazon.com search box | Search button shows its magnifier, readable (new Nov 20: IMG_0769) | ? Nov 21: "except for amazon (search bar)", recheck in S11 | |
+| AM-3 | amazon.com search box edges | No blue slivers at the field's corners (new Nov 20: IMG_0769) | ? Nov 21: recheck in S11 | |
+| CG-1 | chatgpt.com: open the ☰ menu | Menu takes the theme and keeps it. Nov 21: (a) items flash the theme's link color, then switch to its text color; (b) header and footer bands keep ChatGPT's gray (#212121) with a gradient fade into the themed middle; search and gear circles gray (IMG_0771, 0772, 0787, 0788) | ❌ Nov 21 (S11) | |
+| TG-1 | target.com search results: scroll under the sticky Filter/Sort chips | Chip row opaque; the › scroll disc and its fade themed, not white (new Nov 20: IMG_0773, 0775) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
+| TG-2 | target.com product page: tap "Label info" (expanded/active row) | Active row readable, not light with light text (new Nov 20: IMG_0774) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
+| TG-3 | target.com product page: description "Show more" fade | Fade into the theme, no gray glow (new Nov 20: IMG_0774) | ❌ Nov 20 | |
+| BK-1 | booking.com date picker: "Done" before picking both dates (disabled) | Disabled button readable (new Nov 20: IMG_0777) | ? Nov 21: S10 guess, confirm on phone | |
+| DP-1 | depop.com home: the selected "Buy" / "Sell" toggle pill | Selected pill readable: not a light gradient (white → pale lavender) under white text (new Nov 21, pre-S10 build: IMG_0779) | ❌ Nov 21 (recheck on S10 build first; S11 if still failing) | |
+| DP-2 | depop.com home: feature icons (shirt, sparkle, shield) above "49M+ Items for sale" | Icons visible on dark themes, not dark gray on black (new Nov 21: IMG_0779) | ❌ Nov 21 (C9, S12) | |
+| RL-1 | ralphlauren.com product page header: search, bag, ☰ icons | Icons visible on dark themes, not navy (#041e3a-ish) on black; the white chat bubble stays as is (new Nov 21, pre-S10 build: IMG_0780) | ❌ Nov 21 (C9, S12) | |

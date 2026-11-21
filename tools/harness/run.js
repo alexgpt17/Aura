@@ -543,6 +543,8 @@ async function runLoad(browser, opts) {
             for (const act of site.actions || []) {
                 if (act.click) { try { await page.locator(act.click).first().click({ timeout: 3000 }); } catch (e) { res.actionError = (res.actionError || '') + `click ${act.click} failed; `; } }
                 if (act.type) await page.keyboard.type(act.type, { delay: 60 }).catch(() => {});
+                // Hover without focus: iOS keeps :hover on a tapped control but doesn't focus it.
+                if (act.hover) { try { await page.locator(act.hover).first().hover({ timeout: 3000 }); } catch (e) { res.actionError = (res.actionError || '') + `hover ${act.hover} failed; `; } }
                 // An eval's result is kept (res.evals): a probe for debugging.
                 if (act.eval) { const v = await page.evaluate(act.eval).catch(e => { res.actionError = (res.actionError || '') + `eval failed: ${String(e.message).slice(0, 80)}; `; }); (res.evals = res.evals || []).push(v === undefined ? null : v); }
                 if (act.wait) await sleep(act.wait);

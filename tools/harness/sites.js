@@ -127,6 +127,18 @@ const SITES = [
         ],
     },
     { id: 'fixture-walmart-popup', rows: ['X-12'], fixture: true, origin: 'https://www.walmart.com' },
+    // Session 10 (Nov 20 phone findings).
+    {
+        id: 'fixture-reveal', rows: ['TG-1', 'A-5', 'AM-1'], fixture: true,
+        actions: [
+            { eval: 'window.scrollTo(0, 700)' }, { wait: 1200 }, { shot: 'revealed', contrast: true },
+            { eval: 'window.scrollTo(0, 0)' }, { wait: 400 }, { click: '#q' }, { type: 'test' }, { wait: 800 }, { shot: 'typed', contrast: true },
+        ],
+    },
+    {
+        id: 'fixture-controls', rows: ['A-6', 'X-17', 'X-18', 'BK-1', 'TG-2'], fixture: true,
+        actions: [{ wait: 2500 }, { shot: 'settled', contrast: true }, { hover: '#label-info' }, { eval: "document.getElementById('label-info').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))" }, { wait: 600 }, { shot: 'tapped', contrast: true }],
+    },
 ];
 
 // Session 8c: every saved snapshot (snapshot.js) is a site, served offline

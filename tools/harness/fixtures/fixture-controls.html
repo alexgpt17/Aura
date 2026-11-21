@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controls fixture</title>
+<!--
+  Light controls on dark themes (Session 10, Nov 20 phone findings).
+    - A-6: airbnb.com's "Inspiration for future getaways" tab row (read from
+      the dark-scheme snapshot): the scroll arrow is an absolute 20x40
+      white <button> whose ::before is the row's edge fade
+      (linear-gradient(90deg, transparent, #fff 90%), 48px, hung left of
+      it). Aura themed the fade but the button kept its white fill: white
+      squares at the row ends.
+    - X-17: github.com's chapter pills (CSS from the snapshot): a pill
+      <button> (isolation: isolate, light fill) with an absolute inset:0
+      z-index:-1 progress span (#e4ebe6, transform: scaleX(0), visibility
+      hidden) that the site reveals and animates later with inline
+      transform writes: a light band sweeping under themed text.
+    - X-18: github.com's "Next chapter" tooltip (Primer Brand): a
+      [popover] whose body is background rgb(53,61,55) and whose body +
+      arrow are also drawn by border-image: conic-gradient(var(--c)) fill,
+      clipped by clip-path. Aura themed the background only, so the
+      border-image's arrow column stayed: a dark bar through the text.
+    - BK-1: booking.com's disabled "Done" (phone screenshot): a disabled
+      <button> with a light-gray fill and gray text.
+    - X-17 (dark scheme, what the phone got): GitHub's dark CSS gives the
+      pill a dark fill and light text, but --chapterProgressBackground is
+      a constant light gray (base-color-scale-gray-1): a light band under
+      light text. The band must become a shade apart from the pill.
+    - TG-2: target.com's accordion header: transparent at rest, light fill
+      under :hover/:focus. iOS keeps :hover after a tap, so the tapped row
+      showed the light fill under themed light text.
+-->
+<style>
+  body { margin: 0; font: 15px -apple-system, system-ui, sans-serif; background: #fff; color: #222; }
+  section { padding: 18px 16px; border-bottom: 1px solid #eee; }
+  h2 { margin: 0 0 12px; font-size: 20px; }
+  .tabs { position: relative; }
+  .tablist { display: flex; gap: 28px; overflow: hidden; padding: 8px 0; white-space: nowrap; color: #6a6a6a; }
+  .tablist [aria-selected="true"] { color: #222; font-weight: 600; }
+  .tablist button { border: 0; background: none; font: inherit; color: inherit; padding: 0; }
+  .arrow { position: absolute; top: 0; width: 20px; height: 40px; border: 0; padding: 0; background: #fff; color: #222; }
+  .arrow.fwd { right: 0; }
+  .arrow.back { left: 0; }
+  .arrow::before { content: ""; position: absolute; top: 0; width: 48px; height: 40px; }
+  .arrow.fwd::before { right: 100%; background-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, #fff 90%); }
+  .arrow.back::before { left: 100%; background-image: linear-gradient(270deg, rgba(0,0,0,0) 0%, #fff 90%); }
+  .chapters { display: flex; gap: 12px; }
+  .chapter { position: relative; isolation: isolate; min-height: 44px; padding: 8px 16px; border: 1px solid transparent; border-radius: 999px; background: #f9fbf9; color: #59636e; font-size: 15px; }
+  .chapter[aria-current="step"] { background: #f2f5f3; border-color: #d1d9e0; color: #1f2328; }
+  .chapter .progress { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: #e4ebe6; transform-origin: 0 center; transform: scaleX(0); visibility: hidden; }
+  .chapter.playing .progress { visibility: visible; }
+  .canvas { margin-top: 12px; padding: 10px; background: #fff; }
+  .next { margin-top: 14px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #d1d9e0; background: #fff; color: #1f2328; }
+  .tip[popover] { --b: 1em; --h: .5em; --p: 50%; --r: 6px; --c: rgb(53,61,55); margin: 0; border: 0; inset: auto; position: fixed; padding: 6px 12px; background-color: rgb(53,61,55); color: #fff; font-size: 14px;
+    border-image: conic-gradient(var(--c) 0 0) fill 0 / 0 calc(100% - var(--p) - var(--b) / 2) var(--r) calc(var(--p) - var(--b) / 2) / var(--h) 0 0 0;
+    clip-path: polygon(0 0, 0 100%, 100% 100%, 100% 0, min(100%, var(--p) + var(--b) / 2) 0, var(--p) calc(-1 * var(--h)), max(0%, var(--p) - var(--b) / 2) 0); }
+  .sheet { padding: 16px; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  .done { display: block; width: 100%; padding: 14px; border: 0; border-radius: 6px; background: #e0e0e0; color: #a3a3a3; font-size: 17px; }
+  .done-aria { margin-top: 10px; padding: 14px; border-radius: 6px; background: #e0e0e0; color: #9e9e9e; text-align: center; font-size: 17px; }
+  .done-span { margin-top: 10px; background: #dcdcdc; color: rgba(26,26,26,.32); }
+  .done-span .lbl { font-weight: 600; }
+  .acc { display: flex; justify-content: space-between; width: 100%; padding: 18px 8px; border: 0; border-top: 1px solid #ddd; background: transparent; color: #333; font: 600 18px -apple-system, system-ui, sans-serif; text-align: left; }
+  .acc:hover, .acc:focus { background: #f5f6f7; }
+  .text { color: #555; }
+</style>
+</head>
+<body>
+<section>
+  <h2>Inspiration for future getaways</h2>
+  <div class="tabs">
+    <div class="tablist" role="tablist">
+      <button role="tab" aria-selected="false">Popular</button><button role="tab" aria-selected="true">Arts &amp; culture</button><button role="tab" aria-selected="false">Beach</button><button role="tab" aria-selected="false">Mountains</button><button role="tab" aria-selected="false">Outdoors</button><button role="tab" aria-selected="false">Things to do</button>
+    </div>
+    <button class="arrow back" aria-label="scroll tabs back">&lt;</button>
+    <button class="arrow fwd" aria-label="scroll tabs forward">&gt;</button>
+  </div>
+  <p class="text">Washington · Apartment rentals</p>
+</section>
+<section>
+  <div class="chapters">
+    <button class="chapter" aria-current="step"><span class="progress"></span><span>Approve and merge</span></button>
+    <button class="chapter"><span class="progress"></span><span>See it ship</span></button>
+  </div>
+  <div class="canvas"><div class="chapters">
+    <button class="chapter playing" id="themed-chapter" aria-current="step" style="background:#151b23;color:#f0f6fc;border-color:#3d444d"><span class="progress" style="transform: scaleX(.4)"></span><span>Review changes</span></button>
+  </div></div>
+  <button class="next" id="next" aria-label="Next chapter">&gt;</button>
+  <span class="tip" id="tip" popover="manual">Next chapter</span>
+  <p class="text" style="margin-top:60px">repo forked from danyow · 8 min. ago</p>
+</section>
+<section>
+  <div class="sheet">
+    <p class="text">Dec 17 – Check-out date</p>
+    <button class="done" disabled>Done</button>
+    <div class="done-aria" role="button" aria-disabled="true">Search</div>
+    <button class="done done-span" disabled><span class="lbl">Done</span></button>
+  </div>
+</section>
+<section>
+  <button class="acc" aria-expanded="false">Specifications <span>⌄</span></button>
+  <button class="acc" id="label-info" aria-expanded="false">Label info <span>⌄</span></button>
+  <button class="acc" aria-expanded="false">Shipping &amp; Returns <span>⌄</span></button>
+</section>
+<script>
+  // The tooltip shows under the › button (GitHub shows it on hover/focus).
+  setTimeout(() => {
+    const tip = document.getElementById('tip');
+    tip.showPopover();
+    const r = document.getElementById('next').getBoundingClientRect();
+    tip.style.top = (r.bottom + 10) + 'px';
+    tip.style.left = (r.left + r.width / 2 - tip.offsetWidth / 2) + 'px';
+  }, 800);
+  // The progress band: revealed at 1.2 s, then grown with inline writes.
+  setTimeout(() => {
+    const btn = document.querySelector('.chapter[aria-current="step"]');
+    btn.classList.add('playing');
+    const p = btn.querySelector('.progress');
+    const t0 = performance.now();
+    (function grow() {
+      const k = Math.min(0.45, (performance.now() - t0) / 4000);
+      p.style.transform = 'scaleX(' + k.toFixed(3) + ')';
+      if (k < 0.45) requestAnimationFrame(grow);
+    })();
+  }, 1200);
+</script>
+</body>
+</html>
