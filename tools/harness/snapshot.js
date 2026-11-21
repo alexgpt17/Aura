@@ -68,6 +68,22 @@ const SITES = {
     x: { url: 'https://x.com/nasa' },
     'ucdavis-registrar': { url: 'https://registrar.ucdavis.edu/calendar/academic-calendar' },
     skycrypt: { url: 'https://sky.shiiyu.moe/' },
+    // Session 10 (Nov 20 phone findings). View only: nothing is submitted.
+    // GitHub homepage: chapter pills + "Next chapter" tooltip (X-17, X-18),
+    // grid-pattern sections (X-19); the ☰ panel open (X-16, X-20).
+    'github-home': { url: 'https://github.com/' },
+    'github-home-menu': { url: 'https://github.com/', actions: [{ click: 'button[aria-label="Toggle navigation"], .js-details-target[aria-label*="navigation" i]', wait: 1500 }] },
+    // Airbnb explore again: the "Prices include all fees" pill (A-5) and the
+    // "Inspiration for future getaways" tab row with its arrows (A-6).
+    'airbnb-explore': { url: 'https://www.airbnb.com/', waitMs: 9000 },
+    // Amazon search box with suggestions open (AM-1, AM-2, AM-3): typed, not searched.
+    'amazon-suggest': { url: 'https://www.amazon.com/', actions: [{ click: '#nav-search-keywords, input[name="k"]', wait: 800 }, { type: 'test', wait: 2500 }] },
+    // Target: sticky Filter/Sort chips (TG-1) and a product page with
+    // "Label info" expanded (TG-2) and the description fade (TG-3).
+    'target-search': { url: 'https://www.target.com/s?searchTerm=test', waitMs: 9000 },
+    'target-pdp': { url: 'https://www.target.com/s?searchTerm=test', firstLink: 'a[href*="/p/"]', waitMs: 9000, actions: [{ click: 'button:has-text("Label info"), [role="button"]:has-text("Label info")', wait: 1500 }] },
+    // Booking date picker with one date picked, "Done" disabled (BK-1).
+    'booking-dates': { url: 'https://www.booking.com/', waitMs: 8000, actions: [{ click: '[data-testid="searchbox-dates-container"], [data-testid="date-display-field-start"]', wait: 1500 }, { click: '[data-date]:not([aria-disabled="true"])', wait: 1200 }] },
 };
 
 function parseArgs(argv) {
@@ -203,6 +219,8 @@ async function snapshot(browser, name, site, scheme) {
         await ctx.close();
         return { name, status, blocked: finalUrl };
     }
+    // The live page as the site draws it (no Aura), for comparing with runs.
+    await page.screenshot({ path: path.join(OUT, name + '.live.png') }).catch(() => {});
     const frozen = await page.evaluate(freezeInPage);
     let html = frozen.html;
     for (const href of [...new Set(frozen.fetchList)]) {

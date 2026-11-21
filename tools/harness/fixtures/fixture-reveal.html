@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reveal fixture</title>
+<!--
+  Layers the site reveals after Aura's pass (Session 10, Nov 20 phone
+  findings). Shapes read live in Chrome (Target, Amazon) and from the phone
+  screenshots (Airbnb):
+    - TG-1: target.com's sticky Filter/Sort chips. #stickyFacets is
+      position:fixed, z-index 1047, white, and starts at opacity 0 /
+      visibility hidden; scrolling flips data-enabled="false" -> "true"
+      (an attribute the observer doesn't watch), which fades it in with a
+      visibility transition and a slide-down animation. Its chips row ends
+      in a white circular arrow button with a ::before fade (transparent ->
+      white) over the last chip.
+    - A-5: airbnb.com's floating "Prices include all fees" pill: fixed
+      above the tab bar, white with a 1px border and a shadow, revealed the
+      same way (data-visible flip + opacity transition).
+    - AM-1: amazon.com's search suggestions: an absolute, white, shadowed
+      dropdown with no role, hung from a 0-height relative anchor
+      (z-index 100) under the search field, inserted when the user types.
+  Every one must end opaque and themed, with readable text.
+-->
+<style>
+  body { margin: 0; font: 15px -apple-system, system-ui, sans-serif; background: #fff; color: #333; }
+  header { position: sticky; top: 0; z-index: 1000; background: #fff; padding: 10px 14px; border-bottom: 1px solid #e5e5e5; }
+  .search { display: flex; border: 1px solid #888; border-radius: 8px; overflow: hidden; }
+  .search input { flex: 1; border: 0; padding: 10px; font-size: 16px; background: #fff; color: #111; }
+  .anchor { position: relative; z-index: 100; height: 0; }
+  .flyout { position: absolute; top: 2px; left: 0; right: 0; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.13); border-radius: 0 0 8px 8px; }
+  .flyout div { padding: 10px 14px; font-weight: 600; color: #0f1111; }
+  nav.cats { display: flex; gap: 18px; padding: 10px 14px; font-weight: 700; color: #c45500; }
+  #stickyFacets { position: fixed; left: 0; right: 0; top: 56px; z-index: 1047; background-color: #fff; box-shadow: rgba(0,0,0,.04) 0 3px 4px, rgba(0,0,0,.08) 0 1px 2px; transition: visibility .3s, opacity .15s; opacity: 0; visibility: hidden; }
+  #stickyFacets[data-enabled="true"] { opacity: 1; visibility: visible; animation: slide-down .3s ease forwards; }
+  @keyframes slide-down { from { transform: translateY(-20px); } to { transform: none; } }
+  .chips { position: relative; display: flex; gap: 10px; padding: 10px 14px; overflow: hidden; }
+  .chips button { flex-shrink: 0; padding: 10px 16px; border: 1px solid #333; border-radius: 22px; background: #fff; color: #333; font-size: 15px; }
+  .chips .more { position: absolute; right: 12px; top: 10px; z-index: 1; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid #ccc; background: #fff; }
+  .chips .more::before { content: ""; position: absolute; right: 100%; top: 0; width: 40px; height: 44px; background: linear-gradient(90deg, rgba(255,255,255,0) 0%, #fff 90%); }
+  .pill { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 10px 18px; white-space: nowrap; background: #fff; border: 1px solid #ddd; border-radius: 24px; box-shadow: 0 6px 16px rgba(0,0,0,.12); font-weight: 600; color: #222; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .pill[data-visible="true"] { opacity: 1; pointer-events: auto; }
+  .pill i { width: 14px; height: 14px; border-radius: 3px; background: #e61e4d; display: inline-block; }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; z-index: 2; background: #fff; border-top: 1px solid #ddd; display: flex; justify-content: space-around; align-items: center; color: #555; }
+  .card { margin: 14px; padding: 14px; border: 1px solid #eee; border-radius: 12px; }
+  .card h3 { margin: 0 0 6px; }
+  .card p { margin: 0; color: #555; }
+  .photo { height: 140px; border-radius: 8px; background: #7a8fa6; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="search"><input id="q" placeholder="Search" autocomplete="off"></div>
+  <div class="anchor" id="anchor"></div>
+</header>
+<nav class="cats"><span>Black Friday</span><span>Video</span><span>Household, Health &amp; Baby</span></nav>
+<div id="stickyFacets" data-enabled="false">
+  <div class="chips">
+    <button>Filter</button><button>Sort</button><button>Pickup</button><button>Deals</button><button>Brand</button>
+    <button class="more" aria-label="Go to end">&gt;</button>
+  </div>
+</div>
+<main id="list"></main>
+<div class="pill" data-visible="false"><i></i>Prices include all fees</div>
+<div class="tabbar"><span>Explore</span><span>Wishlists</span><span>Log in</span></div>
+<script>
+  const list = document.getElementById('list');
+  for (let i = 0; i < 14; i++) {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.innerHTML = '<div class="photo"></div><h3>Listing ' + (i + 1) + ' in Joshua Tree</h3><p>$632 for 2 nights · 5.0 · Guest favorite</p>';
+    list.appendChild(c);
+  }
+  // The reveal: an attribute flip on scroll, as Target and Airbnb do it.
+  const facets = document.getElementById('stickyFacets');
+  const pill = document.querySelector('.pill');
+  addEventListener('scroll', () => {
+    const on = scrollY > 300;
+    facets.setAttribute('data-enabled', String(on));
+    pill.setAttribute('data-visible', String(on));
+  }, { passive: true });
+  // Suggestions appear while typing (Amazon builds the flyout on input).
+  document.getElementById('q').addEventListener('input', (e) => {
+    const anchor = document.getElementById('anchor');
+    let fly = anchor.querySelector('.flyout');
+    if (!e.target.value) { if (fly) fly.remove(); return; }
+    if (!fly) { fly = document.createElement('div'); fly.className = 'flyout'; anchor.appendChild(fly); }
+    const v = e.target.value;
+    fly.innerHTML = ['', ' strips', ' light', ' tubes', 'osterone'].map(s => '<div>' + v + s + '</div>').join('');
+  });
+</script>
+</body>
+</html>
