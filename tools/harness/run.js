@@ -59,6 +59,9 @@ const THEMES = {
     // The app's "Gray" preset: a dark theme with a light link color, the
     // shape of X-9 (link-colored text on white pills). Session 8.
     gray: { enabled: true, id: 'gray', background: '#3A3A3C', text: '#F2F2F7', link: '#64D2FF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    // The app's "Purple" preset (Session 11): a colored dark theme, where a
+    // site's own gray (ChatGPT's #212121, Google's #363840) stands out.
+    purple: { enabled: true, id: 'purple', background: '#1C0A2E', text: '#F0E6FF', link: '#BF5AF2', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
 };
 
 function themeData(theme) {
@@ -212,6 +215,96 @@ function layoutDiffInPage() {
 // Computed paint of every element (light + open shadow DOM), in document
 // order. Two runs of a deterministic page (fixture or HAR replay) should
 // match element for element; compare() diffs them.
+// First-interaction scenario (Session 11, C5): what shows on the first
+// open of a menu/composer must match what shows on a later open. Paint of
+// the visible elements only (in the viewport, not visibility:hidden), keyed
+// by node description + occurrence, plus each visible ancestor's opacity
+// (a layer fading in reads as its final paint, not its frame).
+function visiblePaintInPage() {
+    const out = {};
+    const seen = {};
+    const vh = innerHeight, vw = innerWidth;
+    const walk = (root, prefix) => {
+        const all = root.querySelectorAll('*');
+        for (let i = 0; i < all.length; i++) {
+            const el = all[i];
+            if (el.tagName === 'STYLE' || el.tagName === 'SCRIPT') continue;
+            if (el.shadowRoot) walk(el.shadowRoot, prefix + '›');
+            const r = el.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+            const cs = getComputedStyle(el);
+            if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+            let img = cs.backgroundImage === 'none' ? '' : cs.backgroundImage.slice(0, 60);
+            for (const p of ['::before', '::after']) {
+                const ps = getComputedStyle(el, p);
+                if (ps.content === 'none' || ps.content === 'normal') continue;
+                if (ps.backgroundColor === 'rgba(0, 0, 0, 0)' && ps.backgroundImage === 'none') continue;
+                img += ' ' + p + ' ' + ps.backgroundColor;
+            }
+            const d = prefix + window.__AH.describeNode(el);
+            seen[d] = (seen[d] || 0) + 1;
+            out[d + '#' + seen[d]] = [cs.backgroundColor, cs.color, cs.webkitTextFillColor || '', img.trim()].join(' | ');
+        }
+    };
+    walk(document, '');
+    return out;
+}
+
+function diffVisiblePaint(a, b) {
+    const diffs = [];
+    for (const k of Object.keys(a)) {
+        if (!(k in b)) continue; // shown only once (a transient node): not a paint difference
+        if (a[k] !== b[k]) diffs.push(`${k}: ${a[k]} → ${b[k]}`);
+    }
+    return diffs;
+}
+
+async function runActionList(page, acts, res) {
+    for (const act of acts || []) {
+        try {
+            if (act.click) await page.locator(act.click).first().click({ timeout: 3000 });
+            if (act.focus) await page.locator(act.focus).first().focus({ timeout: 3000 });
+            if (act.blur) await page.evaluate(() => document.activeElement && document.activeElement.blur());
+            if (act.type) await page.keyboard.type(act.type, { delay: 60 });
+            if (act.eval) await page.evaluate(act.eval);
+        } catch (e) { res.actionError = (res.actionError || '') + `${JSON.stringify(act).slice(0, 60)} failed: ${String(e.message).slice(0, 60)}; `; }
+        if (act.wait) await sleep(act.wait);
+    }
+}
+
+// open → dump at +early and +late → close → open → dump again. The two
+// opens must paint the same, and Safari's tint candidates must match.
+async function firstInteraction(page, fi, res, save) {
+    const early = fi.early || 80, late = fi.late || 1200;
+    if (fi.setup) await runActionList(page, fi.setup, res);
+    const one = async (tag) => {
+        await runActionList(page, fi.open, res);
+        await sleep(early);
+        const e = await page.evaluate(visiblePaintInPage).catch(() => ({}));
+        await sleep(Math.max(0, late - early));
+        const l = await page.evaluate(visiblePaintInPage).catch(() => ({}));
+        const t = await page.evaluate(() => window.__AH.tint()).catch(() => null);
+        await save(tag);
+        await runActionList(page, fi.close, res);
+        await sleep(fi.closeWait || 900);
+        return { e, l, t };
+    };
+    const a = await one('first1');
+    const b = await one('first2');
+    const earlyDiffs = diffVisiblePaint(a.e, b.e), lateDiffs = diffVisiblePaint(a.l, b.l);
+    // A flash: the first open shows one paint early and another once settled.
+    const flashDiffs = diffVisiblePaint(a.e, a.l);
+    const tintKey = t => t ? JSON.stringify({ metas: t.metas, top: t.top, bottom: t.bottom }) : '';
+    return {
+        elements: Object.keys(a.l).length,
+        early: earlyDiffs.length, late: lateDiffs.length, flash: flashDiffs.length,
+        tintMatch: tintKey(a.t) === tintKey(b.t),
+        tintFirst: a.t ? { metas: a.t.metas, top: a.t.top.slice(0, 4), bottom: a.t.bottom.slice(0, 4) } : null,
+        tintSecond: b.t ? { metas: b.t.metas, top: b.t.top.slice(0, 4), bottom: b.t.bottom.slice(0, 4) } : null,
+        earlySample: earlyDiffs.slice(0, 12), lateSample: lateDiffs.slice(0, 12), flashSample: flashDiffs.slice(0, 12),
+    };
+}
+
 function paintSignatureInPage() {
     const out = [];
     const walk = (root, prefix) => {
@@ -559,6 +652,15 @@ async function runLoad(browser, opts) {
                     if (act.contrast) res['lowContrast_' + act.shot] = await page.evaluate(lowContrastInPage).catch(e => ({ error: String(e.message).slice(0, 200) }));
                 }
             }
+            if (site.firstInteraction) {
+                res.firstInteraction = await firstInteraction(page, site.firstInteraction, res, async (tag) => {
+                    await shot(tag);
+                    try {
+                        const sig = await page.evaluate(paintSignatureInPage);
+                        fs.writeFileSync(path.join(outDir, `${site.id}--${theme}--paint-${tag}${res.rep ? '-' + res.rep : ''}.json`), JSON.stringify(sig));
+                    } catch (e) {}
+                });
+            }
             // Back only if an action navigated: on a fixture (no history
             // but about:blank) goBack left the rest of the run, including
             // the load metrics, on a blank page (fixed Session 8).
@@ -892,6 +994,19 @@ function report(results, meta) {
             const by = {};
             late.forEach(c => { const k = c.cause.chain; (by[k] = by[k] || []).push(c); });
             L.push(`- **${r.site} / ${r.theme}** late Aura-caused changes by writer: ` + Object.entries(by).map(([k, v]) => `\`${k}\` ×${v.length} (${v[0].t}–${v[v.length - 1].t} ms, e.g. ${v[0].el}: ${v[0].from} → ${v[0].to})`).join('; '));
+        }
+        L.push('');
+    }
+    const fiRows = results.filter(r => r.firstInteraction);
+    if (fiRows.length) {
+        L.push('## First interaction (open → close → reopen; the two opens must match)');
+        L.push('| Site | Theme | Visible elements | Early diffs | Late diffs | Flash (1st open, early → late) | Tint match |');
+        L.push('|---|---|---|---|---|---|---|');
+        for (const r of fiRows) { const f = r.firstInteraction; L.push(`| ${r.site} | ${r.theme} | ${f.elements} | ${f.early} | ${f.late} | ${f.flash} | ${f.tintMatch ? 'yes' : '**no**'} |`); }
+        for (const r of fiRows) {
+            const f = r.firstInteraction;
+            [...f.earlySample.map(d => 'early ' + d), ...f.lateSample.map(d => 'late ' + d), ...f.flashSample.map(d => 'flash ' + d)].slice(0, 12).forEach(d => L.push(`- ${r.site}/${r.theme}: \`${d.slice(0, 220)}\``));
+            if (!f.tintMatch) L.push(`- ${r.site}/${r.theme} tint: first ${JSON.stringify(f.tintFirst).slice(0, 300)} / second ${JSON.stringify(f.tintSecond).slice(0, 300)}`);
         }
         L.push('');
     }

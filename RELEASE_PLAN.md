@@ -861,7 +861,7 @@ ab4 finished Nov 18 23:10 (4 rounds, medians, 8b → 8c). Full numbers: `absum4.
 - **Other sites with this shape:** floating labels on outlined fields (Google sign-in, Urban Plates: F-2/F-4), "—— or ——" dividers on login pages, timeline/stepper connectors (order tracking), other threaded comments. Not covered: a pseudo mask inside a shadow root (the override sheet is document-only, as for fades).
 - `fixture-masks` gained the pseudo shape (8c: `#0E1113`; 8d: the theme color, both themes).
 
-### 8d-4 Gmail GM-1…GM-4 — deferred to v1.0.1 (decided Nov 19)
+### 8d-4 Gmail GM-1…GM-4 — deferred to v1.0.1 (decided Nov 19); **moved back before release on Nov 21 (Session 12, signed-in Chrome with device toolbar)**
 - Gmail serves its mobile web UI (app banner, "Primary" arrow button) only to phone user agents. Your signed-in desktop Chrome was redirected from `/mail/mu/` to the desktop UI, Claude in Chrome can't change the UA, and Playwright with an iPhone profile isn't signed in (no sign-in by me). No phone DOM, so no fix this release.
 - Likely categories, for 1.0.1: GM-1/GM-2 light gradient or image buttons and a light toolbar strip (buttons/bg-image rules); GM-3 a text color the contrast step misses; GM-4 a sticky header whose fill is stripped (layer rule). Needs the mobile DOM: e.g. you open Chrome DevTools' device toolbar (iPhone) on mail.google.com/mail/mu/, then I read styles/structure only.
 
@@ -898,7 +898,7 @@ ab5: 34 pages (25 fixtures, 9 snapshots), both themes. 3 rounds in `--scheme dar
   - The Walmart menu buttons (X-11) don't differ in the 5 s dump. 8c and 8d end the same; the fix is the 0-frame flash, measured separately.
 
 ### v1.0.1 list
-- GM-1…GM-4 Gmail mobile web (needs the mobile DOM).
+- ~~GM-1…GM-4 Gmail mobile web~~: moved to Session 12 (release blocker, Nov 21).
 - G-8 AI Mode strip under the focused composer.
 - Pseudo masks and pseudo fades inside shadow roots.
 - Urban Plates store-list text flake (2 of 40 harness runs, 8c and 8d alike).
@@ -945,8 +945,8 @@ Same 34 pages as ab5/ab6 (25 fixtures, 9 snapshots), both themes, Chromium. 2 ro
 - **Timing:** totals per run within noise (Aura ms Σ 8c/8d: 14.9/15.2 s, 17.1/14.8 s, 16.7/15.4 s). `snapshot-airbnb` dark max task looked higher in 8d (133/221/136 vs 106/110/107); rerun 5 × alternating at load 2: 8c 108–214 (median 117), 8d 110–174 (median 139), Aura ms medians 1501/1496, settled 2926/2850. Noise. Typing p95 unchanged.
 - No regressions; no engine changes this session.
 
-## Sessions 10–14 — Nov 20/21 phone findings, category fixes, self-directed sweep (release slips to after 14)
-Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Google AI Mode, Amazon, ChatGPT, Target, Booking. Not user-ready; fix by category across all sites, then a self-directed sweep and a perf pass. Session 9's release checks stay done; submission happens in Session 14 (moved from 13 on Nov 21 after the Nov 21 findings added C9/C10).
+## Sessions 10–15 — Nov 20/21 phone findings, category fixes, self-directed sweep (release slips to after 15)
+Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Google AI Mode, Amazon, ChatGPT, Target, Booking. Not user-ready; fix by category across all sites, then a self-directed sweep and a perf pass. Session 9's release checks stay done; submission happens in Session 15 (moved from 13 to 14 on Nov 21 after the findings added C9/C10, then to 15 after the S11 phone check made Gmail a blocker).
 
 ### Nov 20 findings by category
 | ID | Site / screenshot | What's wrong | Category (engine cause, likely) |
@@ -1013,16 +1013,28 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
   - C1: AM-1 (read Amazon's mobile markup in Chrome at ~400 px, mobile UA if needed; else ask the user for a phone Web Inspector capture); recheck AM-2/AM-3.
   - DP-1 if the S10 build doesn't already fix it.
   - Harness: the "first interaction" scenario (open → dump → close → reopen → dump; the dumps must match) and a tint probe on first open.
-- **Session 12: C3 fades + C4 backgrounds + C9 icons.**
-  - TG-3, X-19, the gradient-fill half of DP-1; RL-1, DP-2.
+- **Session 12 (re-planned Nov 21): phone-truth capture, then the S11 phone failures and Gmail.** Baseline: the S11 commit (CG-2 predates S11).
+  - **Why:** every S11 fix that failed on the phone (G-9, CG-1, AM-1) was built from desktop-Chrome or Playwright reads; the one built from phone-shaped markup (GitHub, X-16) held. Gmail's mobile UI needs a phone UA and a signed-in session.
+  - **Capture (no Web Inspector, no Simulator: user, Nov 21; the Mac can't run the Simulator):**
+    1. **Your phone screenshots** first: the ground truth for what fails and when.
+    2. **Playwright iPhone profile** outside the sandbox (approved through S12): WebKit `webkit_mac14_special-2251` first (closest to Safari; it hung only inside the sandbox), else Chromium 1243. ChatGPT, Amazon; with Aura loaded where the harness can.
+    3. **Claude in Chrome** for Google (Playwright gets a captcha) and for Gmail in your signed-in Chrome; the agent asks you to turn on DevTools' device toolbar (iPhone) on that tab, since Claude in Chrome can't change the UA. Gmail: structure and computed styles only, never message content, never anything that acts.
+    - A read-only snippet `tools/harness/phone-dump.js` (via Playwright `page.evaluate` or Claude in Chrome's JS tool): subtree mode (classes, role/ARIA, inline style, `data-aura-*` marks, rect, computed bg / color / bg-image / mask / position / z-index / opacity / visibility / display, ::before/::after) and timeline mode (MutationObserver + per-frame paint samples for ~3 s after an action: G-11, CG-2, AM-1 flashes).
+    - Fixtures must reproduce what the screenshot shows; a fixture that passes but contradicts a screenshot means the read was wrong, so the fix doesn't ship.
+  - **Pages, in order:** Google AI Mode (G-9 toolbar, G-11: rest, then focus); ChatGPT (CG-1a/b, CG-2: home, then ☰); Amazon (AM-1 timeline while typing, AM-3 corners); Gmail (GM-1…4: inbox, ☰ menu top and bottom, an email with Details, scrolling).
+  - **Fix by category from the reads.** Hypotheses to test, not assume: G-9 the phone toolbar is a different element than the desktop one; G-11 the pill is re-mounted/replaced on focus and loses its inline paint until the next pass; CG-1 the phone drawer mounts on open instead of sitting closed and `inert`; AM-1 `#suggestions2` is re-created per keystroke or released by a later pass; CG-2 pre-existing, a dark band or fade under the composer. Gmail (8d-4): GM-1/GM-2 light gradient/image buttons, GM-3 a missed text color, GM-4 a stripped sticky fill.
+  - Fixtures rebuilt from the phone-shaped reads (fail on S11, pass on S12); the first-interaction scenario gains a timeline/flash check. A/B vs the S11 tree, dark and light, ≥ 2 alternating rounds.
+- **Session 13 (was 12): C3 fades + C4 backgrounds + C9 icons.**
+  - TG-3, X-19, the gradient-fill half of DP-1; RL-1, DP-2, AM-2 (dark sprite magnifier, C9).
+  - Carried from Session 11, if the phone shows them: GitHub's light-theme backdrop step, BK-1 disabled buttons keeping their faint label.
   - New sweep detectors: dark icons on dark themes, light gradient stops on dark themes.
-- **Session 13: self-directed sweep + C8 performance.**
+- **Session 14 (was 13): self-directed sweep + C8 performance.**
   - Live harness (iPhone 15 Pro profile, dark and light scheme, logged out, view-only) over TEST_SITES plus N-1…N-25 (~50 sites). **Live-capture approval ends with Session 12: ask the user to extend it at the start of Session 13.**
   - Detectors: text-over-text overlap; light fill under light text / bright control areas (`lowContrast`, extended); light gradient stops; dark icons; first-open vs reopen mismatch; flash frames.
   - Triage into categories, fix the top ones, re-sweep. Then the perf pass with before/after numbers.
-- **Session 14: regression pass + release.**
-  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split).
-  - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Release likely early to mid December.
+- **Session 15 (was 14): regression pass + release.**
+  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail included.
+  - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Release likely mid-December.
 
 ### Session 10 (Nov 20–21): C1 + C2 + X-18. Done, A/B clean; not committed (phone check next). Baseline `b66faa4` (worktree `../Aura-s9`)
 **Reads:**
@@ -1087,6 +1099,44 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 - **X-20:** the close-button ring is the site's focus outline after programmatic focus, which Aura recolors to the link color. Check with Aura off for that site before changing it.
 - **Session 11 items:** X-16, X-19, G-9, G-10, CG-1, TG-3.
 
+### Session 11 (Nov 21): C5 first interaction, C10 scrims, C7/C3 drawer tokens, AM-1, DP-1. Done, A/B clean; phone check: X-16, G-10 pass; G-9, CG-1, AM-1, AM-3 fail; new G-11, CG-2. Not committed. Baseline `13adc75` (worktree `../Aura-s10`)
+**Reads (live, logged out, view-only):**
+- Google AI Mode and ChatGPT in Chrome (desktop markup, phone-width window); GitHub and Amazon mobile in Playwright (iPhone 15 Pro profile, dark scheme). Amazon mobile now loads in Playwright; GitHub reads are refused in Claude in Chrome.
+- New snapshots `amazon-suggest`, `chatgpt-menu`, `depop`. New fixtures `fixture-google-composer` (G-9/G-10), `fixture-chatgpt-drawer` (CG-1), `fixture-github-menu` (X-16), `fixture-search-toggle` (AM-1, DP-1). Harness: the **first-interaction scenario** (open, early and late dumps, close, reopen, dumps again; reports early/late diffs, flash and tint match) and a `purple` theme (the app's preset).
+
+**Causes and fixes (all general, none per site):**
+- **G-9 composer gray until blur:** the pill's fill is now a real empty element (`span.G8GJkb`, absolute, inset 0, `background: var(--aYn2S)`), re-mounted at hydration and re-animated on focus. No rule covered an empty absolute fill element inside a pinned layer. Fix: the **surface fill layer** rule (an empty absolute element ≥120×24 covering its parent inside a fixed/sticky layer, with a solid authored fill, takes the overlay color).
+- **G-10 dim plain gray / opaque curtain:** the dim `.umNuof` (fixed, #22242a at 60%, shown by removing `hidden`) was cleared as a decorative composer sibling, then painted opaque. Fix: a fixed scrim is never decorative; scrim verdicts (layer rule and `dialog::backdrop`) now use a dark shade of the theme (`color-mix(var(--aura-bg) 40%, #000)`) at the authored alpha; opaque fills stay opaque.
+- **CG-1a link → text flash:** ChatGPT's closed drawer is `inert`, `role=complementary`; `role=dialog` and the label classes arrive ~520 ms after the slide starts, so no dialog rule applied during the slide. Fix: **modal drawer sheets** (a fixed, closed, tall, nav-like layer marked inert/aria-modal/dialog) get `data-aura-sheet`, decided while closed, and the dialog text/link rules include it.
+- **CG-1b bands and circles:** the fill and its fading header/footer bands are one design token (`--x38ouj3`). Fix: on a drawer sheet, every custom property equal to the sheet's authored fill is set to the overlay color, so bands and fades follow; the probe lifts the override to read authored paint. The search/gear circles (#303030 on #212121) are a **tonal step**: a neutral fill a small step from a neutral container that Aura re-themed now gets a shade apart from the new container.
+- **X-16 GitHub first-open tint:** the backdrop is revealed by a class flip; `fixture-github-menu` fails on the pre-S10 engine (white backdrop on the first open) and passes on S10 and S11, so S10's hidden-layer pre-paint likely fixed it. Phone confirm.
+- **AM-1 Amazon suggestions:** `#suggestions2` (absolute, z 21000, white, a `role=grid` list) sits inside `form[role=search]`, and everything in search chrome was skipped by the popover rule. Fix: inside search chrome a layer hanging out of its anchor, with no search field and no ARIA list of its own, is nominated.
+- **DP-1 depop "Buy" pill (still failing on S10):** the links over the light gradient thumb are static grid items with `z-index: 1`, so the fill-layer check rejected them as not stacked. Fix: z-indexed static items count.
+- **AM-2:** the magnifier is a dark sprite on a cleared light box: a C9 dark-icon case, moved to Session 12.
+
+**A/B vs `13adc75` (ab9):**
+- **Setup:** 48 offline pages (all fixtures and snapshots), themes dark and light, scenarios visual + typing. `--scheme dark` and light, 2 alternating rounds each (s10, s11, s11, s10), load-gated, engines frozen.
+- **Layout Δ:** 0 everywhere. **Low-contrast text:** 12 → 8 per scheme (DP-1, fixtures).
+- **Paint differences, all explained:**
+  - The fixes: chatgpt-drawer, google-composer, search-toggle, Amazon `#suggestions2`, depop "Buy" (link color, readable).
+  - Scrims now a theme shade at their own alpha: airbnb-login cookie scrim, bearbottom backdrop, buttons scrim, google-aimode `.lgo9kc`, Amazon `hmenu-canvas-background`, chatgpt-menu, depop `_screenElevated`, GitHub backdrop and closed dropdowns (opaque black → opaque near-black shade), Wikipedia `main-menu-mask`.
+  - `fixture-controls` light theme (BK-1 shape): the gray disabled "Done" buttons are a tonal step, so they now take a shade apart with full-strength text instead of the faint label. Readable; the disabled look is lost. Revisit in Session 12 if the phone shows it.
+  - Flakes on both engines: GitHub branch-picker icons (white/black), YouTube `html` text color, google-aimode DOM count.
+- **First interaction:** CG-1a flash 21–26 → 0. Remaining on both engines: the Google dim is transparent for ~0.1 s on the first focus (it's `display:none` until shown, so it can only be decided after the reveal; S10 painted it gray/opaque there), and GitHub's backdrop in the light theme paints the theme background first, then its shade (tint matches). Both left for the phone check.
+- **Timing:** Aura load sum +0.6% (dark) and +1.7% (light), medians 64 → 56 and 65 → 67 ms. Typing p95 dark 29.9 → 28.3 ms; light looked +1.6 ms, so a typing-only re-run (3 pages, 3 alternating rounds, light scheme) settled it: settled p95 median 22.8 vs 22.7 ms, first 4 s 22.4 vs 22.5 ms. 9 typing runs (both engines) were dropped by the harness as invalid ("key/send pairing off").
+
+**Phone check (Session 11):** see TEST_SITES rows G-9, G-10, CG-1 (purple theme), X-16, AM-1, AM-3, DP-1, BK-1, plus the S10 confirms and scrim regression rows.
+
+### Nov 21 phone results (Session 11 build)
+- **Pass:** X-16 (GitHub first open), G-10 (AI Mode dim; "everything looks good" otherwise on AI Mode).
+- **G-9 still failing:** the toolbar is themed only after typing in the box and leaving it. The S11 pill rule didn't reach it.
+- **G-11 new (minor):** the box starts themed, flashes gray on the first tap, then re-themes.
+- **CG-1 unchanged** on the phone: (a) the link → text flash and (b) the gray bands and circles.
+- **CG-2 new:** a black bar flashes mid-screen under the ChatGPT composer, by the "What can I ask" button.
+- **AM-1 still see-through**, though it flashes opaque for a moment (paint applied, then dropped or replaced). **AM-3** slivers persist.
+- **Not reported this time, confirm next check:** DP-1, BK-1, A-5, A-6, X-17, X-18, TG-1, TG-2, the scrim rows (R-3, A-1, B-2, G-7, W-1, X-11), X-20.
+- **Lesson:** fixtures from desktop-Chrome reads (Google, ChatGPT) and Playwright (Amazon) passed the harness but not the phone. Phone-reported bugs need the phone's own DOM (Session 12 capture).
+
 ### Nov 21 phone results (Session 10 build, plus two sites from the pre-S10 build)
 - **Session 10:** the user reports the fixes look right except Amazon's search bar. Rows A-5, A-6, X-17, X-18, TG-1, TG-2 marked ✓ pending a per-row confirm; BK-1 still a guess.
 - **AM-1 still failing** (mobile suggestions see-through). AM-2/AM-3 unclear ("except for amazon (search bar)"): recheck.
@@ -1101,7 +1151,12 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 - **Release:** slips until after Sessions 10–13 and a clean phone pass (likely early December); Nov 23 is missed.
 - **Live capture:** approved for all of Sessions 10–12. Playwright iPhone profile outside the sandbox, plus Claude in Chrome for Google and Walmart. Logged out, view-only actions, no forms. Record this in the harness memory note.
 - **Sweep:** TEST_SITES plus N-1…N-25 (~50 sites). I fix low-risk categories on my own with A/B proof and report after; anything risky is listed for the user's decision.
-- **Still open, for Session 14:** build number (was a build 1 uploaded before?), Focus Mode row (hide or keep), privacy page email on gh-pages.
+- **Still open, for Session 15:** build number (was a build 1 uploaded before?), Focus Mode row (hide or keep), privacy page email on gh-pages.
+
+### Decisions (Nov 21)
+- **Gmail (GM-1…4) is a release blocker**, moved from the v1.0.1 list to Session 12. Still deferred: G-8, pseudo masks in shadow roots, the Urban Plates flake.
+- **Release slips one more session**, to after Session 15 (likely mid-December).
+- **Phone-truth first:** phone-reported bugs are fixed from phone screenshots + phone-UA reads (Playwright iPhone, Chrome device toolbar); no Web Inspector, no Simulator (user, Nov 21).
 
 ### Rules (unchanged)
 - Fix by category, no per-site rules, layout Δ 0. No engine edits during an A/B.
@@ -1111,9 +1166,9 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 ### Verification
 - `npm run test:engine` plus new unit tests for the C2 disabled/expanded decision and C6.
 - Per session: the harness A/B against the previous commit in `--scheme dark` and light (≥ 2 alternating rounds, load-gated). Every paint difference explained; layout Δ 0; typing p95 and load not worse.
-- New fixtures for each finding, each failing on the old engine and passing on the new.
-- Session 13: the sweep's detector counts before and after.
-- Phone check of the new TEST_SITES rows (A-5, A-6, X-16…X-20, G-9, G-10, AM-1…3, CG-1, TG-1…3, BK-1, DP-1, DP-2, RL-1) after each session.
+- New fixtures for each finding, each failing on the old engine and passing on the new. Fixtures for phone-reported issues come from phone-UA reads and must match the phone screenshots, not a desktop read.
+- Session 14: the sweep's detector counts before and after.
+- Phone check of the new TEST_SITES rows (A-5, A-6, X-16…X-20, G-9, G-10, AM-1…3, CG-1, TG-1…3, BK-1, DP-1, DP-2, RL-1, G-11, CG-2, GM-1…4) after each session.
 
 
 ## After Session 9: untested-site sweep (v1.0.1)
@@ -1363,6 +1418,8 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Nov 20:** phone check of 8d passed (R-4, X-11, X-12, Airbnb Accept all, regression sweep). 8d committed. Next: Session 9.
 - **Session 9 (Nov 20):** release checks (debug stub, logging, SafeFrame, versions, privacy manifests), ASC drafts doc, ab7 A/B vs 8c (no regressions), untested-site sweep list. Phone pass found ~15 defects (Sessions 10–13 table); release slipped to after Session 13 (decided Nov 20). Live capture approved for Sessions 10–12; sweep = TEST_SITES + N-1…N-25, low-risk categories fixed autonomously.
 - **Session 10 (Nov 20–21):** C1/C2 fixes + X-18 (A/B ab8 clean, not yet committed). Nov 21 phone: fixes look right except Amazon search; G-9/G-10/CG-1 clarified; DP-1, DP-2, RL-1 found; categories C9 (icons) and C10 (scrims) added; sessions re-split to 11–14, release after 14.
+- **Session 11 (Nov 21):** committed S10 (`13adc75`). G-9 surface fill layers, G-10 themed scrims, CG-1 modal drawer sheets + token override + tonal steps, AM-1 popovers inside search chrome, DP-1 z-indexed fill-layer items; X-16 likely fixed by S10; AM-2 moved to C9/S12. Harness first-interaction scenario, 4 new fixtures, purple theme. A/B ab9 clean (layout Δ 0, diffs explained, typing/load flat). Not committed; phone check next.
+- **S11 phone check (Nov 21):** X-16 and G-10 pass; G-9, CG-1, AM-1, AM-3 still fail; new G-11 (AI Mode box gray flash) and CG-2 (ChatGPT black bar). Desktop reads didn't match the phone. Decisions: Gmail is a release blocker; Session 12 = phone Web Inspector capture + these fixes + Gmail; old 12–14 become 13–15; release mid-December. CG-2 predates S11; S11 committed.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

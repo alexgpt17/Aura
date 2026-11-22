@@ -1561,6 +1561,22 @@ describe('effectiveBackground (jsdom)', () => {
     expect(bg('onfade')).toEqual({ r: 17, g: 34, b: 51, a: 1 });
   });
 
+  // Session 11 (DP-1): Depop's Buy/Sell toggle. The links are static grid
+  // items with z-index 1 over an absolute thumb painted a light gradient.
+  test('a z-indexed static item sits on the fill layer under it', () => {
+    document.body.innerHTML = `<nav id="track"><span id="thumb"></span><a id="buy"><p id="buyText">Buy</p></a></nav>`;
+    const base = { backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', position: 'static', zIndex: 'auto', visibility: 'visible', opacity: '1' };
+    const styles = {
+      track: { position: 'relative' },
+      thumb: { position: 'absolute', backgroundImage: 'linear-gradient(rgb(251, 246, 241) 0%, rgb(226, 232, 247) 100%)' },
+      buy: { zIndex: '1' },
+    };
+    const getStyle = el => ({ ...base, ...(styles[el.id] || {}) });
+    expect(H.effectiveBackground(document.getElementById('buyText'), getStyle, '#112233')).toEqual({ r: 239, g: 239, b: 244, a: 1 });
+    styles.buy = {};
+    expect(H.effectiveBackground(document.getElementById('buyText'), getStyle, '#112233')).toEqual({ r: 17, g: 34, b: 51, a: 1 });
+  });
+
   test('walks to the first opaque ancestor, else theme hex', () => {
     document.body.innerHTML = `
       <div id="card" style="background-color: rgb(232, 232, 232);">
@@ -2373,6 +2389,19 @@ describe('stickySkipReason', () => {
   });
 });
 
+describe('themedScrimColor (C10, Session 11)', () => {
+  test('a dim keeps its alpha and becomes a dark shade of the theme', () => {
+    expect(H.themedScrimColor('color(srgb 0.133333 0.141176 0.164706 / 0.6)'))
+      .toBe('color-mix(in srgb, color-mix(in srgb, var(--aura-bg) 40%, #000) 60%, transparent)');
+    expect(H.themedScrimColor('rgba(0, 0, 0, 0.45)')).toContain(' 45%, transparent)');
+  });
+  test('an opaque fill dimmed by its opacity stays opaque; nothing for a clear fill', () => {
+    expect(H.themedScrimColor('rgb(0, 0, 0)')).toBe('color-mix(in srgb, var(--aura-bg) 40%, #000)');
+    expect(H.themedScrimColor('rgba(0, 0, 0, 0)')).toBeNull();
+    expect(H.themedScrimColor('transparent')).toBeNull();
+  });
+});
+
 describe('classifyAuthoredPaint', () => {
   const p = (bg, backdrop = 'none') => ({ bg, backdrop });
 
@@ -2566,6 +2595,21 @@ describe('buttons and stateful controls', () => {
     expect(H.buttonPaintDecision({ ...dark, ...sheet, fill: rgb(229, 235, 238), text: rgb(255, 255, 255), widthFrac: 1 }).mode).toBe('text');
     // The Walmart strip blended into its white section: still a surface.
     expect(H.buttonPaintDecision({ ...dark, fill: rgb(255, 255, 255), text: rgb(46, 47, 50), widthFrac: 1, container: rgb(255, 255, 255), themedContainer: rgb(28, 28, 30), distinctFill: rgb(64, 64, 66) }).mode).toBe('surface');
+  });
+
+  // Session 11 (CG-1b): ChatGPT's #303030 search circle on its #212121 drawer.
+  test('a tonal step of a re-themed container takes the same step from the themed one', () => {
+    const purple = { themeBg: '#1C0A2E', themeText: '#F0E6FF' };
+    const drawer = { container: rgb(33, 33, 33), distinctFill: rgb(60, 40, 80) };
+    expect(H.buttonPaintDecision({ ...purple, ...drawer, themedContainer: rgb(28, 10, 46), fill: rgb(48, 48, 48), text: rgb(240, 230, 255), widthFrac: 0.15 }).mode).toBe('distinct');
+    // On a theme that matches the site's gray, nothing to change.
+    expect(H.buttonPaintDecision({ ...dark, ...drawer, themedContainer: rgb(28, 28, 30), fill: rgb(48, 48, 48), text: rgb(255, 255, 255), widthFrac: 0.15 }).mode).toBe('none');
+    // A brand fill is never a tonal step (ChatGPT's blue "Chat").
+    expect(H.buttonPaintDecision({ ...purple, ...drawer, themedContainer: rgb(28, 10, 46), fill: rgb(53, 102, 240), text: rgb(255, 255, 255), widthFrac: 0.3 }).mode).toBe('none');
+    // A big jump from the container is a deliberate control, not a step.
+    expect(H.buttonPaintDecision({ ...purple, ...drawer, themedContainer: rgb(28, 10, 46), fill: rgb(110, 110, 110), text: rgb(255, 255, 255), widthFrac: 0.3 }).mode).toBe('none');
+    expect(H.isTonalStepFill(rgb(48, 48, 48), '#1C0A2E')).toBe(true);
+    expect(H.isTonalStepFill(rgb(240, 240, 240), '#1C0A2E')).toBe(false);
   });
 
   // Session 8 (X-8/X-9): Airbnb's row arrow, a white button on a white row.

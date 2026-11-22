@@ -116,6 +116,16 @@ Replays use the same DOM every time, so paint diffs and timings compare like for
 
   A fixture can be served from a real site's origin with `origin` in sites.js, so host-gated engine code (SITE_FIXES, Google passes) runs. Fixtures can reference images in `fixtures/img/` (served with their image type).
 
+## First interaction (`firstInteraction` in sites.js, Session 11, C5)
+In the visual scenario, after the site's actions: `open` → paint of the visible elements at `+early` ms and `+late` ms (and the Safari tint candidates) → `close` → `open` again → the same dumps → `close`. `results.json` → `firstInteraction`: `early` / `late` (elements that paint differently on the first open than on the second), `flash` (first open, early vs late: a color that changes after the layer shows) and `tintMatch`. All must be 0 / yes. Full dumps go to `--paint-first1.json` / `--paint-first2.json`, so `--compare` diffs them too. Steps take `click`, `focus`, `blur`, `type`, `eval`, `wait`.
+
+Session 11 fixtures:
+  - `fixture-google-composer` (served as `www.google.com`, G-9, G-10): AI Mode's composer from the live read: the pill fill is now a real element (`span.G8GJkb`, absolute, inset 0, `var(--aYn2S)`), seven levels under the fixed composer, with an opacity burst on open; the page dim is `div.umNuof[hidden]` beside the pill box (`hsl(from #22242a h s l / .6)`); re-rendered at 1.2 s. Opens by focusing the field.
+  - `fixture-chatgpt-drawer` (served as `chatgpt.com`, CG-1): the ☰ drawer stays mounted while closed (`role=complementary`, `inert`, hidden, off screen), slides in for 500 ms, and only then gets `role=dialog`; its bands are empty spans filled with the drawer's own token; re-rendered at 1.5 s.
+  - `fixture-github-menu` (served as `github.com`, X-16): the ☰ is a class flip on the header that reveals a fixed full-screen white backdrop button.
+  - `fixture-search-toggle` (AM-1, DP-1): Amazon's mobile suggestions inside a `role="search"` form, inserted on typing; Depop's Buy/Sell toggle (a light gradient thumb under z-indexed grid links).
+Theme `purple` (the app's Purple preset) shows a site's own grays that the dark preset hides.
+
 ## Theme switch (`--scenarios switch`)
 Loads with the run's theme (A), switches storage to the other theme (B) live, reloads with B in storage, then turns the theme off live and reloads. Session 8 (Load-4): then turns A on live (no reload) and reloads with A, so the live apply after an unthemed load can be compared with a themed load; every step also lists the fixed/sticky boxes at the top and bottom edges (the Safari tint candidates). At each step it dumps every surface that can carry a theme color: computed html/body background, `color-scheme`, every theme-color meta, the shield, the main sheet, each shadow-root and iframe sheet copy (by the `--aura-bg` it was built with), the theme cache key, and the mean color of the screen's bottom 60 px. `report.md` has one table per site.
 

@@ -139,6 +139,26 @@ const SITES = [
         id: 'fixture-controls', rows: ['A-6', 'X-17', 'X-18', 'BK-1', 'TG-2'], fixture: true,
         actions: [{ wait: 2500 }, { shot: 'settled', contrast: true }, { hover: '#label-info' }, { eval: "document.getElementById('label-info').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))" }, { wait: 600 }, { shot: 'tapped', contrast: true }],
     },
+    // Session 11 (Nov 21 phone results): first interaction (C5), scrims (C10),
+    // drawer tokens (C7). `firstInteraction` opens, closes and reopens; both
+    // opens must paint the same, from their first frame (run.js).
+    {
+        id: 'fixture-google-composer', rows: ['G-9', 'G-10'], fixture: true, origin: 'https://www.google.com',
+        actions: [{ wait: 600 }, { shot: 'rest', contrast: true }],
+        firstInteraction: { open: [{ click: 'textarea.ITIRGe' }], close: [{ blur: true }], early: 120, late: 1200 },
+    },
+    {
+        id: 'fixture-chatgpt-drawer', rows: ['CG-1'], fixture: true, origin: 'https://chatgpt.com',
+        firstInteraction: { open: [{ click: '#open' }], close: [{ eval: 'window.closeDrawer()' }], early: 250, late: 1400 },
+    },
+    {
+        id: 'fixture-search-toggle', rows: ['AM-1', 'DP-1'], fixture: true,
+        actions: [{ click: '#nav-search-keywords' }, { type: 'usb c' }, { wait: 900 }, { shot: 'typed', contrast: true }],
+    },
+    {
+        id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',
+        firstInteraction: { open: [{ click: '#toggle' }], close: [{ click: '#toggle' }], early: 60, late: 1000 },
+    },
 ];
 
 // Session 8c: every saved snapshot (snapshot.js) is a site, served offline
