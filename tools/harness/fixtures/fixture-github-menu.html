@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e2327">
+<title>GitHub menu fixture</title>
+<!--
+  X-16 (Session 11): github.com's ☰ as read live (Playwright, iPhone 15 Pro
+  profile, dark scheme, Nov 21). The open is a class flip on the header
+  (open__77) plus two focus-trap sentinel spans; nothing else is added.
+  The flip reveals, with no transition:
+    - button.backdrop: fixed, inset 0, white (the page's full-screen
+      surface behind the menu: what Safari samples for its bars),
+      opacity 0 / visibility hidden while closed;
+    - div.menu: fixed, inset 0, transparent, holding the menu lists.
+  The header itself is dark (#1e2327, the theme-color meta).
+  On the first open Safari's top and bottom bars must take the theme, as on
+  every later open: the edge layers must paint the same on both opens.
+-->
+<style>
+  body { margin: 0; font: 16px -apple-system, system-ui, sans-serif; background: #fff; color: #1f2328; }
+  .root { position: relative; z-index: 30; display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; background: #1e2327; color: #fff; }
+  .toggle { width: 40px; height: 40px; border: 0; background: transparent; color: #fff; font-size: 22px; }
+  .backdrop { position: fixed; inset: 0; border: 0; padding: 0; background: #fff; opacity: 0; visibility: hidden; z-index: 1; }
+  .menu { position: fixed; inset: 0; top: 68px; overflow: auto; opacity: 0; visibility: hidden; z-index: 2; padding: 8px 16px; }
+  .open__77 .backdrop, .open__77 .menu { opacity: 1; visibility: visible; }
+  .menu a { display: block; padding: 14px 0; border-bottom: 1px solid #d1d9e0; color: #1f2328; font-weight: 600; text-decoration: none; }
+  .menu .cta { display: block; margin-top: 20px; padding: 12px; border-radius: 6px; background: #1f883d; color: #fff; text-align: center; }
+  .hero { padding: 40px 20px; }
+  .hero h1 { font-size: 32px; }
+  .hero p { color: #59636e; }
+</style>
+</head>
+<body>
+<header class="root HeaderMktg header-logged-out" id="hdr">
+  <strong>GitHub</strong>
+  <button class="toggle" id="toggle" aria-label="Open navigation menu" aria-expanded="false">☰</button>
+  <button class="backdrop" aria-label="Close navigation menu" tabindex="-1"></button>
+  <div class="menu">
+    <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#resources">Resources</a><a href="#oss">Open Source</a><a href="#enterprise">Enterprise</a><a href="#pricing">Pricing</a>
+    <a class="cta" href="#signup">Sign up</a>
+  </div>
+</header>
+<div class="hero">
+  <h1>The future of building happens together</h1>
+  <p>Tools and trends evolve, but collaboration endures. With GitHub, developers, agents, and code come together on one platform.</p>
+  <p>Join the world's most widely adopted developer platform.</p>
+</div>
+<script>
+  var hdr = document.getElementById('hdr'), toggle = document.getElementById('toggle');
+  function setOpen(open) {
+    hdr.classList.toggle('open__77', open);
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+    hdr.querySelectorAll('.sentinel').forEach(function (s) { s.remove(); });
+    if (open) { ['afterbegin', 'beforeend'].forEach(function (p) { hdr.insertAdjacentHTML(p, '<span class="sentinel" tabindex="0"></span>'); }); }
+  }
+  toggle.addEventListener('click', function () { setOpen(!hdr.classList.contains('open__77')); });
+  hdr.querySelector('.backdrop').addEventListener('click', function () { setOpen(false); });
+</script>
+</body>
+</html>

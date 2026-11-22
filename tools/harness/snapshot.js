@@ -78,6 +78,10 @@ const SITES = {
     'airbnb-explore': { url: 'https://www.airbnb.com/', waitMs: 9000 },
     // Amazon search box with suggestions open (AM-1, AM-2, AM-3): typed, not searched.
     'amazon-suggest': { url: 'https://www.amazon.com/', actions: [{ click: '#nav-search-keywords, input[name="k"]', wait: 800 }, { type: 'test', wait: 2500 }] },
+    // Session 11. ChatGPT logged out with the ☰ drawer open (CG-1); depop.com
+    // home with the Buy/Sell toggle (DP-1). View only.
+    'chatgpt-menu': { url: 'https://chatgpt.com/', actions: [{ click: 'button[aria-label*="sidebar" i], button[aria-label*="menu" i]', wait: 1500 }] },
+    depop: { url: 'https://www.depop.com/' },
     // Target: sticky Filter/Sort chips (TG-1) and a product page with
     // "Label info" expanded (TG-2) and the description fade (TG-3).
     'target-search': { url: 'https://www.target.com/s?searchTerm=test', waitMs: 9000 },

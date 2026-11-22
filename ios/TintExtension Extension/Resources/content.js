@@ -937,7 +937,7 @@
                 form, fieldset, a
         `;
         const overlayNot =
-            ':not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not([aria-modal="true"]):not(dialog):not([popover])' +
+            ':not([role="dialog"]):not([role="alertdialog"]):not([role="menu"]):not([role="listbox"]):not([aria-modal="true"]):not(dialog):not([popover]):not([data-aura-sheet])' +
             // Toast/snackbar notifications (react-toastify, notistack, sonner,
             // ...) use role="alert"/"status" or aria-live, not role="dialog" —
             // exempt them from the blanket transparency strip too, so their
@@ -1121,7 +1121,8 @@
             [role="menu"]${probeNot},
             [role="listbox"]${probeNot},
             [role="tooltip"]${probeNot},
-            [aria-modal="true"]${probeNot} {
+            [aria-modal="true"]${probeNot},
+            [data-aura-sheet]${probeNot} {
                 background-color: var(--aura-overlay) !important;
                 color: var(--aura-text) !important;
                 -webkit-text-fill-color: var(--aura-text) !important;
@@ -1135,7 +1136,8 @@
             [role="menu"] *,
             [role="listbox"] *,
             [role="tooltip"] *,
-            [aria-modal="true"] * {
+            [aria-modal="true"] *,
+            [data-aura-sheet] * {
                 mix-blend-mode: normal !important;
                 -webkit-text-fill-color: var(--aura-text) !important;
                 color: var(--aura-text) !important;
@@ -1150,7 +1152,7 @@
                dark color-scheme: light text on light buttons (Reddit's
                "Save"). */
             dialog::backdrop {
-                background-color: rgba(0, 0, 0, 0.45) !important;
+                background-color: color-mix(in srgb, color-mix(in srgb, var(--aura-bg) 40%, #000) 45%, transparent) !important;
             }
             dialog a,
             [popover] a,
@@ -1159,7 +1161,8 @@
             [role="menu"] a,
             [role="listbox"] a,
             [role="tooltip"] a,
-            [aria-modal="true"] a {
+            [aria-modal="true"] a,
+            [data-aura-sheet] a {
                 color: var(--aura-link) !important;
             }
 
@@ -1710,6 +1713,7 @@
         }
         if (!todo.length) return out;
         const lifted = [];
+        const liftedTokens = [];
         for (let t = 0; t < todo.length; t++) {
             const el = els[todo[t]];
             if (layerPaints.has(el)) {
@@ -1719,6 +1723,12 @@
                 const saved = LAYER_INLINE_PROPS.slice(0, 2).map(p => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]);
                 lifted.push([el, saved]);
                 saved.forEach(([p]) => el.style.removeProperty(p));
+            }
+            // A drawer's themed tokens are ours too (markDrawerSheet).
+            const marks = drawerSheetMarks.get(el);
+            if (marks && marks.length) {
+                marks.forEach(([name, prev]) => { if (prev) el.style.setProperty(name, prev); else el.style.removeProperty(name); });
+                liftedTokens.push(el);
             }
             el.setAttribute('data-aura-notrans', '');
             el.setAttribute('data-aura-probe', '');
@@ -1747,6 +1757,10 @@
             const [el, saved] = lifted[l];
             if (saved) saved.forEach(([p, v, prio]) => { if (v) el.style.setProperty(p, v, prio); });
             else applyLayerPaint(el, layerPaints.get(el));
+        }
+        for (let l = 0; l < liftedTokens.length; l++) {
+            const el = liftedTokens[l];
+            if (el) drawerSheetMarks.get(el).forEach(([name]) => el.style.setProperty(name, 'var(--aura-overlay)'));
         }
         if (!notransRaf) notransRaf = requestAnimationFrame(clearNotrans);
         return out;
@@ -1939,7 +1953,11 @@
             } else if (verdict === 'fade' && img) {
                 wanted.set(nodes[i], ['transparent', false, img]);
             } else if (verdict === 'scrim') {
-                wanted.set(nodes[i], [paints[i].bg, false]);
+                // A page dim keeps its alpha; its color is a dark shade of
+                // the theme (C10, Session 11: G-10 was Google's plain gray).
+                // A small control's scrim over a photo keeps its own.
+                const dim = SMALL_SURFACE_SOURCES[source] ? null : H.themedScrimColor && H.themedScrimColor(paints[i].bg);
+                wanted.set(nodes[i], [dim || paints[i].bg, false]);
             }
         }
         // A covering ARIA overlay is painted by the static OVERLAY_SELECTOR
@@ -2598,6 +2616,96 @@
     // full-screen menu) goes through the overlay rule, anything else
     // (header, toolbar, tab bar, search bar, sidebar) through the layer
     // rule. Both paint only what the site painted opaque.
+    // Modal drawers in waiting (Session 11, CG-1). ChatGPT keeps its ☰
+    // drawer mounted while closed (role=complementary, inert, visibility
+    // hidden, translateX(-330px)); opening is a ~500 ms slide, and only
+    // after it does the site set role=dialog / aria-modal and drop inert.
+    // The dialog rules (fill, text, links) applied from then on, so the
+    // items slid in with the link color and turned to the text color; and
+    // as an authored-opaque layer root its header/footer bands (spans
+    // filled with the drawer's own token) were never painted. A tall fixed
+    // nav panel that is closed (hidden or off screen) and waiting to be
+    // modal (inert, aria-modal or a dialog role) is decided as the sheet
+    // it opens into, from the first pass; once seen, it stays one.
+    // Drawers with no modal marker (Wikipedia's) are left as they were.
+    const drawerSheets = new WeakSet();
+    const drawerSheetMarks = new Map(); // el -> [[token, previous inline value], ...]
+    const drawerSheetFills = new Set();
+    const DRAWER_SHEET_MIN_VH = 0.6;
+    const DRAWER_SHEET_MIN_WIDTH = 160;
+    function isModalDrawerSheet(el, rect, wasHidden, vh, vw) {
+        if (drawerSheets.has(el)) return true;
+        if (rect.height < vh * DRAWER_SHEET_MIN_VH || rect.width < DRAWER_SHEET_MIN_WIDTH) return false;
+        if (!(wasHidden || rect.right <= 1 || rect.left >= vw - 1)) return false;
+        const role = el.getAttribute('role') || '';
+        if (!(el.hasAttribute('inert') || el.getAttribute('aria-modal') === 'true' || role === 'dialog' || role === 'alertdialog')) return false;
+        let navLike = false;
+        try { navLike = !!el.querySelector('nav, [role="navigation"]') || el.querySelectorAll('a[href]').length >= 3; } catch (e) {}
+        if (!navLike) return false;
+        drawerSheets.add(el);
+        return true;
+    }
+
+    function parseTokenColor(v) {
+        if (!v) return null;
+        const c = v.charCodeAt(0);
+        // '#', 'r'gb, 'c'olor(): the forms a color token's computed value takes.
+        if (c !== 35 && c !== 114 && c !== 99) return null;
+        return H.parseCssRgb(v);
+    }
+
+    // The drawer's fill as a design token (C7): ChatGPT's bands are
+    // `.xkwynen { background-color: var(--x38ouj3) }`, the drawer's own
+    // class. Every custom property on the drawer whose value is its
+    // authored fill is set to the themed one there, so whatever the site
+    // fills with that token inside it (bands, sections, late rows) follows
+    // in every state. With no such token (or an engine that doesn't list
+    // custom properties), empty descendants filled exactly like the drawer
+    // take the themed fill instead.
+    function markDrawerSheet(el) {
+        if (drawerSheetMarks.has(el)) return;
+        el.setAttribute('data-aura-sheet', '');
+        const marks = [];
+        drawerSheetMarks.set(el, marks);
+        const paint = readAuthoredPaint([el])[0];
+        const fill = paint && H.parseCssRgb(paint.bg);
+        if (!fill || fill.a < 0.99) return;
+        const same = c => !!c && c.a >= 0.99 && c.r === fill.r && c.g === fill.g && c.b === fill.b;
+        let cs;
+        try { cs = getComputedStyle(el); } catch (e) { return; }
+        for (let i = 0; i < cs.length; i++) {
+            const name = cs[i];
+            if (name.charCodeAt(0) !== 45 || name.charCodeAt(1) !== 45 || name.startsWith('--aura-')) continue;
+            if (!same(parseTokenColor(cs.getPropertyValue(name).trim()))) continue;
+            marks.push([name, el.style.getPropertyValue(name)]);
+            el.style.setProperty(name, 'var(--aura-overlay)');
+        }
+        if (marks.length) return;
+        let all;
+        try { all = el.querySelectorAll('*'); } catch (e) { return; }
+        for (let i = 0; i < all.length && i < 400; i++) {
+            const n = all[i];
+            if (n.childElementCount || !(n instanceof HTMLElement)) continue;
+            let bg = '';
+            try { bg = getComputedStyle(n).backgroundColor; } catch (e) { continue; }
+            if (!same(H.parseCssRgb(bg))) continue;
+            n.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
+            drawerSheetFills.add(n);
+        }
+    }
+
+    function revertDrawerSheets() {
+        drawerSheetMarks.forEach((marks, el) => {
+            try {
+                el.removeAttribute('data-aura-sheet');
+                marks.forEach(([name, prev]) => { if (prev) el.style.setProperty(name, prev); else el.style.removeProperty(name); });
+            } catch (e) {}
+        });
+        drawerSheetMarks.clear();
+        drawerSheetFills.forEach(n => { try { n.style.removeProperty('background-color'); } catch (e) {} });
+        drawerSheetFills.clear();
+    }
+
     function visitStickyElement(el, vh, vw, modalCardCache) {
         if (!el || el.nodeType !== 1 || !H) return;
         let style;
@@ -2617,6 +2725,7 @@
         try { rect = el.getBoundingClientRect(); } catch (e) { return; }
         const info = stickyInfoFor(el, style, rect, vh, vw);
         let skip = H.stickySkipReason(info);
+        const wasHidden = skip === 'hidden';
         // A hidden layer (opacity 0 / visibility hidden) is decided as if
         // shown (Session 10): sites reveal bars and pills by flipping an
         // attribute the observer doesn't watch (Target's sticky chips:
@@ -2630,6 +2739,11 @@
         }
         if (skip) {
             releaseLayerRoot(el, 'sticky');
+            return;
+        }
+        if (style.position === 'fixed' && isModalDrawerSheet(el, rect, wasHidden, vh, vw)) {
+            markDrawerSheet(el);
+            evaluateAuthoredLayer(el, 'overlay', 'sticky');
             return;
         }
         const covering = style.position === 'fixed' && isOverlayCoveringSheet(rect, vh, vw);
@@ -2726,7 +2840,7 @@
         let nominated = style.position === 'absolute'
             && style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0'
             && !(H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName])
-            && !H.isOverlayChrome(el) && !(H.isSearchChrome && H.isSearchChrome(el))
+            && !H.isOverlayChrome(el)
             && !(layerPaints.has(el) && !entry) && !isAdThemingSkipped(el)
             && !isInsideControl(el);
         let rect = null;
@@ -2734,6 +2848,15 @@
             try { rect = el.getBoundingClientRect(); } catch (e) { rect = null; }
             nominated = !!rect && rect.width >= POPOVER_MIN_WIDTH && rect.height >= POPOVER_MIN_HEIGHT
                 && !isOverlayCoveringSheet(rect, vh, vw);
+        }
+        // Search chrome is the bar itself. A dropdown hung out of it is a
+        // floating layer like any other (Session 11, AM-1: Amazon's mobile
+        // suggestions, #suggestions2, absolute at z-index 21000 inside the
+        // role="search" form, stayed see-through over the nav). A layer
+        // holding the field, or an ARIA list the overlay rule owns, stays
+        // out.
+        if (nominated && H.isSearchChrome && H.isSearchChrome(el)) {
+            nominated = hangsOutOfAnchor(el, rect) && !H.elementHasSearchField(el) && !isAriaOverlayList(el);
         }
         // No z-index (Walmart's "Spanish / Español" and country popups,
         // X-12: an absolute layer hung off a 48 px anchor): still stacked
@@ -2766,6 +2889,10 @@
         const cy = rect.top + rect.height / 2;
         return cx >= m.left && cx <= m.right && cy >= m.top && cy <= m.bottom;
     }
+    function isAriaOverlayList(el) {
+        try { return el.matches(H.OVERLAY_SELECTOR) || !!el.querySelector(H.OVERLAY_SELECTOR); } catch (e) { return false; }
+    }
+
     function hangsOutOfAnchor(el, rect) {
         const anchor = el.offsetParent;
         if (!anchor || anchor === document.body || anchor === document.documentElement) return false;
@@ -2885,8 +3012,14 @@
         if (sib.children && sib.children.length > 0) return;
         let style;
         try { style = getComputedStyle(sib); } catch (e2) { return; }
-        if (!style || style.visibility === 'hidden' || style.opacity === '0') return;
+        if (!style || style.visibility === 'hidden' || style.opacity === '0' || style.display === 'none') return;
         const parsed = H && H.parseCssRgb ? H.parseCssRgb(style.backgroundColor) : null;
+        // A fixed page dim beside the pill (AI Mode's .umNuof: #22242a at
+        // 60%, shown by removing `hidden`) is a scrim, not a decorative
+        // layer: painting it opaque was the Nov 20 curtain (G-10). The
+        // layer rule gives it its themed shade.
+        if (style.position === 'fixed' && H.classifyAuthoredPaint
+            && H.classifyAuthoredPaint({ bg: style.backgroundColor, img: style.backgroundImage, backdrop: style.backdropFilter }, 'overlay', true) === 'scrim') return;
         const hasOpaque = !!(parsed && parsed.a >= 0.5);
         const hasGradient = !!(H && H.isGradientBackgroundImage
             && H.isGradientBackgroundImage(style.backgroundImage));
@@ -4316,7 +4449,10 @@
             // A fill that stands apart from the theme background and can't
             // be a surface strip is kept whatever it sits on: no walk.
             const surfaceShape = fill && rect.width / pw >= 0.8 && H.isNeutralFill(fill);
-            if (fill && fill.a >= 0.5 && (stripped || surfaceShape || !H.fillStandsApart(fill, themeBgParsed))) {
+            // A dark gray on a dark theme can be a tonal step of a container
+            // Aura re-themed (Session 11, CG-1b): its container is read too.
+            const tonal = !!(H.isTonalStepFill && H.isTonalStepFill(fill, currentTheme.background || '#121212'));
+            if (fill && fill.a >= 0.5 && (stripped || surfaceShape || tonal || !H.fillStandsApart(fill, themeBgParsed))) {
                 for (let n = maskParentOf(b), d = 0; n && d < BUTTON_CONTAINER_DEPTH
                     && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) {
                     chain.push(n);
@@ -4328,7 +4464,7 @@
             // blends into the themed one, or a strip that could become a
             // surface: only those chains are probed (deduplicated: the
             // buttons of one shadow root share most of their ancestors).
-            const needsContainer = !!fill && fill.a >= 0.5 && (surfaceShape || !H.fillStandsApart(fill, themedParsed));
+            const needsContainer = !!fill && fill.a >= 0.5 && (surfaceShape || tonal || !H.fillStandsApart(fill, themedParsed));
             seen.push({ b, i, style, rect, pw, fill, stripped, repainted, live, chain: needsContainer ? chain : [], themed, themedParsed });
         }
         const decisions = [];
@@ -5589,6 +5725,58 @@
         return false;
     }
 
+    // Surface fill layers (Session 11, G-9): an empty element laid over
+    // its whole positioned parent inside a fixed/sticky layer is that
+    // layer's surface, the element twin of the covering-pseudo rule below.
+    // Google's AI Mode pill is now `span.G8GJkb` (absolute, inset 0,
+    // var(--aYn2S)) instead of `.d4HWzd::before`, seven levels under the
+    // fixed composer, past the layer walk's depth: it kept Google's gray
+    // until a later blur pass. Decided in every pass that walks it (load,
+    // mount, focus), from its authored paint.
+    const surfaceFillPaints = new Set();
+    const SURFACE_FILL_MIN_WIDTH = 120;
+    const SURFACE_FILL_MIN_HEIGHT = 24;
+    function visitSurfaceFillLayer(el, out) {
+        if (el.childElementCount || surfaceFillPaints.has(el) || !(el instanceof HTMLElement)) return;
+        if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) return;
+        if (el.firstChild && String(el.textContent || '').trim()) return;
+        const parent = el.parentElement;
+        if (!parent || parent === document.body || parent === document.documentElement) return;
+        let style, r, pr;
+        try { style = getComputedStyle(el); } catch (e) { return; }
+        if (style.position !== 'absolute') return;
+        try { r = el.getBoundingClientRect(); pr = parent.getBoundingClientRect(); } catch (e) { return; }
+        if (r.width < SURFACE_FILL_MIN_WIDTH || r.height < SURFACE_FILL_MIN_HEIGHT) return;
+        if (Math.abs(r.left - pr.left) > 2 || Math.abs(r.top - pr.top) > 2
+            || Math.abs(r.right - pr.right) > 2 || Math.abs(r.bottom - pr.bottom) > 2) return;
+        if (isInsideControl(el) || !isInsidePinnedLayer(el)) return;
+        out.push(el);
+    }
+
+    function settleSurfaceFillLayers(cands) {
+        if (!cands.length || !currentTheme || !H) return;
+        const paints = readAuthoredPaint(cands);
+        for (let i = 0; i < cands.length; i++) {
+            // A solid fill only: a translucent layer over a photo is a scrim.
+            const c = paints[i] && H.parseCssRgb(paints[i].bg);
+            if (!c || c.a < 0.9 || (paints[i].img && paints[i].img !== 'none')) continue;
+            const st = cands[i].style;
+            st.setProperty('background-color', 'var(--aura-overlay)', 'important');
+            st.setProperty('background-image', 'none', 'important');
+            surfaceFillPaints.add(cands[i]);
+        }
+    }
+
+    function revertSurfaceFillLayers() {
+        surfaceFillPaints.forEach(el => {
+            try {
+                el.style.removeProperty('background-color');
+                el.style.removeProperty('background-image');
+            } catch (e) {}
+        });
+        surfaceFillPaints.clear();
+    }
+
     function visitPseudoBgElement(el, vh, vw) {
         if (!el || el.nodeType !== 1 || !H) return;
         if (pseudoBgCleared.has(el)) return;
@@ -6111,6 +6299,7 @@
         const overlaySeen = new Set();
         const iconCandidates = [];
         const popoverCandidates = [];
+        const surfaceFillCandidates = [];
         const buttonCandidates = [];
         const stateCandidates = [];
         const maskCandidates = [];
@@ -6209,6 +6398,7 @@
                     visitStickyElement(el, vh, vw, modalCardCache);
                     visitPopoverElement(el, vh, vw, popoverCandidates);
                     visitFloatingIconControlElement(el, vh, vw, iconCandidates);
+                    visitSurfaceFillLayer(el, surfaceFillCandidates);
                     visitControlElement(el, buttonCandidates, stateCandidates);
                     visitMaskElement(el, maskCandidates);
                     visitFadeElement(el, fadeCandidates, pseudoMaskCandidates);
@@ -6218,6 +6408,7 @@
                 },
             },
             ...smallSurfaceSteps(iconCandidates, popoverCandidates),
+            () => settleSurfaceFillLayers(surfaceFillCandidates),
             () => settleButtons(buttonCandidates),
             () => settleStateControls(stateCandidates),
             () => settleMasks(maskCandidates),
@@ -6650,6 +6841,8 @@
         });
         inlineHighlightModified.clear();
         revertAskAnythingComposer();
+        revertSurfaceFillLayers();
+        revertDrawerSheets();
         revertGoogleAiChatSurface();
         revertButtonPaints();
         revertOverlayBorderImages();

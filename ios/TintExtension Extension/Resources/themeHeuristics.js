@@ -2182,7 +2182,11 @@
         return { r: Math.round(r / m.length), g: Math.round(g / m.length), b: Math.round(b / m.length), a: 1 };
     }
     function fillLayerUnder(node, style, styleFn) {
-        if (!style || !style.position || style.position === 'static' || typeof node.getBoundingClientRect !== 'function') return null;
+        if (!style || !style.position || typeof node.getBoundingClientRect !== 'function') return null;
+        // A z-indexed grid/flex item stacks over its siblings without being
+        // positioned (Session 11, DP-1: Depop's Buy/Sell links, z-index 1 in
+        // a grid, over the selected pill's light gradient thumb).
+        if (style.position === 'static' && (!style.zIndex || style.zIndex === 'auto')) return null;
         var sib = node.previousElementSibling;
         var rect = null;
         for (var n = 0; sib && n < FILL_LAYER_MAX_SIBLINGS; n++, sib = sib.previousElementSibling) {
@@ -2477,6 +2481,48 @@
      * info: { fill, gradientStop, text, themeBg, themeText, widthFrac,
      *         container?, themedContainer?, distinctFill? }
      */
+    // A neutral fill on the theme's side of lightness (a dark gray on a dark
+    // theme): the kind of control fill that can be a tonal step of its
+    // container rather than a brand color. settleButtons reads the
+    // authored container only for fills like this (or ones that blend in).
+    function isTonalStepFill(fill, themeBgHex) {
+        return !!fill && fill.a >= 0.5 && isNeutralFill(fill) && !fillAgainstTheme(fill, themeBgHex);
+    }
+    var TONAL_STEP_MAX_CONTRAST = 1.6;
+    // The themed container visibly differs from the authored one (a gray
+    // drawer on a purple theme: 1.16:1, channels 23 apart, under the
+    // stands-apart bar), not a near match (#212121 on #1C1C1E).
+    var RETHEMED_MIN_CONTRAST = 1.08;
+    var RETHEMED_MIN_CHANNEL = 16;
+    function wasRethemed(authored, themed) {
+        if (!authored || !themed) return false;
+        if (fillContrast(authored, themed) >= RETHEMED_MIN_CONTRAST) return true;
+        return Math.max(Math.abs(authored.r - themed.r), Math.abs(authored.g - themed.g), Math.abs(authored.b - themed.b)) >= RETHEMED_MIN_CHANNEL;
+    }
+    function isTonalStep(fill, container, themeBgHex) {
+        return isTonalStepFill(fill, themeBgHex) && isTonalStepFill(container, themeBgHex)
+            && fillContrast(fill, container) < TONAL_STEP_MAX_CONTRAST;
+    }
+
+    /**
+     * C10 (Session 11, G-10): a page dim keeps its authored alpha (and the
+     * site's opacity transition, which isn't touched); only its color
+     * becomes a dark shade of the theme. Never opaque, never the site's
+     * plain gray or black. Null for a fill with no alpha.
+     */
+    var SCRIM_THEME_SHARE = 40;
+    function themedScrimColor(bg) {
+        var c = parseCssRgb(bg);
+        if (!c || !(c.a > 0)) return null;
+        var shade = 'color-mix(in srgb, var(--aura-bg) ' + SCRIM_THEME_SHARE + '%, #000)';
+        // An opaque fill dimmed by its own opacity (Google's #000 .lgo9kc,
+        // GitHub's closed dropdowns at opacity 0) stays opaque: the opacity
+        // does the dimming, and an opened panel must not turn see-through.
+        var pct = Math.round(c.a * 100);
+        if (pct >= 100) return shade;
+        return 'color-mix(in srgb, ' + shade + ' ' + pct + '%, transparent)';
+    }
+
     function buttonPaintDecision(info) {
         if (!info) return { mode: 'none' };
         // A gradient paints over the background color (often the UA's
@@ -2493,6 +2539,15 @@
         }
         if (apart === true && info.themedContainer && info.distinctFill
             && !fillStandsApart(fill, info.themedContainer)) {
+            return { mode: 'distinct', color: pickReadableAgainstSurface(info.distinctFill, info.themeText, 4.5) };
+        }
+        // A tonal step of a container Aura re-themed (Session 11, CG-1b:
+        // ChatGPT's #303030 search and gear circles on its #212121 drawer)
+        // is the site's palette, not a brand fill: the same step from the
+        // themed container, or it stays the site's gray on the theme.
+        if (!stop && apart === true && info.themedContainer && info.distinctFill
+            && isTonalStep(fill, info.container, info.themeBg)
+            && wasRethemed(info.container, info.themedContainer)) {
             return { mode: 'distinct', color: pickReadableAgainstSurface(info.distinctFill, info.themeText, 4.5) };
         }
         var text = info.text;
@@ -2860,6 +2915,8 @@
         isStackedDuplicateLabel: isStackedDuplicateLabel,
         firstGradientStop: firstGradientStop,
         buttonPaintDecision: buttonPaintDecision,
+        isTonalStepFill: isTonalStepFill,
+        themedScrimColor: themedScrimColor,
         stateControlDecision: stateControlDecision,
         isUnpaintedForContrast: isUnpaintedForContrast,
         isThemeBackgroundLight: isThemeBackgroundLight,

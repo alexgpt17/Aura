@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search and toggle fixture</title>
+<!--
+  Session 11, from phone-shaped live reads (Playwright iPhone 15 Pro, dark
+  scheme, Nov 21):
+    - AM-1: amazon.com's mobile search. form#nav-search-form is
+      role="search" (relative); .nav-fill > .nav-search-field (white) >
+      input, then #suggestions-template (static, 0 height) > #suggestions2:
+      absolute, z-index 21000, white, inserted while typing, its rows a
+      role="grid" (not a listbox). Everything inside role="search" was
+      skipped as search chrome, so the dropdown stayed see-through over the
+      nav row below.
+    - DP-1: depop.com's Buy/Sell toggle. nav (relative, grid, white track)
+      > span.thumb: absolute, the selected pill, `background:
+      var(--header-gradient)` (light), then two links, static grid items
+      with z-index 1, the selected one's label white on the light thumb.
+  The dropdown must end opaque and themed; "Buy" must read on its pill.
+-->
+<style>
+  :root { --header-gradient: linear-gradient(180deg, #fbf6f1 0%, #e2e8f7 100%); }
+  body { margin: 0; font: 15px -apple-system, system-ui, sans-serif; background: #fff; color: #0f1111; }
+  .nav-top { display: flex; justify-content: space-between; padding: 10px 14px; background: #232f3e; color: #fff; }
+  #nav-search-form { position: relative; display: flex; padding: 6px 10px; background: #232f3e; }
+  .nav-fill { flex: 1; }
+  .nav-search-field { position: relative; height: 44px; background: #fff; border-radius: 8px 0 0 8px; }
+  .nav-search-field input { position: absolute; inset: 0; width: 100%; border: 0; padding: 0 10px; font-size: 16px; background: #fff; color: #0f1111; border-radius: 8px 0 0 8px; }
+  .nav-search-submit { position: relative; width: 50px; height: 44px; background: #febd69; border-radius: 0 8px 8px 0; }
+  #suggestions2 { position: absolute; z-index: 21000; left: 10px; right: 10px; top: 50px; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.13); }
+  .s-suggestion { padding: 10px 12px; font-weight: 600; }
+  .cats { display: flex; gap: 18px; padding: 12px 14px; background: #37475a; color: #fff; font-weight: 700; }
+  .deals { padding: 16px 14px; }
+  .deals p { margin: 0 0 10px; }
+  .hero { background: var(--header-gradient); padding: 24px 16px; text-align: center; }
+  nav.toggle { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 32px; background: #fff; }
+  .thumb { position: absolute; inset: 4px; width: calc(50% - 4px); border: 1px solid #e5e5e5; border-radius: 24px; background: var(--header-gradient); transition: all .1s; }
+  nav.toggle a { z-index: 1; padding: 8.5px 24px; border-radius: 24px; color: #262626; text-decoration: none; }
+  nav.toggle p { margin: 0; }
+  .hero h1 { font-size: 26px; }
+</style>
+</head>
+<body>
+<div class="nav-top"><b>amazon</b><span>Sign in ›</span></div>
+<form id="nav-search-form" role="search" onsubmit="return false">
+  <div class="nav-fill">
+    <div class="nav-search-field"><input id="nav-search-keywords" type="text" placeholder="Search Amazon" aria-label="Search Amazon"></div>
+    <div id="suggestions-template"></div>
+  </div>
+  <div class="nav-search-submit"></div>
+</form>
+<div class="cats"><span>Black Friday</span><span>Video</span><span>Household, Health &amp; Baby Care</span></div>
+<div class="deals"><p>Deliver to 95616 - Update</p><p>New deals just dropped</p><p>Save up to 50% on gift-worthy picks</p></div>
+<section class="hero">
+  <nav class="toggle"><span class="thumb"></span><a aria-current="page" href="#buy"><p><b>Buy</b></p></a><a href="#sell"><p>Sell</p></a></nav>
+  <h1>Buy preloved. Wear it your way</h1>
+</section>
+<script>
+  var input = document.getElementById('nav-search-keywords'), tpl = document.getElementById('suggestions-template');
+  input.addEventListener('input', function () {
+    tpl.innerHTML = '';
+    if (!input.value) return;
+    var box = document.createElement('div');
+    box.id = 'suggestions2';
+    box.innerHTML = '<div role="grid">' + ['usb c to usb c cable', 'usb c cable', 'usb c charger', 'usb c charger block', 'usb cable'].map(function (t) {
+      return '<div role="row"><div role="gridcell"><div class="s-suggestion" role="button">' + t + '</div></div></div>';
+    }).join('') + '</div>';
+    tpl.appendChild(box);
+  });
+</script>
+</body>
+</html>
