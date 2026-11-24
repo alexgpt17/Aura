@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reddit late comments fixture</title>
+<!--
+  R-5 (Session 12), from the phone-shaped read of a reddit.com thread
+  (dark scheme, Nov 22) and IMG_0789: after "View more comments" loads
+  more rows, each new "N more replies" row (faceplate-partial, light DOM)
+  keeps its ::before mask, a 24 px strip in the page color
+  (--color-neutral-background, #0E1113) hung left of the row to cut the
+  thread line under the curve: black squares on a colored theme. R-4
+  themed the masks of the rows there at load. The late ones were never
+  looked at: the fade visitor returned once the pass had 80 fade
+  candidates, and a long thread's empty absolute layers (highlight
+  overlays, thread lines) filled that budget first.
+  Here: 120 empty absolute layers, 3 rows at load, 8 more at 1.5 s.
+  Check: no mask left in the page color.
+-->
+<style>
+  :root { --color-neutral-background: #0e1113; --color-neutral-border: #303030; }
+  html, body { margin: 0; background: var(--color-neutral-background); color: #b7cad4; font: 15px -apple-system, system-ui, sans-serif; }
+  .comment { position: relative; display: grid; grid-template-columns: 24px 1fr; padding: 8px 16px; }
+  .comment .hl { position: absolute; inset: 0; pointer-events: none; }
+  .comment .line { position: absolute; left: 16px; top: 28px; bottom: 0; width: 24px; }
+  .comment .line::before { content: ""; display: block; margin: 0 auto; width: 1px; height: 100%; background: var(--color-neutral-border); }
+  .comment p { grid-column: 2; margin: 4px 0 8px 8px; }
+  .more { grid-column: 2; position: relative; display: flex; align-items: center; min-height: 32px; padding-left: 8px; }
+  .more::before { content: ""; position: absolute; left: -24px; top: 0; width: 24px; height: 100%; background-color: var(--color-neutral-background); }
+  .more::after { content: ""; position: absolute; left: -12px; top: -8px; width: 12px; height: 24px; border-left: 1px solid var(--color-neutral-border); border-bottom: 1px solid var(--color-neutral-border); border-bottom-left-radius: 12px; }
+</style>
+</head>
+<body>
+<main id="tree"></main>
+<button id="load" onclick="loadMore()">View more comments</button>
+<script>
+  var tree = document.getElementById('tree'), n = 0;
+  function row(withMore) {
+    var c = document.createElement('div');
+    c.className = 'comment';
+    var hls = '';
+    for (var i = 0; i < 10; i++) hls += '<div class="hl"></div>';
+    c.innerHTML = hls + '<div class="line"></div><p>Comment ' + (++n) + ': a reply in the thread.</p>' + (withMore ? '<faceplate-partial class="more"><span>' + (n % 5 + 2) + ' more replies</span></faceplate-partial>' : '');
+    return c;
+  }
+  for (var i = 0; i < 9; i++) tree.appendChild(row(i % 3 === 0));
+  window.loadMore = function () { for (var i = 0; i < 8; i++) tree.appendChild(row(true)); };
+  setTimeout(window.loadMore, 1500);
+</script>
+</body>
+</html>

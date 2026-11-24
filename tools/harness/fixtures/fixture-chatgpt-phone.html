@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatGPT phone fixture</title>
+<!--
+  Session 12, from the phone-shaped read (Playwright Chromium, iPhone 15 Pro
+  profile, dark scheme, logged out, Nov 22). fixture-chatgpt-drawer (S11)
+  came from a desktop read and passed while the phone failed.
+    - CG-1: the drawer aside#ds-sidebar is position: sticky (not fixed),
+      z-index 31, 310 px wide, off screen to the left while closed,
+      role="complementary", inert, visibility hidden. Opening slides it in
+      (~200 ms); ~500 ms later the site sets role="dialog",
+      aria-modal="true" and drops inert. Its fill and its header/footer
+      bands (empty absolute z-index:-1 spans, two of them faded with
+      mask-image) are one token: .xkwynen { background-color:
+      var(--x38ouj3) } = #212121. The S11 drawer-sheet rule required
+      position: fixed, so on the phone the labels showed the link color
+      until the role flip (CG-1a) and the footer bands kept #212121 for
+      good (CG-1b).
+    - CG-2: the composer footer (fixed, z-index 10) holds a 48 px band,
+      span.x1kqzr5w: absolute, z-index -1, #000, display none until a
+      class flip at hydration (here 1.8 s). Aura painted it 100-300 ms
+      later, a black bar flash at phone speed. window.__band records its
+      fill on every frame after it shows.
+  Checks: no #212121 left in the open drawer; the labels are the text
+  color mid-slide; the band is never black in a frame after it shows.
+-->
+<style>
+  :root { color-scheme: dark; --x38ouj3: #212121; --x1mzx15b: #303030; }
+  html, body { margin: 0; background: #000; color: #fff; font: 16px -apple-system, system-ui, sans-serif; }
+  .app { display: flex; min-height: 100vh; }
+  #ds-sidebar { position: sticky; top: 0; height: 100vh; width: 310px; flex: none; margin-right: -310px; z-index: 31; display: grid; grid-template-rows: auto 1fr; transform: translateX(-310px); visibility: hidden; transition: transform .2s ease-out, visibility 0s linear .2s; }
+  #ds-sidebar.open { transform: none; visibility: visible; transition: transform .2s ease-out; }
+  .xkwynen { background-color: var(--x38ouj3); }
+  .band { position: absolute; left: 0; right: 0; z-index: -1; }
+  .head { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; height: 62px; padding: 0 24px; }
+  .head .b1 { top: 0; height: 31px; }
+  .head .b2 { top: 31px; height: 47px; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+  .round { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--x1mzx15b); color: #fff; }
+  nav.links { display: grid; gap: 4px; padding: 16px 24px; overflow: auto; }
+  nav.links a { display: flex; gap: 12px; padding: 10px 0; color: #fff; text-decoration: none; }
+  nav.links a span.ico { width: 24px; height: 24px; border-radius: 6px; border: 2px solid currentColor; box-sizing: border-box; }
+  section.tailored { border-top: 1px solid rgba(255,255,255,.15); padding: 20px 24px; }
+  .login { width: 100%; padding: 12px; border-radius: 999px; border: 0; background: rgba(65,65,65,.5); color: #fff; }
+  .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 96px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; z-index: 1; }
+  .foot .b3 { bottom: 64px; height: 104px; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); }
+  .foot .b4 { bottom: 0; height: 64px; }
+  .foot a { color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 999px; }
+  main { flex: 1; min-width: 0; }
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; }
+  .top .login-top { padding: 10px 18px; border-radius: 999px; border: 0; background: #fff; color: #000; }
+  .hero { padding: 200px 20px 0; text-align: center; font-size: 22px; }
+  footer.composer { position: fixed; left: 0; right: 0; bottom: 230px; z-index: 10; display: grid; padding: 12px; }
+  footer.composer .box { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 28px; background: transparent; }
+  footer.composer textarea { flex: 1; background: transparent; border: 0; color: #fff; font-size: 16px; resize: none; }
+  .x1kqzr5w { position: absolute; left: 0; right: 0; bottom: -48px; height: 48px; z-index: -1; background: #000; display: none; }
+  .x1kqzr5w.shown { display: block; }
+  .pill { justify-self: center; margin-top: 10px; padding: 10px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,.2); background: #212121; color: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="ds-sidebar" class="xkwynen" role="complementary" inert>
+    <div class="head">
+      <span class="band xkwynen b1" aria-hidden="true"></span>
+      <span class="band xkwynen b2" aria-hidden="true"></span>
+      <a href="/" aria-current="page" class="home"><b>ChatGPT</b></a>
+      <button class="round" aria-label="Search chats">⌕</button>
+    </div>
+    <div style="overflow:auto">
+      <nav class="links">
+        <a href="/images"><span class="ico"></span><span class="lbl">Images</span></a>
+        <a href="/shopping"><span class="ico"></span><span class="lbl">Shopping</span></a>
+        <a href="/plugins"><span class="ico"></span><span class="lbl">Plugins</span></a>
+        <a href="/pricing"><span class="ico"></span><span class="lbl">See plans and pricing</span></a>
+        <a href="/help"><span class="ico"></span><span class="lbl">Help</span></a>
+        <a href="/research"><span class="ico"></span><span class="lbl">Deep research</span></a>
+      </nav>
+      <section class="tailored"><p class="txt"><b>Get responses tailored to you</b></p><p>Log in to get answers based on saved chats.</p><button class="login">Log in</button></section>
+    </div>
+    <div class="foot">
+      <span class="band xkwynen b3" aria-hidden="true"></span>
+      <span class="band xkwynen b4" aria-hidden="true"></span>
+      <a href="/" aria-current="page">Chat</a>
+      <a href="/settings" class="round" aria-label="Settings">⚙</a>
+    </div>
+  </aside>
+  <main>
+    <div class="top"><button id="open" class="round" aria-label="Open sidebar">☰</button><b>ChatGPT</b><button class="login-top">Log in</button></div>
+    <div class="hero">What are you working on?</div>
+  </main>
+</div>
+<footer class="composer">
+  <div class="box"><span>+</span><textarea rows="1" placeholder="Ask ChatGPT"></textarea></div>
+  <span class="x1kqzr5w" aria-hidden="true"></span>
+  <button class="pill" hidden>What can you do?</button>
+</footer>
+<script>
+  var side = document.getElementById('ds-sidebar');
+  document.getElementById('open').addEventListener('click', function () {
+    side.classList.add('open');
+    setTimeout(function () { side.setAttribute('role', 'dialog'); side.setAttribute('aria-modal', 'true'); side.removeAttribute('inert'); }, 500);
+  });
+  window.closeDrawer = function () { side.classList.remove('open'); side.setAttribute('role', 'complementary'); side.removeAttribute('aria-modal'); side.setAttribute('inert', ''); };
+  // CG-2: hydration reveals the band; record its fill on every frame after.
+  window.__band = [];
+  setTimeout(function () {
+    var band = document.querySelector('.x1kqzr5w');
+    requestAnimationFrame(function () {
+      band.classList.add('shown');
+      document.querySelector('.pill').hidden = false;
+      // From the next frame: the reveal's own task ends before anything
+      // renders, and the observer (Aura's included) runs before that.
+      var t0 = performance.now();
+      requestAnimationFrame(function tick() {
+        window.__band.push(getComputedStyle(band).backgroundColor);
+        if (performance.now() - t0 < 800) requestAnimationFrame(tick);
+      });
+    });
+  }, 1800);
+</script>
+</body>
+</html>

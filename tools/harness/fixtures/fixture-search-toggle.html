@@ -19,6 +19,15 @@
       var(--header-gradient)` (light), then two links, static grid items
       with z-index 1, the selected one's label white on the light thumb.
   The dropdown must end opaque and themed; "Buy" must read on its pill.
+  Session 12, from the phone-shaped read (Nov 22): #suggestions2 is there
+  from the start (0 high) and only its rows change while typing. On the
+  phone the keyboard then shrinks the visual viewport to ~450 px, the
+  223 px dropdown "covered" it and the next pass released its paint
+  (AM-1: opaque for a moment, then see-through). The harness models the
+  keyboard with a 400 px viewport and one more keystroke; the page flips
+  a body class on resize, as Amazon's nav does, so a pass above the
+  dropdown follows (live, the release came 300-600 ms after the resize
+  with no keystroke).
 -->
 <style>
   :root { --header-gradient: linear-gradient(180deg, #fbf6f1 0%, #e2e8f7 100%); }
@@ -47,7 +56,7 @@
 <form id="nav-search-form" role="search" onsubmit="return false">
   <div class="nav-fill">
     <div class="nav-search-field"><input id="nav-search-keywords" type="text" placeholder="Search Amazon" aria-label="Search Amazon"></div>
-    <div id="suggestions-template"></div>
+    <div id="suggestions-template"><div id="suggestions2"><div role="grid"></div></div></div>
   </div>
   <div class="nav-search-submit"></div>
 </form>
@@ -58,16 +67,12 @@
   <h1>Buy preloved. Wear it your way</h1>
 </section>
 <script>
-  var input = document.getElementById('nav-search-keywords'), tpl = document.getElementById('suggestions-template');
+  window.addEventListener('resize', function () { document.body.classList.toggle('nav-kbd', innerHeight < 500); });
+  var input = document.getElementById('nav-search-keywords'), grid = document.querySelector('#suggestions2 [role=grid]');
   input.addEventListener('input', function () {
-    tpl.innerHTML = '';
-    if (!input.value) return;
-    var box = document.createElement('div');
-    box.id = 'suggestions2';
-    box.innerHTML = '<div role="grid">' + ['usb c to usb c cable', 'usb c cable', 'usb c charger', 'usb c charger block', 'usb cable'].map(function (t) {
+    grid.innerHTML = !input.value ? '' : ['usb c to usb c cable', 'usb c cable', 'usb c charger', 'usb c charger block', 'usb cable'].map(function (t) {
       return '<div role="row"><div role="gridcell"><div class="s-suggestion" role="button">' + t + '</div></div></div>';
-    }).join('') + '</div>';
-    tpl.appendChild(box);
+    }).join('');
   });
 </script>
 </body>

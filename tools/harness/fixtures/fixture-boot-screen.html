@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050a14">
+<title>Boot screen fixture</title>
+<!--
+  KR-1 (Session 12), krillion.io (IMG_0791 Aura on, 0792 off; the plan had
+  them swapped), from its CSS/JS and a phone-shaped read (Nov 22):
+    - every load first shows .ds-boot ("Checking your result…"): fixed,
+      inset 0, z-index 40, filled only by linear-gradient(#0b1526,
+      #050a14 55%, #03070f). Safari's bars on the phone are exactly
+      #0b1526 (top) and #03070f (bottom), with Aura on and off: the edge
+      colors of this layer.
+    - then the game replaces it with .ds-root (fixed, inset 0, #050a14),
+      whose content scrolls inside it; the document itself never scrolls,
+      so Safari doesn't re-sample the bars.
+    - html: #050a14 plus an SVG pattern; theme-color #050a14.
+  Aura themed html, body, the metas and .ds-root, but left the boot
+  gradient navy for its first frames (themed only by the first pass,
+  ~0.8 s here). Check: frames among the first 12 with a navy stop.
+  Session 12 diagnosis only; the fix (first-frame paint for fixed
+  full-screen gradient layers) is Session 13 work.
+-->
+<style>
+  html { height: 100%; background: #050a14 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><circle cx='20' cy='20' r='1' fill='%231b3050'/></svg>"); color: #e8f1ff; font: 16px ui-monospace, monospace; }
+  body { margin: 0; min-height: 100%; display: flex; flex-direction: column; }
+  .ds-boot { z-index: 40; position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #7d93b8; background: linear-gradient(#0b1526, #050a14 55%, #03070f); }
+  .ds-root { z-index: 40; position: fixed; inset: 0; overflow-y: auto; background: #050a14; }
+  .ds-root .score { font-size: 64px; padding: 80px 24px 0; }
+  .ds-root .log { height: 1600px; padding: 24px; color: #7d93b8; }
+</style>
+</head>
+<body>
+<div id="app"><div class="ds-boot"><p class="ds-boot-label">Checking your result…</p></div></div>
+<script>
+  // The boot layer's paint in its first frames (Safari picks the bar
+  // colors early and, with no document scroll, keeps them).
+  window.__bootFrames = [];
+  requestAnimationFrame(function tick() {
+    var b = document.querySelector('.ds-boot');
+    if (!b || window.__bootFrames.length >= 12) return;
+    window.__bootFrames.push(getComputedStyle(b).backgroundImage);
+    requestAnimationFrame(tick);
+  });
+  setTimeout(function () {
+    document.getElementById('app').innerHTML = '<div class="ds-root"><div class="score">295 <small>/700</small></div><div class="log">Dive log</div></div>';
+  }, 1600);
+</script>
+</body>
+</html>

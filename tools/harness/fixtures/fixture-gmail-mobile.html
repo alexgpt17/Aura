@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gmail mobile fixture</title>
+<!--
+  GM-1...GM-4 (Session 12), from a phone-shaped read of mail.google.com/mail/mu/
+  (Chrome device toolbar, iPhone UA, signed in, Nov 22). Gmail mobile web is
+  light-only (no dark CSS). Class names are Gmail's; the PNGs are stand-ins of
+  the same kind (light 9-slice / tile images), the text is placeholder.
+    - Banner #nav: relative, z-index 5; its fill is a static child .ObxnS
+      (#f4f6fb). The toolbar .QFYg4 (absolute, z-index 1) holds the toolbar
+      #mutbt.th09cb (#f1f1f1). Gmail keeps both pinned while the content scrolls
+      under them (JS transforms); here translateY(scrollY) on scroll.
+    - GM-1: buttons are 9-slice PNG border images with fill and no
+      background: the account selector .kYbzg.laQMJf (border-image-slice
+      8 8 10 fill, borders 4/4/5 px) and the conversation's arrow-shaped back
+      button (slice 8 8 10 24 fill, border-left 12 px). Average color ~#efefef.
+      Labels #000 (account) / #222.
+    - GM-2: the menu's bottom toolbar #mutbb.HPsZFc has no background color but
+      background-image: a light PNG strip, 20x44, repeat-x, holding a second
+      account selector.
+    - GM-3: Details rows .pI7cib: label .c5YBAe (#777) and value .EqQvKe
+      (#222). The To: value is a recipient chip .W3xT7c, role=button,
+      inline-block, background #eee, its name in span.ruizcc; Date: is text.
+      The rows are display:none until "Details" is tapped.
+  Checks: light image buttons with light labels; the strip left light; the To:
+  value unreadable on its background; header parts see-through after a scroll.
+-->
+<style>
+  html, body { margin: 0; }
+  body { font: 16px Roboto, arial, sans-serif; color: #222; background: #fff; overflow: hidden auto; }
+  #nav { position: relative; z-index: 5; }
+  .ObxnS { display: flex; align-items: center; gap: 12px; height: 78px; padding: 0 16px; background-color: #f4f6fb; box-sizing: border-box; }
+  .ObxnS .logo { width: 52px; height: 52px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .ObxnS .t { flex: 1; font-size: 15px; line-height: 1.3; }
+  .ObxnS a { color: #1a73e8; text-decoration: none; font-weight: 500; }
+  .ctjNef { position: relative; height: 44px; }
+  .QFYg4 { position: absolute; z-index: 1; left: 0; right: 0; top: 0; }
+  .th09cb { position: relative; height: 44px; display: flex; align-items: center; padding: 0 8px; color: #fff; }
+  .rKeFwd { background-color: #f1f1f1; border-bottom: 1px solid #4b4c4e; }
+  .HPsZFc { background-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAABYCAYAAACH3LWsAAAAr0lEQVR4nO3OqRGEABQFQfKPjEi4b5BUvQ1hBeKPGNG+m/d9Q9ZUB/4Gn+cJGT9433fIDBqsxg9e1xUygwar8YPneYbMoMFqBj8Hj+MImUGD1fjBfd9DZtBgNX5w27aQGTRYjR9c1zVkBg1WM/g5uCxLyAwarMYPzvMcMoMGq/GD0zSFzKDBagY/B8dxDJlBg9X4wWEYQmbQYDV+sO/7kBk0WI0f7LouZE3btiHDB3+CUNSewk1Z0gAAAABJRU5ErkJggg==); background-size: 20px 44px; background-repeat: repeat-x; }
+  .kYbzg { display: inline-block; color: #e5e5e5; cursor: pointer; }
+  .laQMJf { margin: 0 auto; padding: 4px 30px 4px 8px; border-style: solid; border-width: 4px 4px 5px; border-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAA+CAYAAADgZd+jAAAA7UlEQVR4nO3dMQrCQBBAUe9/ntSpPU8uEEEwEAyyhaD5eQu/H3jNbjN7uw2eeZ5X/U+jbkAjDcMuy7LqvMG9QHAvEOB4bxeqXw+k77a7eAHuBTge4Hgb8Ouh/OuB9H3gJzLgZoDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geIDjAY4HOB7geBuwVYbNNlzAzQDHAxxvB2ylfy9/NsQ7/Hllmqa7zt8hLuRGH3FBn7dhWODnaNTtAVCqAfh7glnJAAAAAElFTkSuQmCC) 8 8 10 fill / 1 / 0 stretch; }
+  .laQMJf .Q4Ph1e { color: #000; font-size: 15px; }
+  .gear { width: 24px; height: 24px; border-radius: 50%; background: #757575; }
+  .bk { padding: 4px 10px 4px 2px; border-style: solid; border-width: 4px 4px 5px 12px; border-image: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAA+CAYAAADgZd+jAAABLElEQVR4nO3byw2DMBBFUfqvhzXr1EMDidhEivIzeAbePF9LtwGOEMafaUoey7LcKb5st+Zx9YMYpUtx13WlkwJ3gMAdIHDNA9i8lIkXuDqFA4OrVSgwuHqFAYOrWdgCCMCahQCDq1s3MLjadQGDq99hYHBrBLB5h4DBrdNuYHBrtQsY3Ho1A4NbM4DNawIGt25/gcGt3U9gcOv3FRhcjwA27yMwuD69AYPr1QswuH49gcH1jDfYPL7B5jGLNo//YPMANo+1aPPYTTKP/WDzONFhHsDmcarSPM5Fm8fNBvO4m2QewOZxP9i8LmCQ9esGBlm7EGCQdQPYvDBgkDULBQZZr1BckPVKAQZZJ4DNSwMGWaM0XJA1SgfexjzPNzq/U3BBHgAXYGNYkDVAH+gTXCW3bBxXAAAAAElFTkSuQmCC) 8 8 10 24 fill / 1 / 0 stretch; }
+  .bk span { color: #222; font-weight: 500; }
+  #mn_ { background: #f5f5f5; }
+  .Gm3 { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 32px; border-bottom: 1px solid #e0e0e0; font-size: 18px; }
+  .Gm3 .ic { width: 24px; height: 24px; border-radius: 4px; background: #757575; }
+  .Gm3 .cnt { margin-left: auto; font-size: 14px; }
+  .hd { padding: 10px 32px; font-size: 14px; font-weight: bold; color: #555; }
+  .foot { text-align: center; color: #777; font-size: 12px; padding: 16px; }
+  #cv_ { display: none; padding: 16px 24px 600px; background: #fff; }
+  body.cv #mn_, body.cv #mutbt { display: none; }
+  body.cv #cv_ { display: block; }
+  body:not(.cv) #cvtbt { display: none; }
+  .subj { font-size: 24px; margin: 8px 0 20px; }
+  .from b { display: block; }
+  .from .sub { color: #777; font-size: 14px; }
+  .from .dt { color: #36c; font-size: 14px; cursor: pointer; }
+  .pI7cib { display: none; margin-top: 12px; font-size: 14px; }
+  .open .pI7cib { display: flex; gap: 24px; align-items: center; min-height: 40px; }
+  .c5YBAe { color: #777; width: 56px; }
+  .EqQvKe { color: #222; }
+  .W3xT7c { display: inline-block; background-color: #eee; border-radius: 12px; padding: 2px 10px 2px 2px; }
+  .W3xT7c .av { display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: #cc0060; color: #fff; text-align: center; font-size: 12px; line-height: 20px; vertical-align: middle; }
+  .body { margin-top: 24px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="nav"><div><div class="ObxnS"><span class="logo"></span><span class="t"><b>Mail is better on the app</b><br>Secure, fast and organized</span><a href="#">OPEN</a></div></div></div>
+<div id="views">
+  <div class="ctjNef"><div class="QFYg4">
+    <div id="mutbt" class="th09cb gVhZsf rKeFwd PRCEm p1CFje sFMZ7b"><div class="kYbzg pNR6wf laQMJf" role="button"><div class="acXkhd Q4Ph1e">someone@example.com &#9662;</div></div><span class="gear"></span></div>
+    <div id="cvtbt" class="th09cb gVhZsf rKeFwd PRCEm p1CFje sFMZ7b"><div class="kYbzg pNR6wf bk" role="button"><span>Primary</span></div></div>
+  </div></div>
+  <div id="mn_"><div class="hd">Inbox</div><div class="Gm3 iOn" role="menuitem"><span class="ic"></span><b>Primary</b><span class="cnt">99+</span></div><div class="Gm3 iOn" role="menuitem"><span class="ic"></span><b>Social</b><span class="cnt"></span></div><div class="Gm3 iOn" role="menuitem"><span class="ic"></span><b>Promotions</b><span class="cnt"></span></div><div class="Gm3 iOn" role="menuitem"><span class="ic"></span><b>Updates</b><span class="cnt">13 new</span></div><div class="hd">Labels</div><div class="Gm3" role="menuitem">Starred</div><div class="Gm3" role="menuitem">Sent Mail</div><div class="Gm3" role="menuitem">Drafts</div><div class="hd">More</div><div class="Gm3" role="menuitem">Important</div><div class="Gm3" role="menuitem">All Mail</div><div class="Gm3" role="menuitem">Trash</div><div class="Gm3" role="menuitem">Spam</div><div class="Gm3" role="menuitem">Settings</div><div class="Gm3" role="menuitem">Help</div>
+    <div id="mutbb" class="th09cb gVhZsf HPsZFc PRCEm p1CFje sFMZ7b"><div class="kYbzg pNR6wf laQMJf" role="button"><div class="acXkhd Q4Ph1e">someone@example.com &#9652;</div></div></div>
+    <div class="foot">&copy; 2026 Example</div>
+  </div>
+  <div id="cv_">
+    <div class="subj">A placeholder subject</div>
+    <div class="from" id="from"><b>Sender</b><span class="sub">to me</span> &middot; <span class="dt" role="button" onclick="document.getElementById('from').classList.toggle('open')">Details</span>
+      <div class="pI7cib"><div class="c5YBAe">To:</div><div class="EqQvKe"><div class="kYbzg pNR6wf W3xT7c" role="button"><div class="acXkhd zwghcb"><span class="av">S</span></div> <span class="mo3Teb"><span class="SGqfCc ruizcc">someone@example.com</span></span></div></div></div>
+      <div class="pI7cib"><div class="c5YBAe">Date:</div><div class="EqQvKe">November 18, 2026, 4:22 PM</div></div>
+    </div>
+    <div class="body">Placeholder message body.</div>
+  </div>
+</div>
+<script>
+  // Gmail keeps the banner and toolbar on top while the content scrolls.
+  addEventListener("scroll", function () { var y = "translateY(" + scrollY + "px)"; document.getElementById("nav").style.transform = y; document.querySelector(".QFYg4").style.transform = y; }, { passive: true });
+  window.showCv = function () { document.body.classList.add("cv"); scrollTo(0, 0); };
+</script>
+</body>
+</html>

@@ -1001,6 +1001,14 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
   - Skip multi-color marks via `svgShapesLookMultiColor` (content.js ~2919); never touch `<img>` (pass 3g owns logos); keep brand icons that already pass 3:1.
   - Small-surface pass; pure decision in `themeHeuristics.js` with unit tests; fixture + A/B.
 - **C10 Scrims and dims (added Nov 21; G-10).** A dim keeps its authored alpha and opacity transition; only its color becomes a dark shade of the theme (`color-mix` of `--aura-bg` toward black). Never opaque (Nov 20 curtain), never left plain gray (Nov 21).
+- **C11 Content over imagery (added Nov 22; CW-1).** A panel whose box covers a painted image, canvas or video behind it keeps a fill: a dark theme shade at its authored transparency, backdrop blur kept (the C10 color approach). Ordinary cards on plain page backgrounds are unaffected. Nearest existing rules: A-5 photo pills, F-3 frosted glass.
+- **C12 Readability everywhere (added Nov 23; X-21, BK-2, TG-4, AM-4, CG-3; user emphasis).** C2 reached the cases it was shown, not all controls.
+  - **Invariant:** on a dark theme, no control is a bright light slab, and no text or icon is under 4.5:1 (text) or 3:1 (icons) against what it actually sits on.
+  - **Light-filled controls** (chips, rating boxes, pills, discs): take a theme shade kept distinct from the container, with the text re-decided against that shade. Brand-colored fills (red "Add to cart", blue "Join Prime") keep their color.
+  - **Selected/active controls** (CG-3) keep a fill that marks them as selected.
+  - **A fill the engine changes** re-decides its text and icon colors in the same step (AM-4: the fill went dark while the icon stayed dark).
+  - **Harness detectors over every page, both schemes:** extend `lowContrast` to icons and to controls; add a "bright slab" detector (a control with luminance well above the theme background, on a dark theme). The detector counts go into every A/B; target 0 on the snapshots.
+- **C5b Decide on show/insert (added Nov 23; AM-1, R-5, A-6).** A surface that appears late (a popover shown, rows inserted while scrolling, a carousel fade re-rendered on scroll) is decided in the MutationObserver callback before the next frame, like CG-2's `settleRevealedLayers`. Bounded per batch; never while typing. Fixtures check the first frames after the reveal, not the settled state.
 
 ### Sessions (each: live DOM read, then fix by category, then fixtures, then A/B vs the previous commit, then a phone check; commit when the user says)
 - **Session 10: user-found issues, C1 + C2 + C6 (the biggest visible share).**
@@ -1023,13 +1031,28 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
     - Fixtures must reproduce what the screenshot shows; a fixture that passes but contradicts a screenshot means the read was wrong, so the fix doesn't ship.
   - **Pages, in order:** Google AI Mode (G-9 toolbar, G-11: rest, then focus); ChatGPT (CG-1a/b, CG-2: home, then ☰); Amazon (AM-1 timeline while typing, AM-3 corners); Gmail (GM-1…4: inbox, ☰ menu top and bottom, an email with Details, scrolling).
   - **Fix by category from the reads.** Hypotheses to test, not assume: G-9 the phone toolbar is a different element than the desktop one; G-11 the pill is re-mounted/replaced on focus and loses its inline paint until the next pass; CG-1 the phone drawer mounts on open instead of sitting closed and `inert`; AM-1 `#suggestions2` is re-created per keystroke or released by a later pass; CG-2 pre-existing, a dark band or fade under the composer. Gmail (8d-4): GM-1/GM-2 light gradient/image buttons, GM-3 a missed text color, GM-4 a stripped sticky fill.
+  - **Then (Nov 22 findings), after the blockers:** CW-1 (C11 panels over imagery), KR-1 (krillion's Safari bars keep the site's navy: inner scroll container, fixed edge layer or theme-color meta?), R-5 (Reddit connector masks on comments loaded after scrolling keep Reddit's dark fill). If the session runs long, these three move to Session 13.
   - Fixtures rebuilt from the phone-shaped reads (fail on S11, pass on S12); the first-interaction scenario gains a timeline/flash check. A/B vs the S11 tree, dark and light, ≥ 2 alternating rounds.
-- **Session 13 (was 12): C3 fades + C4 backgrounds + C9 icons.**
-  - TG-3, X-19, the gradient-fill half of DP-1; RL-1, DP-2, AM-2 (dark sprite magnifier, C9).
-  - Carried from Session 11, if the phone shows them: GitHub's light-theme backdrop step, BK-1 disabled buttons keeping their faint label.
-  - New sweep detectors: dark icons on dark themes, light gradient stops on dark themes.
+- **Session 13 (re-planned Nov 23): readability everywhere (C12) + late surfaces (C5b) + the S12 phone failures.** Baseline: the S12 commit.
+  1. **C12 readability** (user emphasis):
+     - phone-shaped reads of X-21 (Airbnb chips, "Ask Target"), BK-2, TG-4, AM-4, CG-3;
+     - fixtures that fail on S12;
+     - the C12 rules;
+     - the `lowContrast` + bright-slab detectors run over all snapshots and fixtures, dark and light, before and after;
+     - a live sweep of TEST_SITES with the detectors if live capture is extended.
+  2. **C5b decide on show/insert:**
+     - AM-1 (opaque at once);
+     - R-5 (no flash on late rows);
+     - A-6 (carousel fade re-rendered on scroll);
+     - first-frame fixtures, each failing on S12.
+  3. **CG-1b ChatGPT bands and circles:** re-read the phone drawer open (bands `.xkwynen`, token `--x38ouj3`, mask fades, circles). Find why the fixture passes while the phone fails, then fix.
+  4. **C11 content over imagery:** A-5 (Airbnb photo pills, failing since Nov 16) and CW-1 together.
+  5. **G-9/G-11:** only with a screen recording of the first composer open from the user; otherwise carry.
+  6. **KR-1:** first-frame paint for fixed full-screen gradient layers (`fixture-boot-screen`).
+  - **If time is left, else Session 14:** C9 icons (RL-1, DP-2, AM-2), TG-3, X-19, AM-3, the stacked-bar reject cache (~10 ms/load on GitHub).
 - **Session 14 (was 13): self-directed sweep + C8 performance.**
-  - Live harness (iPhone 15 Pro profile, dark and light scheme, logged out, view-only) over TEST_SITES plus N-1…N-25 (~50 sites). **Live-capture approval ends with Session 12: ask the user to extend it at the start of Session 13.**
+  - First: whatever Session 13 carried (C9 icons RL-1/DP-2/AM-2, TG-3, X-19, AM-3, G-9/G-11, KR-1 if not done).
+  - Live harness (iPhone 15 Pro profile, dark and light scheme, logged out, view-only) over TEST_SITES plus N-1…N-25 (~50 sites). **Live-capture approval ended with Session 12; the Session 13 prompt asks the user to extend it.**
   - Detectors: text-over-text overlap; light fill under light text / bright control areas (`lowContrast`, extended); light gradient stops; dark icons; first-open vs reopen mismatch; flash frames.
   - Triage into categories, fix the top ones, re-sweep. Then the perf pass with before/after numbers.
 - **Session 15 (was 14): regression pass + release.**
@@ -1127,6 +1150,84 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 
 **Phone check (Session 11):** see TEST_SITES rows G-9, G-10, CG-1 (purple theme), X-16, AM-1, AM-3, DP-1, BK-1, plus the S10 confirms and scrim regression rows.
 
+### Nov 23 phone results (Session 12 build; screenshots IMG_0815–0822 in ~/Downloads)
+- **Pass:** Gmail GM-1…GM-4 ("Gmail looks good"), CG-1a (no link-color flash), DP-1, BK-1, X-17, X-18, X-20 on GitHub, GitHub header (4b).
+- **Better, not done (timing: themed at the next pass, not when shown):**
+  - AM-1: the dropdown turns opaque after "a couple seconds".
+  - R-5: the squares flash briefly when scrolling / loading comments, then go.
+  - A-6: arrows and fades themed, but going right the left fade flashes white for < 1 s (IMG_0820). The user expects this on many carousel fades.
+- **Still failing:**
+  - CG-1b: header/footer bands `#212121` with the fade, gray search/gear circles (IMG_0815 sunset vs 0816 off).
+  - A-5: Airbnb photo pills still see-through.
+  - G-9/G-11: unchanged, toolbar themed only after opening and closing the box.
+  - KR-1: as expected.
+- **New:**
+  - **CG-3:** ChatGPT's selected "Chat" pill loses its blue fill.
+  - **AM-4:** Amazon's filter button starts white with a dark icon, then a dark fill with the icon still dark: invisible (IMG_0817 → 0818).
+  - **BK-2:** booking.com's 5…1 survey boxes are white with pale theme text (IMG_0819, forest).
+  - **TG-4:** Target's chip row, second set: white ‹ disc, "Shop in store" dark on dark (IMG_0822; first set fine, 0821).
+  - **X-21:** light buttons on dark themes across sites: Airbnb's Homes/Hotels chips (0820), "Ask Target" (0821). User: "I would like some emphasis on this issue across all sites, making sure there are no readability issues anywhere."
+- **Not checked yet:** 4b on Airbnb, Amazon and Urban Plates; TG-2; X-20 on Amazon; CG-2; the scrim rows R-3, A-1, B-2, G-7, W-1, X-11.
+- **Lessons:**
+  - The harness checks the settled state, so timing bugs (AM-1, R-5, A-6) pass it. Fixtures for "shown late" bugs must check the first frames after the reveal or insert.
+  - CG-1b and G-9 passed phone-shaped Chromium fixtures and still fail in Safari. Their fixtures have a gap: re-read with the drawer open and the composer mounted, and compare against the screenshots frame by frame.
+
+### Session 12 (Nov 22): phone-truth reads; CG-1, CG-2, AM-1, R-5, GM-1, GM-2, GM-4 fixed. G-9/G-11 not reproducible off the phone; KR-1, CW-1 carried. Not committed. Baseline `390c215` (worktree `../Aura-s11`)
+**Reads (phone-shaped, view-only):**
+- Screenshots IMG_0789–0812 first (ground truth). Correction: the plan had **KR-1's labels swapped**: IMG_0791 is Aura **on**, 0792 off.
+- `tools/harness/phone-dump.js` (new): read-only `subtree`, `path`, `sample` and `timeline` (MutationObserver plus per-frame paint samples); URLs cut at `?`, shadow roots entered, no text unless asked.
+- Playwright iPhone 15 Pro profile, dark scheme, Aura loaded: **Chromium 1243**. WebKit 2251 doesn't launch with the installed Playwright 1.64 (`Unknown setting: PushAPIEnabled`); not downloaded (disk). ChatGPT, Amazon, Reddit (scrolled, more comments loaded), krillion, crowdict, eraly.
+- Your Chrome, DevTools device toolbar (iPhone UA, 440 px): Google AI Mode; Gmail `/mail/mu/` (structure and computed styles only; no message content recorded, nothing sent, archived or changed).
+
+**Causes and fixes (general rules, layout unchanged):**
+- **CG-1a/b ChatGPT drawer:** the phone drawer `aside#ds-sidebar` is `position: sticky` (z-index 31, `inert`, `visibility: hidden`, role complementary; role=dialog + aria-modal ~500 ms after opening). S11's drawer-sheet rule required `fixed`, so the phone never got it. **Fix:** sticky drawers qualify too. Live: labels are the text color from the first frame; the `#212121` footer bands take the token override.
+- **CG-2 ChatGPT black band:** `span.x1kqzr5w` (absolute, z-index -1, `#000`) in the fixed composer footer is revealed by a class flip at hydration; Aura painted it 100–320 ms later. **Fix:** a class/state flip (`class`, `hidden`, `open`, `data-state`, `aria-hidden`, `aria-expanded`) inside a tracked layer re-checks that layer in the observer callback, before the next frame (first 8 layers per batch; skipped while typing; never for `style` records). Live: themed in its first frame.
+- **AM-1 Amazon dropdown:** `#suggestions2` is authored white and persistent. The keyboard shrinks the *visual* viewport, so the next pass judged the painted dropdown a covering sheet and released it. **Fix:** a popover already decided keeps its nomination, and covering is judged against the layout viewport.
+- **R-5 Reddit black squares:** late "N more replies" rows (`faceplate-partial`, light DOM: the deferred shadow-root item wasn't needed) keep their `::before` mask in Reddit's page color. On a long thread the empty absolute layers filled the 80-per-pass fade budget and the mask check never ran. **Fix:** each budget gates only its own half. Live: 16/16 late masks themed.
+- **GM-1 Gmail light buttons:** the account selectors and the arrow-shaped "Primary" back button are 9-slice PNG `border-image`s with `fill` and no background (average ~#efefef). **Fix (image fills):** the X-10 image sampler also reads a control's `border-image` with `fill`; a light one, on a dark theme, takes the overlay color (the arrow/rounded shape is lost; the label is then themed text on it).
+- **GM-2 Gmail light strip:** the menu's bottom toolbar `#mutbb` has no background color but a light 20×44 PNG strip, `repeat-x`. **Fix:** a small repeated raster tile (≤ 64 px, repeated across a bar ≥ 120 px wide) that samples light (or flat) is dropped, so the bar themes like a stripped fill. Dark, detailed or unreadable images and light themes keep theirs.
+- **GM-4 Gmail see-through header:** the banner `#nav` (relative, z-index 5, filled by a static child `.ObxnS` #f4f6fb) and the toolbar `.QFYg4` (absolute, z-index 1, filled by `#mutbt` #f1f1f1) are kept on top by script, neither fixed nor sticky; the strip cleared both fills. **Fix (stacked top bars):** a full-width, z-indexed, positioned bar within the top 15% of the viewport (≤ 25% vh tall) whose authored fill (its own, or a child up to 3 levels down that covers it) is opaque keeps an opaque `--aura-bg` fill. Transparent headers over heroes are untouched.
+- **GM-3 Gmail "To:" value:** the value is a recipient chip (`.W3xT7c`, role=button, `#eee`, hidden until Details). Doesn't reproduce on S11 or S12 in the fixture (chip cleared, text themed); IMG_0748 is from the 8c build. Phone recheck.
+
+**Not fixed:**
+- **G-9 / G-11 Google AI Mode composer:** the phone-UA markup is the S11 fixture's (pill `span.G8GJkb`, band `.Zze5V`), not a different toolbar; the "gray bottom toolbar" in the screenshots is **Safari's own bar**, tinted from the band. Tested and ruled out in Chromium: the band's real gradient (`transparent, #22242a 30px, #22242a`), the tokens redeclared on `.AgWCw`, a late (9 s) re-mount, ~500 empty layers before the composer (fade-budget theory), a hydration batch large enough for a full pass. S11 and S12 theme the band and pill in every case. The failure needs Safari; a blind "refresh after mount" was not shipped (unverifiable). Kept `fixture-google-long` (the live markup) as a regression fixture.
+- **AM-3 Amazon field corners:** with Aura off (IMG_0811) the focused field already shows square slate corners: Amazon's own shape; Aura only recolors it blue. Downgraded to cosmetic, Session 13.
+- **KR-1 krillion bars (carried, approved Nov 22):** Safari's bars are exactly `#0b1526` / `#03070f`, the stops of krillion's loading screen `.ds-boot { position: fixed; inset: 0; background: linear-gradient(#0b1526, #050a14 55%, #03070f) }`; the game then runs in `.ds-root` (fixed, inner scroll), so the document never scrolls and Safari never re-samples. Aura themes the boot layer only at its first pass (~0.8 s). Needs first-frame paint for fixed full-screen gradient layers. `fixture-boot-screen` records it (2 navy frames in Chromium).
+- **CW-1 crowdict panels (carried, approved Nov 22):** translucent dark panels (`#0e1330d1`, `#0c1a1cb8`, `.climb-card`, `.og-pass`, `.v2-streak`…) over `.v2-art` (image) or canvas, cleared by the strip. Needs the C11 nomination path. The question screen needs a played round (not done).
+
+**Harness:** `viewport` and `check` actions; a "Fixture checks" table in the report (each counts failures; 0 passes). New fixtures from phone-shaped reads: `fixture-chatgpt-phone` (CG-1, CG-2), `fixture-reddit-late` (R-5), `fixture-gmail-mobile` (GM-1…4), `fixture-boot-screen` (KR-1), `fixture-google-long` (G-9 regression); `fixture-search-toggle` rebuilt (AM-1 with the keyboard viewport).
+
+| Check (purple theme, dark scheme) | S11 | S12 |
+|---|---|---|
+| CG-2 frames with the band black | 9 | 0 |
+| CG-1a drawer labels not the text color mid-slide | 6 | 0 |
+| CG-1b drawer parts left #212121 | 0 | 0 (fixture gap; the live read verifies) |
+| R-5 late masks in the page color | 8 | 0 |
+| AM-1 dropdown see-through with the keyboard up | 1 | 0 |
+| First interaction flash, chatgpt-phone | 19 | 0 |
+| GM-1 light image buttons (menu, back) | 2 + 1 | 0 |
+| GM-2 strip left light | 1 | 0 |
+| GM-4 header see-through after a scroll | 2 | 0 |
+| GM-3 To: value color | 0 | 0 |
+| G-9 band gray (regression) | 0 | 0 |
+| KR-1 navy boot frames | 2 | 2 (Session 13) |
+
+**A/B vs `390c215` (ab12):**
+- **Setup:** 53 offline pages (all fixtures and snapshots), themes dark and light, scenarios visual + typing. `--scheme dark` and light, 2 alternating rounds each (s11, s12, s12, s11), load-gated, engines frozen. Then a snapshot-only light-scheme rerun (ab12b, 17 pages, 2 rounds) and a 4-page ablation (S11, S12, S12 without stacked bars / image fills / fast reveal; 2 rounds).
+- **Layout Δ:** 0 everywhere (all 4 rounds, both reruns). **Low-contrast text:** 5 → 5 per round, except Urban Plates 11 in one S12 round (the known store-list flake).
+- **Paint differences, all explained:**
+  - The fixes: chatgpt-phone (composer band themed, drawer labels; drawer buttons now white text on their dark fill when open, S11 had black), reddit-late masks, gmail-mobile (`.ObxnS`, `#mutbt` opaque, `#mutbb` strip dropped), search-toggle `#suggestions2`.
+  - Stacked top bars reach beyond Gmail: GitHub `HeaderMktg` (+ inner div), Airbnb `cfp5mfu`, Amazon `#nav-logobar`, Urban Plates `.headerInner`, github-menu `#hdr`, and the Branch app-banner iframe (Depop, Amazon; S11 left it `rgb(128,128,128)`). All are authored opaque bars that S11 had stripped to transparent; they now hold `--aura-bg` (same color at rest, opaque when content scrolls under). Heroes behind transparent headers untouched.
+  - Flakes, seen on both engines: GitHub branch-picker icons (white/black; the black also in an S11 run), the Airbnb heart/logo accent, the Urban Plates store list, google-aimode DOM count.
+- **Fixture checks:** every S12 target passes under the dark theme on all runs; KR-1 fails on both (Session 13). Under the **light** theme, gmail-mobile GM-1 (menu 2, back 1) and GM-3 (1) fail on both engines: light image buttons are kept on a light theme by design (the checks were written for dark themes), and the To:/Date: color split is S11's too.
+- **Timing:**
+  - Aura load sum S11 → S12: dark +2.6% (73.9 → 75.8 s), light +10.1% (71.9 → 79.1 s); medians dark 59/60 → 65/61 ms, light 55/65 → 66/67 ms. ab12b (snapshots, light): +12% and +3.5%. The heaviest pages carry it (GitHub home +10–27%).
+  - The per-step timings show it isn't S12 code: in those runs the **unchanged** steps grew too (`visitPseudoBgElement` 1298 → 1447 ms, `visitShellElement` 523 → 568 ms on GitHub), same pass count. In the short interleaved ablation the same steps match (1192 vs 1204 ms), and full S12 on the 4 heaviest pages is −2.5% and −4% vs S11. Machine drift across the long runs (the first run is the fastest), not engine cost.
+  - New code's own cost on GitHub home: `visitStackedTopBar` 9 ms + `settleStackedTopBars` 8–10 ms + image sampling +3 ms per load (≈1%). The settle re-probes rejected bars every pass; caching them is a Session 13 nicety.
+  - Typing p95 (3 valid rounds): 28.5 → 29.0 ms mean. The dark round-1 S12 run gave invalid (negative) typing numbers on the two AI Mode fixtures; dropped.
+
+**Phone check (Session 12):** see the list at the end of TEST_SITES (S12 rows plus the unconfirmed S10/S11 rows).
+
 ### Nov 21 phone results (Session 11 build)
 - **Pass:** X-16 (GitHub first open), G-10 (AI Mode dim; "everything looks good" otherwise on AI Mode).
 - **G-9 still failing:** the toolbar is themed only after typing in the box and leaving it. The S11 pill rule didn't reach it.
@@ -1136,6 +1237,11 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 - **AM-1 still see-through**, though it flashes opaque for a moment (paint applied, then dropped or replaced). **AM-3** slivers persist.
 - **Not reported this time, confirm next check:** DP-1, BK-1, A-5, A-6, X-17, X-18, TG-1, TG-2, the scrim rows (R-3, A-1, B-2, G-7, W-1, X-11), X-20.
 - **Lesson:** fixtures from desktop-Chrome reads (Google, ChatGPT) and Playwright (Amazon) passed the harness but not the phone. Phone-reported bugs need the phone's own DOM (Session 12 capture).
+
+### Nov 22 phone findings (Session 11 build; screenshots in ~/Downloads)
+- **R-5 Reddit black squares (IMG_0789; 0790 clean):** a ~72 px near-black square left of some "N more replies" rows, where the thread line curves in. Its color is Reddit's own dark background, so a connector mask kept its fill. Only after scrolling / loading more comments (user): late-added rows not re-themed, or the mask in a shadow root (R-4 fixed first-load masks). C1; may overlap the deferred "pseudo masks in shadow roots".
+- **KR-1 krillion.io bars (IMG_0791 off, 0792 on):** the page themes, but the strips under the status bar and behind Safari's toolbar stay navy. crowdict (0795) and eraly (0793) look alike and theme fine. 0791 shows an inner scrollbar: likely an inner full-screen scroller or a fixed navy edge layer. C5/tint.
+- **CW-1 crowdict panels removed (IMG_0794 off, 0795 on):** the dark see-through panels (top icon pill, "0m" pill, question card, bottom controls) are cleared, so text sits on the pixel-art picture. New category C11.
 
 ### Nov 21 phone results (Session 10 build, plus two sites from the pre-S10 build)
 - **Session 10:** the user reports the fixes look right except Amazon's search bar. Rows A-5, A-6, X-17, X-18, TG-1, TG-2 marked ✓ pending a per-row confirm; BK-1 still a guess.
@@ -1158,6 +1264,18 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 - **Release slips one more session**, to after Session 15 (likely mid-December).
 - **Phone-truth first:** phone-reported bugs are fixed from phone screenshots + phone-UA reads (Playwright iPhone, Chrome device toolbar); no Web Inspector, no Simulator (user, Nov 21).
 
+### Decisions (Nov 22)
+- **C11 look:** panels over imagery become a dark theme shade at the site's own transparency, blur kept (user).
+- **R-5:** if it needs the deferred "pseudo masks in shadow roots", ask before pulling it into Session 12. (It didn't: light DOM.)
+- **KR-1 and CW-1 move to Session 13** (user, Session 12).
+- **AM-3** is Amazon's own focused-field shape (Aura-off IMG_0811): cosmetic, Session 13 (agent, Session 12).
+- **Gmail reads:** the user allowed opening and clicking emails in the device-toolbar tab (Session 12); still styles only, nothing sent, archived or changed.
+
+### Decisions (Nov 23)
+- **Readability is a Session 13 emphasis across all sites** (user): light buttons on dark themes and any hard-to-read text or icon (C12), checked by detectors over every page, not only the reported ones.
+- **Late surfaces (C5b) are Session 13:** AM-1, R-5, A-6 are now flashes, not failures; the user expects the fade flash on many sites.
+- **Session 13 order:** C12, C5b, CG-1b, C11 (A-5 + CW-1), then G-9/G-11 (needs a recording) and KR-1; C9 icons and the rest move to Session 14 if time runs out.
+
 ### Rules (unchanged)
 - Fix by category, no per-site rules, layout Δ 0. No engine edits during an A/B.
 - Live capture outside the sandbox is approved for Sessions 10–12 only (logged out, view-only); ask again after that. Never sign in or submit forms.
@@ -1168,7 +1286,7 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 - Per session: the harness A/B against the previous commit in `--scheme dark` and light (≥ 2 alternating rounds, load-gated). Every paint difference explained; layout Δ 0; typing p95 and load not worse.
 - New fixtures for each finding, each failing on the old engine and passing on the new. Fixtures for phone-reported issues come from phone-UA reads and must match the phone screenshots, not a desktop read.
 - Session 14: the sweep's detector counts before and after.
-- Phone check of the new TEST_SITES rows (A-5, A-6, X-16…X-20, G-9, G-10, AM-1…3, CG-1, TG-1…3, BK-1, DP-1, DP-2, RL-1, G-11, CG-2, GM-1…4) after each session.
+- Phone check of the new TEST_SITES rows (A-5, A-6, X-16…X-20, G-9, G-10, AM-1…3, CG-1, TG-1…3, BK-1, DP-1, DP-2, RL-1, G-11, CG-2, GM-1…4, R-5, KR-1, CW-1, CG-3, AM-4, BK-2, TG-4, X-21) after each session. From Session 13: the C12 detector counts (low-contrast text/icons, bright slabs) on every page, both schemes, in every A/B.
 
 
 ## After Session 9: untested-site sweep (v1.0.1)
@@ -1420,6 +1538,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 10 (Nov 20–21):** C1/C2 fixes + X-18 (A/B ab8 clean, not yet committed). Nov 21 phone: fixes look right except Amazon search; G-9/G-10/CG-1 clarified; DP-1, DP-2, RL-1 found; categories C9 (icons) and C10 (scrims) added; sessions re-split to 11–14, release after 14.
 - **Session 11 (Nov 21):** committed S10 (`13adc75`). G-9 surface fill layers, G-10 themed scrims, CG-1 modal drawer sheets + token override + tonal steps, AM-1 popovers inside search chrome, DP-1 z-indexed fill-layer items; X-16 likely fixed by S10; AM-2 moved to C9/S12. Harness first-interaction scenario, 4 new fixtures, purple theme. A/B ab9 clean (layout Δ 0, diffs explained, typing/load flat). Not committed; phone check next.
 - **S11 phone check (Nov 21):** X-16 and G-10 pass; G-9, CG-1, AM-1, AM-3 still fail; new G-11 (AI Mode box gray flash) and CG-2 (ChatGPT black bar). Desktop reads didn't match the phone. Decisions: Gmail is a release blocker; Session 12 = phone Web Inspector capture + these fixes + Gmail; old 12–14 become 13–15; release mid-December. CG-2 predates S11; S11 committed.
+- **Session 12 (Nov 22):** phone-shaped reads (Playwright Chromium iPhone profile; Chrome device toolbar for AI Mode and Gmail). Fixed CG-1 (sticky drawers), CG-2 (same-frame re-check of revealed layers), AM-1 (popover kept under the keyboard), R-5 (separate fade/mask budgets), GM-1/GM-2 (light image fills), GM-4 (stacked top bars). G-9/G-11 not reproducible off the phone; KR-1, CW-1, AM-3 to Session 13. 7 fixtures, `phone-dump.js`, fixture checks in the report. A/B vs S11 (ab12, both schemes): layout Δ 0, paint diffs explained, new-code cost ≈1% on GitHub; totals drifted with machine state (ablation). Phone check Nov 23: Gmail passes (release blocker cleared), CG-1a, DP-1, BK-1, X-17, X-18 pass; AM-1, R-5, A-6 now brief flashes; CG-1b, A-5, G-9/G-11, KR-1 fail; new CG-3, AM-4, BK-2, TG-4, X-21 (readability). Not committed.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.
