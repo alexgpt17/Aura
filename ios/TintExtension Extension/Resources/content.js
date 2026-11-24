@@ -2741,7 +2741,9 @@
             releaseLayerRoot(el, 'sticky');
             return;
         }
-        if (style.position === 'fixed' && isModalDrawerSheet(el, rect, wasHidden, vh, vw)) {
+        // Fixed or sticky (Session 12, CG-1: ChatGPT's phone drawer is a
+        // sticky, inert aside; the desktop one is fixed).
+        if (isModalDrawerSheet(el, rect, wasHidden, vh, vw)) {
             markDrawerSheet(el);
             evaluateAuthoredLayer(el, 'overlay', 'sticky');
             return;
@@ -2846,8 +2848,13 @@
         let rect = null;
         if (nominated) {
             try { rect = el.getBoundingClientRect(); } catch (e) { rect = null; }
+            // Covering is judged against the layout viewport, and a popover
+            // already decided stays one (Session 12, AM-1): the keyboard
+            // shrinks the visual viewport to ~450 px, Amazon's 223 px
+            // suggestions then "covered" it, and the next pass released
+            // the paint (opaque for a moment, then see-through).
             nominated = !!rect && rect.width >= POPOVER_MIN_WIDTH && rect.height >= POPOVER_MIN_HEIGHT
-                && !isOverlayCoveringSheet(rect, vh, vw);
+                && (!!entry || !isOverlayCoveringSheet(rect, window.innerHeight || vh, window.innerWidth || vw));
         }
         // Search chrome is the bar itself. A dropdown hung out of it is a
         // floating layer like any other (Session 11, AM-1: Amazon's mobile
@@ -4132,6 +4139,40 @@
         discardOwnMutationRecords();
     }
 
+    // A surface revealed inside a tracked layer by a class or state flip
+    // (display:none → block, `hidden` removed) is decided here too, before
+    // the next frame (Session 12, CG-2: ChatGPT's composer footer reveals
+    // a black band at hydration that stayed black for 100-300 ms until the
+    // pass, a visible flash at phone speed). Not for `style` records:
+    // animation libraries write those every frame. Bounded per batch: a
+    // hydration batch flips classes in every bar at once, so the first
+    // roots are decided and the rest wait for the pass.
+    const FAST_REVEAL_ATTRS = { class: 1, hidden: 1, open: 1, 'data-state': 1, 'aria-hidden': 1, 'aria-expanded': 1 };
+    const FAST_REVEAL_MAX_ROOTS = 8;
+    function settleRevealedLayers(records) {
+        if (!layerRoots.size || !fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
+        const roots = new Set();
+        const seen = new Set();
+        for (let i = 0; i < records.length && roots.size < FAST_REVEAL_MAX_ROOTS; i++) {
+            const rec = records[i];
+            if (rec.type !== 'attributes' || !FAST_REVEAL_ATTRS[rec.attributeName] || isOwnNode(rec.target)) continue;
+            for (let node = rec.target, d = 0; node && d < 40; d++) {
+                if (seen.has(node)) break;
+                seen.add(node);
+                if (layerRoots.has(node)) { roots.add(node); break; }
+                node = node.parentNode || node.host;
+            }
+        }
+        if (!roots.size) return;
+        roots.forEach(root => {
+            const entry = layerRoots.get(root);
+            entry.dirty = true;
+            entry.pass = -1;
+        });
+        recheckLayerRoots(roots);
+        discardOwnMutationRecords();
+    }
+
     // Text in an element that starts a CSS animation (a cookie sheet or
     // toast sliding in): decided as it starts, the same way as added
     // nodes. A first-screen pass can miss it while it's still translated
@@ -5155,11 +5196,18 @@
     // its host, and reading ::before/::after on every static element would
     // double the walk's style reads.
     function visitFadeElement(el, out, masksOut) {
-        if (out.length >= FADE_MAX_PER_PASS) return;
+        // Each budget gates its own half (Session 12, R-5): on a long
+        // Reddit thread the empty absolute layers filled the fade budget
+        // first, and the "N more replies" pseudo masks of comments loaded
+        // later were never looked at.
+        const fadesFull = out.length >= FADE_MAX_PER_PASS;
+        if (fadesFull && !(masksOut && masksOut.length < PSEUDO_MASK_MAX_PER_PASS)) return;
         if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName] && el.tagName !== 'BUTTON') return;
         let cs;
         try { cs = getComputedStyle(el); } catch (e) { return; }
-        if (fadePaints.has(el)) {
+        if (fadesFull) {
+            // Masks only.
+        } else if (fadePaints.has(el)) {
             out.push([el, null]);
         } else if (cs.backgroundImage !== 'none' && isFadePaint(cs.backgroundColor, cs.backgroundImage)) {
             out.push([el, null]);
@@ -5175,7 +5223,7 @@
             const pseudo = i === 0 ? '::before' : '::after';
             const token = el.getAttribute('data-aura-fade');
             if (token && pseudoMaskRules.has(token + pseudo)) { if (masksOut) masksOut.push([el, pseudo]); continue; }
-            if (token && fadePseudoRules.has(token + pseudo)) { out.push([el, pseudo]); continue; }
+            if (token && fadePseudoRules.has(token + pseudo)) { if (!fadesFull) out.push([el, pseudo]); continue; }
             let ps;
             try { ps = getComputedStyle(el, pseudo); } catch (e) { continue; }
             if (ps.content === 'none' || ps.content === 'normal') continue;
@@ -5183,7 +5231,7 @@
                 if (masksOut && masksOut.length < PSEUDO_MASK_MAX_PER_PASS && isPseudoMaskShape(ps)) masksOut.push([el, pseudo]);
                 continue;
             }
-            if (ps.position !== 'absolute' && ps.position !== 'fixed') continue;
+            if (fadesFull || (ps.position !== 'absolute' && ps.position !== 'fixed')) continue;
             if (isFadePaint(ps.backgroundColor, ps.backgroundImage)) out.push([el, pseudo]);
         }
     }
@@ -5464,6 +5512,23 @@
     const BG_IMAGE_SCRIM = 'linear-gradient(color-mix(in srgb, var(--aura-bg) 62%, transparent), color-mix(in srgb, var(--aura-bg) 62%, transparent))';
     const URL_IN_BG_RE = /url\(\s*["']?([^"')]+)["']?\s*\)/i;
 
+    // Image fills of bars and controls (Session 12, GM-1, GM-2), decided
+    // by the same sampling: a small raster tile repeated across a bar
+    // (Gmail mobile's bottom toolbar: a light 20x44 PNG strip, repeat-x, no
+    // background color) and a 9-slice border image with `fill` that is a
+    // control's whole surface (Gmail's account selector and arrow-shaped
+    // back button). On a dark theme a light one stayed a white slab under
+    // themed, light text. A light (or flat) tile is dropped, so the bar
+    // themes like a stripped fill; a light border image takes the overlay
+    // color, shape aside. Dark or detailed images, and light themes, keep
+    // theirs.
+    const imageFillKinds = new Map();    // element -> 'tile' | 'border' (absent: X-10 text section)
+    const borderImageFillPaints = new Map(); // element -> { saved: [value, priority], wrote }
+    const IMAGE_FILL_LIGHT_MIN = 190;    // mean luminance, 0-255
+    const IMAGE_TILE_MAX_PX = 64;
+    const IMAGE_FILL_MIN_WIDTH = 40;
+    const IMAGE_FILL_MIN_HEIGHT = 16;
+
     function visitBackgroundImageElement(el, vh, vw, out) {
         if (out.length >= BG_IMAGE_MAX_PER_PASS) return;
         if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) return;
@@ -5471,6 +5536,7 @@
         const rec = bgImagePaints.get(el);
         let cs;
         try { cs = getComputedStyle(el); } catch (e) { return; }
+        visitBorderImageFill(el, cs, out);
         const img = cs.backgroundImage;
         if (rec) {
             // Still ours: nothing to do. Rewritten by the site: decide again.
@@ -5480,11 +5546,55 @@
         if (!img || img === 'none' || !URL_IN_BG_RE.test(img) || /gradient\(/i.test(img)) return;
         let rect;
         try { rect = el.getBoundingClientRect(); } catch (e) { return; }
+        if (isImageTile(cs, rect)) {
+            imageFillKinds.set(el, 'tile');
+            out.push([el, img]);
+            return;
+        }
         if (rect.width < vw * 0.5 || rect.height < 80) return;
         let text = 0;
         try { text = String(el.textContent || '').trim().length; } catch (e) {}
         if (text < BG_IMAGE_MIN_TEXT) return;
+        imageFillKinds.delete(el);
         out.push([el, img]);
+    }
+
+    // A repeated tile no larger than IMAGE_TILE_MAX_PX across the bar it
+    // fills (a sprite or an icon is no-repeat, a photo isn't a tile).
+    function isImageTile(cs, rect) {
+        if ((String(cs.backgroundImage).match(/url\(|gradient\(/g) || []).length !== 1 || String(cs.backgroundRepeat).split(/\s+/).every(t => t === 'no-repeat')) return false;
+        if (rect.width < 120 || rect.height < IMAGE_FILL_MIN_HEIGHT) return false;
+        const size = String(cs.backgroundSize).match(/([\d.]+)px/g);
+        if (!size) return false;
+        const w = parseFloat(size[0]);
+        const h = size[1] ? parseFloat(size[1]) : w;
+        return w <= IMAGE_TILE_MAX_PX && w < rect.width / 2 && h >= rect.height - 2;
+    }
+
+    function visitBorderImageFill(el, cs, out) {
+        const src = cs.borderImageSource;
+        const rec = borderImageFillPaints.get(el);
+        if (rec) {
+            if (src === rec.wrote) return;
+            releaseBorderImageFill(el);
+        }
+        if (!src || src === 'none' || !URL_IN_BG_RE.test(src) || !/\bfill\b/.test(cs.borderImageSlice)) return;
+        if (out.length >= BG_IMAGE_MAX_PER_PASS) return;
+        let rect;
+        try { rect = el.getBoundingClientRect(); } catch (e) { return; }
+        if (rect.width < IMAGE_FILL_MIN_WIDTH || rect.height < IMAGE_FILL_MIN_HEIGHT) return;
+        imageFillKinds.set(el, 'border');
+        out.push([el, src]);
+    }
+
+    function releaseBorderImageFill(el) {
+        const rec = borderImageFillPaints.get(el);
+        if (!rec) return;
+        try {
+            if (rec.saved[0]) el.style.setProperty('border-image-source', rec.saved[0], rec.saved[1]);
+            else el.style.removeProperty('border-image-source');
+        } catch (e) {}
+        borderImageFillPaints.delete(el);
     }
 
     function sampleBackgroundImage(url) {
@@ -5517,7 +5627,7 @@
                     }
                     if (n) {
                         const mean = s / n;
-                        stats = { flat: Math.sqrt(Math.max(0, s2 / n - mean * mean)) <= BG_IMAGE_FLAT_MAX_SD };
+                        stats = { flat: Math.sqrt(Math.max(0, s2 / n - mean * mean)) <= BG_IMAGE_FLAT_MAX_SD, mean };
                     }
                 } catch (e) { stats = null; }
                 done(stats);
@@ -5532,6 +5642,24 @@
     function applyBackgroundImageDecision(el, url) {
         const stats = bgImageStats.get(url);
         if (stats === 'pending' || stats === undefined) return;
+        const kind = imageFillKinds.get(el);
+        if (kind) {
+            // Unreadable, dark or a light theme: the site's image stays.
+            const light = !!stats && stats.mean >= IMAGE_FILL_LIGHT_MIN
+                && !(H.isThemeBackgroundLight && H.isThemeBackgroundLight(currentTheme.background));
+            if (kind === 'border') {
+                if (!light) return;
+                let brec = borderImageFillPaints.get(el);
+                if (!brec) {
+                    brec = { saved: [el.style.getPropertyValue('border-image-source'), el.style.getPropertyPriority('border-image-source')], wrote: '' };
+                    borderImageFillPaints.set(el, brec);
+                }
+                el.style.setProperty('border-image-source', 'linear-gradient(var(--aura-overlay), var(--aura-overlay))', 'important');
+                try { brec.wrote = getComputedStyle(el).borderImageSource; } catch (e) {}
+                return;
+            }
+            if (!light && !(stats && stats.flat)) return;
+        }
         let rec = bgImagePaints.get(el);
         if (!rec) {
             rec = { saved: [el.style.getPropertyValue('background-image'), el.style.getPropertyPriority('background-image')], wrote: '' };
@@ -5539,7 +5667,7 @@
         }
         let authored = '';
         try { authored = getComputedStyle(el).backgroundImage; } catch (e) { return; }
-        const value = stats && stats.flat ? 'none' : BG_IMAGE_SCRIM + ', ' + authored;
+        const value = kind || (stats && stats.flat) ? 'none' : BG_IMAGE_SCRIM + ', ' + authored;
         el.style.setProperty('background-image', value, 'important');
         rec.wrote = el.style.getPropertyValue('background-image') === 'none' ? 'none' : getComputedStyle(el).backgroundImage;
     }
@@ -5575,6 +5703,8 @@
 
     function revertBackgroundImages() {
         Array.from(bgImagePaints.keys()).forEach(releaseBackgroundImage);
+        Array.from(borderImageFillPaints.keys()).forEach(releaseBorderImageFill);
+        imageFillKinds.clear();
         bgImageWaiting.clear();
     }
 
@@ -5775,6 +5905,74 @@
             } catch (e) {}
         });
         surfaceFillPaints.clear();
+    }
+
+    // Stacked top bars (Session 12, GM-4): a full-width bar at the top that
+    // is positioned with a z-index stacks over the content after it, the
+    // way an app keeps its header on top while the content scrolls under it
+    // (Gmail mobile web: the banner #nav, relative z-index 5, filled by a
+    // static child .ObxnS #f4f6fb; the toolbar .QFYg4, absolute z-index 1,
+    // filled by #mutbt #f1f1f1; both kept in place by script, neither fixed
+    // nor sticky). The strip made those fills transparent, so the list and
+    // the menu showed through the header while scrolling. The bar's fill
+    // (its own, or a child covering it) stays opaque in the theme color.
+    // Only an opaque authored fill: a header laid over a hero stays clear.
+    const stackedBarPaints = new Set();
+    const STACKED_BAR_MAX_TOP_VH = 0.15;
+    const STACKED_BAR_MAX_VH = 0.25;
+    const STACKED_BAR_MIN_HEIGHT = 24;
+    function visitStackedTopBar(el, vh, vw, out) {
+        if (out.length >= 8 || stackedBarPaints.has(el) || !(el instanceof HTMLElement)) return;
+        if (el === document.body || el === document.documentElement) return;
+        let style;
+        try { style = getComputedStyle(el); } catch (e) { return; }
+        if (style.position !== 'relative' && style.position !== 'absolute') return;
+        if (!(parseInt(style.zIndex, 10) >= 1) || style.visibility === 'hidden') return;
+        let r;
+        try { r = el.getBoundingClientRect(); } catch (e) { return; }
+        if (r.width < vw * 0.9 || r.height < STACKED_BAR_MIN_HEIGHT || r.height > vh * STACKED_BAR_MAX_VH) return;
+        if (r.top < -2 || r.top > vh * STACKED_BAR_MAX_TOP_VH) return;
+        if (isOverlayCoveringSheet(r, vh, vw) || layerPaints.has(el) || isInsidePinnedLayer(el)) return;
+        // The fill: the bar's own, else a child (up to 3 levels down) that
+        // covers it.
+        const fills = [el];
+        let node = el;
+        for (let d = 0; d < 3 && node; d++) {
+            let next = null;
+            for (const k of node.children) {
+                let kr;
+                try { kr = k.getBoundingClientRect(); } catch (e) { continue; }
+                if (kr.width >= r.width - 2 && kr.height >= r.height - 2) { next = k; break; }
+            }
+            if (next) fills.push(next);
+            node = next;
+        }
+        out.push(fills);
+    }
+
+    function settleStackedTopBars(cands) {
+        if (!cands.length || !currentTheme || !H) return;
+        for (let i = 0; i < cands.length; i++) {
+            const fills = cands[i];
+            const paints = readAuthoredPaint(fills);
+            for (let j = 0; j < fills.length; j++) {
+                const p = paints[j];
+                const c = p && H.parseCssRgb(p.bg);
+                if (!c || c.a < 0.9 || (p.img && p.img !== 'none')) continue;
+                const st = fills[j].style;
+                st.setProperty('background-color', 'var(--aura-bg)', 'important');
+                stackedBarPaints.add(fills[j]);
+                stackedBarPaints.add(fills[0]);
+                break;
+            }
+        }
+    }
+
+    function revertStackedTopBars() {
+        stackedBarPaints.forEach(el => {
+            try { if (/--aura-bg/.test(el.style.getPropertyValue('background-color'))) el.style.removeProperty('background-color'); } catch (e) {}
+        });
+        stackedBarPaints.clear();
     }
 
     function visitPseudoBgElement(el, vh, vw) {
@@ -6300,6 +6498,7 @@
         const iconCandidates = [];
         const popoverCandidates = [];
         const surfaceFillCandidates = [];
+        const stackedBarCandidates = [];
         const buttonCandidates = [];
         const stateCandidates = [];
         const maskCandidates = [];
@@ -6399,6 +6598,7 @@
                     visitPopoverElement(el, vh, vw, popoverCandidates);
                     visitFloatingIconControlElement(el, vh, vw, iconCandidates);
                     visitSurfaceFillLayer(el, surfaceFillCandidates);
+                    visitStackedTopBar(el, vh, vw, stackedBarCandidates);
                     visitControlElement(el, buttonCandidates, stateCandidates);
                     visitMaskElement(el, maskCandidates);
                     visitFadeElement(el, fadeCandidates, pseudoMaskCandidates);
@@ -6409,6 +6609,7 @@
             },
             ...smallSurfaceSteps(iconCandidates, popoverCandidates),
             () => settleSurfaceFillLayers(surfaceFillCandidates),
+            () => settleStackedTopBars(stackedBarCandidates),
             () => settleButtons(buttonCandidates),
             () => settleStateControls(stateCandidates),
             () => settleMasks(maskCandidates),
@@ -6842,6 +7043,7 @@
         inlineHighlightModified.clear();
         revertAskAnythingComposer();
         revertSurfaceFillLayers();
+        revertStackedTopBars();
         revertDrawerSheets();
         revertGoogleAiChatSurface();
         revertButtonPaints();
@@ -7586,6 +7788,7 @@
                     if (layerPaints.size) repairRewrittenLayerPaints(mutationsList);
                     contrastAddedNodes(mutationsList);
                     safePass(() => settleAddedButtons(mutationsList));
+                    safePass(() => settleRevealedLayers(mutationsList));
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);
                         // A component added with its shadow root attached,

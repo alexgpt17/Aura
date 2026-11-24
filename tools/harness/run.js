@@ -267,6 +267,10 @@ async function runActionList(page, acts, res) {
             if (act.blur) await page.evaluate(() => document.activeElement && document.activeElement.blur());
             if (act.type) await page.keyboard.type(act.type, { delay: 60 });
             if (act.eval) await page.evaluate(act.eval);
+            // Session 12: the keyboard shrinking the viewport (AM-1), and a
+            // fixture's own assertion (a count of failures; 0 passes).
+            if (act.viewport) await page.setViewportSize(act.viewport);
+            if (act.check) (res.checks = res.checks || {})[act.check.label] = await page.evaluate(act.check.js);
         } catch (e) { res.actionError = (res.actionError || '') + `${JSON.stringify(act).slice(0, 60)} failed: ${String(e.message).slice(0, 60)}; `; }
         if (act.wait) await sleep(act.wait);
     }
@@ -640,6 +644,8 @@ async function runLoad(browser, opts) {
                 if (act.hover) { try { await page.locator(act.hover).first().hover({ timeout: 3000 }); } catch (e) { res.actionError = (res.actionError || '') + `hover ${act.hover} failed; `; } }
                 // An eval's result is kept (res.evals): a probe for debugging.
                 if (act.eval) { const v = await page.evaluate(act.eval).catch(e => { res.actionError = (res.actionError || '') + `eval failed: ${String(e.message).slice(0, 80)}; `; }); (res.evals = res.evals || []).push(v === undefined ? null : v); }
+                if (act.viewport) await page.setViewportSize(act.viewport).catch(() => {});
+                if (act.check) (res.checks = res.checks || {})[act.check.label] = await page.evaluate(act.check.js).catch(e => 'error: ' + String(e.message).slice(0, 80));
                 if (act.wait) await sleep(act.wait);
                 if (act.shot) {
                     await shot(act.shot);
@@ -995,6 +1001,14 @@ function report(results, meta) {
             late.forEach(c => { const k = c.cause.chain; (by[k] = by[k] || []).push(c); });
             L.push(`- **${r.site} / ${r.theme}** late Aura-caused changes by writer: ` + Object.entries(by).map(([k, v]) => `\`${k}\` ×${v.length} (${v[0].t}–${v[v.length - 1].t} ms, e.g. ${v[0].el}: ${v[0].from} → ${v[0].to})`).join('; '));
         }
+        L.push('');
+    }
+    const ckRows = results.filter(r => r.checks);
+    if (ckRows.length) {
+        L.push('## Fixture checks (each counts failures; 0 passes)');
+        L.push('| Site | Theme | Check | Failures |');
+        L.push('|---|---|---|---|');
+        for (const r of ckRows) for (const [k, v] of Object.entries(r.checks)) L.push(`| ${r.site} | ${r.theme} | ${k} | ${v === 0 ? 0 : '**' + JSON.stringify(v) + '**'} |`);
         L.push('');
     }
     const fiRows = results.filter(r => r.firstInteraction);
