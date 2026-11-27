@@ -1,0 +1,112 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fixture-readability</title>
+<!--
+  Session 13, C12 readability (X-21, TG-4, AM-4). Built from the Nov 23
+  phone-shaped reads (Playwright iPhone 15 Pro, dark scheme, P3; Target in
+  the user's Chrome at 430 px, view only) and IMG_0817/0818/0820/0821/0822.
+  - Airbnb category chips (IMG_0820): a[role=tab] > two absolute empty
+    spans `.pkf3m1a`. Unselected: span 1 `linear-gradient(175deg, #f3f3f3,
+    #fff)` at opacity 1, span 2 at 0; selected ("All") the other way round.
+    Label #222. Only aria-selected=true was a state control, so the
+    unselected chips stayed white slabs.
+  - Target "Ask Target" (IMG_0821): div[role=button] > absolute layer spans:
+    fillLayer #fff (opacity 0), borderLayer `linear-gradient(#fff, #fff)
+    padding-box, conic-gradient(brand) border-box` (a white center in a
+    brand ring), label #333 / red sparkle.
+  - Target chip row (IMG_0821/0822): white button chips (#fff, #333 label in
+    nested spans, #888 border); the ‹ disc is a #d6d6d6 button, disabled at
+    opacity .4 until the row scrolls, then enabled and white (at 1.5 s).
+  - Airbnb listing photo pill (A-5, read Nov 23 on /s/Davis--CA/homes):
+    div.cw9aemg > img + div.o47luuh (absolute, 329×247, over the photo) >
+    div (static) > div (static) > div.rl50dte "Guest favorite": relative,
+    124×32, rgba(255,255,255,.925), #222 text. The strip cleared it. The
+    layer's anchor holds a 329×18 <picture> strip below the photo before
+    the photo <img>; the "laid over media" test read only the first.
+  - Amazon filter button (IMG_0817/0818): span.a-button (white, rounded) >
+    span.a-button-inner > button (transparent) > span icon, a dark sliders
+    glyph as a background-image SVG. The box is cleared to the theme; the
+    glyph stayed dark (AM-4).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #222; font: 16px -apple-system, system-ui, sans-serif; }
+  .row { display: flex; gap: 10px; padding: 12px 16px; overflow-x: auto; align-items: center; }
+  a[role=tab] { position: relative; display: flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 40px; color: #222; text-decoration: none; }
+  a[role=tab] .pkf3m1a { position: absolute; inset: 1px; border-radius: 40px; box-shadow: 0 3px 2.5px rgba(0,0,0,.1); }
+  a[role=tab] .f1 { background-image: linear-gradient(175deg, #f3f3f3 8%, #fff 53%); }
+  a[role=tab] .f2 { background-image: linear-gradient(163deg, #fff 17%, #f5f5f5 83%); opacity: 0; }
+  a[role=tab][aria-selected=true] .f1 { opacity: 0; }
+  a[role=tab][aria-selected=true] .f2 { opacity: 1; }
+  a[role=tab] .lbl { position: relative; }
+  .ask { position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 999px; color: #333; }
+  .ask span.layer { position: absolute; inset: 0; border-radius: 999px; }
+  .ask .fillLayer { background: #fff; opacity: 0; z-index: 2; }
+  .ask .borderLayer { border: 2px solid transparent; background: linear-gradient(#fff, #fff) padding-box, conic-gradient(rgba(237,90,86,.9), rgba(204,0,0,.9) 120deg, rgba(86,65,153,.9) 240deg, rgba(237,90,86,.9)) border-box; z-index: 4; }
+  .ask .content { position: relative; z-index: 9; font-weight: 700; }
+  .ask .content b { color: #c00; }
+  .chip { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; background: #fff; color: #333; border: 1px solid #888; font: inherit; }
+  .disc { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #fff; color: #666; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .disc:disabled { background: #d6d6d6; opacity: .4; }
+  .a-button { display: inline-block; border-radius: 8px; background: #fff; border: 1px solid #888; padding: 4px 26px; }
+  .a-button button { background: transparent; border: 0; padding: 0; display: flex; }
+  .filter-icon { width: 20px; height: 20px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M2 6h16M2 14h16' stroke='%23111' stroke-width='2'/%3E%3Ccircle cx='7' cy='6' r='2.5' fill='%23111'/%3E%3Ccircle cx='13' cy='14' r='2.5' fill='%23111'/%3E%3C/svg%3E"); }
+  .carousel { position: relative; margin: 8px 16px; height: 40px; overflow: hidden; }
+  .carousel .tabs { display: flex; gap: 24px; white-space: nowrap; line-height: 40px; }
+  .carousel .arr { position: absolute; top: 0; width: 20px; height: 40px; border: 0; background: #fff; color: #222; padding: 0; }
+  .carousel .arr::before { content: ""; position: absolute; top: 0; width: 40px; height: 40px; pointer-events: none; }
+  .carousel .arr.right { right: 0; }
+  .carousel .arr.right::before { right: 20px; background: linear-gradient(90deg, rgba(255,255,255,0), #fff); }
+  .carousel .arr.left { left: 0; }
+  .carousel .arr.left::before { left: 20px; background: linear-gradient(270deg, rgba(255,255,255,0), #fff); }
+  .lst { position: relative; margin: 8px 16px; width: 329px; height: 247px; }
+  .lst .strip { position: absolute; left: 0; right: 0; bottom: -18px; height: 18px; display: block; }
+  .lst img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 12px; }
+  .o47luuh { position: absolute; inset: 0; padding: 12px; }
+  .rl50dte { position: relative; display: inline-block; width: 124px; height: 32px; line-height: 32px; text-align: center; border-radius: 16px; background: rgba(255,255,255,.925); color: #222; font-weight: 600; }
+  .filler { height: 900px; }
+</style>
+</head>
+<body>
+<div class="row" role="tablist">
+  <a role="tab" aria-selected="true" href="#all"><span class="pkf3m1a f1" aria-hidden="true"></span><span class="pkf3m1a f2" aria-hidden="true"></span><span class="lbl">All</span></a>
+  <a role="tab" aria-selected="false" href="#homes"><span class="pkf3m1a f1" aria-hidden="true"></span><span class="pkf3m1a f2" aria-hidden="true"></span><span class="lbl">Homes</span></a>
+  <a role="tab" aria-selected="false" href="#hotels"><span class="pkf3m1a f1" aria-hidden="true"></span><span class="pkf3m1a f2" aria-hidden="true"></span><span class="lbl">Hotels</span></a>
+</div>
+<div class="row">
+  <div class="ask" role="button" aria-label="Ask Target"><span class="layer fillLayer"></span><span class="layer borderLayer"></span><span class="content"><b>✦</b> Ask Target</span></div>
+</div>
+<div class="row" id="chips">
+  <button class="disc" id="prev" aria-label="Previous Page" disabled>‹</button>
+  <button class="chip"><span><span>Delivery</span></span></button>
+  <button class="chip"><span><span>Shipping</span></span></button>
+  <button class="chip" aria-label="Shop in store"><span><span>Shop in store</span></span></button>
+</div>
+<div class="row">
+  <span class="a-button" id="amz"><span class="a-button-inner"><button id="s-all-filters-announce" aria-label="Filters"><span class="filter-icon" role="img"></span></button></span></span>
+</div>
+<div class="lst"><picture class="strip"></picture><img src="img/photo.png" alt=""><div class="o47luuh"><div><div><div class="rl50dte">Guest favorite</div></div></div></div></div>
+<div class="carousel" id="car"><div class="tabs"><span>Arts &amp; culture</span><span>Beach</span><span>Mountains</span><span>Outdoors</span></div><button class="arr right" aria-label="Next">›</button></div>
+<div class="filler"></div>
+<script>
+  window.__rgb = function (s) { var c = document.createElement('canvas'); c.width = c.height = 1; var x = c.getContext('2d'); x.fillStyle = s; x.fillRect(0, 0, 1, 1); var d = x.getImageData(0, 0, 1, 1).data; return d[3] ? [d[0], d[1], d[2]] : null; };
+  window.__light = function (s) { var c = window.__rgb(s); return !!c && Math.max.apply(null, c) - Math.min.apply(null, c) <= 40 && (c[0] + c[1] + c[2]) / 3 > 190; };
+  // The gradient stops a layer shows (any light neutral one is a slab).
+  window.__lightStops = function (img) { return (img.match(/rgba?\([^)]*\)|oklch\([^)]*\)/g) || []).filter(function (s) { return !/,\s*0(\.0+)?\)$/.test(s) && window.__light(s); }).length; };
+  // A-6 (IMG_0820): scrolled right, the row inserts its left arrow, a white
+  // button whose ::before is the edge fade (live read: button.s1fzn41a).
+  // Counted: frames right after the insert whose fade still has a white stop.
+  window.__a6Frames = 0;
+  setTimeout(function () {
+    var b = document.createElement('button');
+    b.className = 'arr left'; b.setAttribute('aria-label', 'Previous'); b.textContent = '‹';
+    document.getElementById('car').appendChild(b);
+    var f = 0;
+    requestAnimationFrame(function tick() {
+      if (window.__lightStops(getComputedStyle(b, '::before').backgroundImage) || window.__light(getComputedStyle(b).backgroundColor)) window.__a6Frames++;
+      if (++f < 6) requestAnimationFrame(tick);
+    });
+  }, 2000);
+  // TG-4: the ‹ disc is enabled once the row scrolls (here, at 1.5 s).
+  setTimeout(function () { var p = document.getElementById('prev'); p.disabled = false; document.getElementById('chips').scrollLeft = 40; }, 1500);
+</script>
+</body></html>

@@ -32,6 +32,7 @@ function parseArgs(argv) {
         const next = () => argv[++i];
         if (k === '--sites') a.sites = next();
         else if (k === '--themes') a.themes = next();
+        else if (k === '--gamut') a.gamut = next();
         else if (k === '--browser') a.browser = next();
         else if (k === '--har') a.har = next();
         else if (k === '--headed') a.headed = true;
@@ -361,7 +362,20 @@ async function lowContrastInPage() {
             const p = m[1].split(/[ /]+/).filter(Boolean).map(Number);
             return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 };
         }
+        // Session 13: oklch()/lab()/color(display-p3 …) (P3 screens). The
+        // canvas converts to sRGB.
+        if (/^(oklch|oklab|lab|lch|color)\(/.test(s)) return canvasColor(s);
         return null;
+    };
+    const cvs = document.createElement('canvas');
+    cvs.width = cvs.height = 1;
+    const cx = cvs.getContext('2d', { willReadFrequently: true });
+    const canvasColor = s => {
+        cx.clearRect(0, 0, 1, 1);
+        cx.fillStyle = '#000'; cx.fillStyle = s;
+        cx.fillRect(0, 0, 1, 1);
+        const d = cx.getImageData(0, 0, 1, 1).data;
+        return d[3] ? { r: d[0], g: d[1], b: d[2], a: d[3] / 255 } : { r: 0, g: 0, b: 0, a: 0 };
     };
     const over = (top, under) => {
         const a = top.a + under.a * (1 - top.a);
@@ -458,7 +472,32 @@ async function lowContrastInPage() {
     // html and body are in every chain, so the canvas under them is white.
     const canvas = { r: 255, g: 255, b: 255, a: 1 };
     const items = [];
+    const controlItems = [];
     let checked = 0;
+    // The fill at (x, y) under the last element of `chain`, composited
+    // bottom to top (see the comment above lowContrastInPage).
+    const fillUnder = async (chain, x, y) => {
+        let fill = canvas;
+        let via = '';
+        for (let i = 0; i < chain.length; i++) {
+            const n = chain[i];
+            const ncs = getComputedStyle(n);
+            const own = parseFloat(ncs.opacity);
+            for (const L of await layersOf(ncs, own)) { fill = over(L.c, fill); via = L.c.a > 0.5 ? L.via : via; }
+            for (const L of await pseudoLayers(n, '::before', x, y)) { fill = over(L.c, fill); via = L.c.a > 0.5 ? L.via + '::before' : via; }
+            const next = chain[i + 1];
+            if (next && next.parentElement === n) {
+                for (let s = next.previousElementSibling; s; s = s.previousElementSibling) {
+                    const scs = getComputedStyle(s);
+                    if (scs.position !== 'absolute' && scs.position !== 'fixed') continue;
+                    if (scs.visibility !== 'visible' || scs.display === 'none' || !covers(s.getBoundingClientRect(), x, y)) continue;
+                    for (const L of await layersOf(scs, parseFloat(scs.opacity))) { fill = over(L.c, fill); via = L.c.a > 0.5 ? (L.via || 'sibling') : via; }
+                }
+            }
+            for (const L of await pseudoLayers(n, '::after', x, y)) { fill = over(L.c, fill); via = L.c.a > 0.5 ? L.via + '::after' : via; }
+        }
+        return { fill, via };
+    };
     for (const [el, t] of els) {
         const range = document.createRange();
         range.selectNodeContents(t);
@@ -484,25 +523,7 @@ async function lowContrastInPage() {
         if (clipped) continue;
         checked++;
         const x = Math.min(vw - 1, Math.max(0, rr.left + Math.min(rr.width, 40) / 2)), y = Math.min(vh - 1, Math.max(0, rr.top + rr.height / 2));
-        let fill = canvas;
-        let via = '';
-        for (let i = 0; i < chain.length; i++) {
-            const n = chain[i];
-            const ncs = getComputedStyle(n);
-            const own = parseFloat(ncs.opacity);
-            for (const L of await layersOf(ncs, own)) { fill = over(L.c, fill); via = L.c.a > 0.5 ? L.via : via; }
-            for (const L of await pseudoLayers(n, '::before', x, y)) { fill = over(L.c, fill); via = L.c.a > 0.5 ? L.via + '::before' : via; }
-            const next = chain[i + 1];
-            if (next && next.parentElement === n) {
-                for (let s = next.previousElementSibling; s; s = s.previousElementSibling) {
-                    const scs = getComputedStyle(s);
-                    if (scs.position !== 'absolute' && scs.position !== 'fixed') continue;
-                    if (scs.visibility !== 'visible' || scs.display === 'none' || !covers(s.getBoundingClientRect(), x, y)) continue;
-                    for (const L of await layersOf(scs, parseFloat(scs.opacity))) { fill = over(L.c, fill); via = L.c.a > 0.5 ? (L.via || 'sibling') : via; }
-                }
-            }
-            for (const L of await pseudoLayers(n, '::after', x, y)) { fill = over(L.c, fill); via = L.c.a > 0.5 ? L.via + '::after' : via; }
-        }
+        const { fill, via } = await fillUnder(chain, x, y);
         const text = over({ ...fg, a: fg.a * opacity }, fill);
         const cr = ratio(text, fill);
         if (cr < 3) {
@@ -511,8 +532,89 @@ async function lowContrastInPage() {
                 text: t.data.trim().slice(0, 24), color: hex(fg), fill: hex(fill), ratio: Math.round(cr * 100) / 100, via,
             });
         }
+        // C12: text inside a control is held to 4.5:1 (labels are small).
+        else if (cr < 4.5 && el.closest('button, a, label, [role="button"], [role="tab"], [role="option"], [role="radio"]')) {
+            controlItems.push({ el: window.__AH.describeNode(el), text: t.data.trim().slice(0, 24), color: hex(fg), fill: hex(fill), ratio: Math.round(cr * 100) / 100 });
+        }
     }
-    return { checked, low: items.length, items: items.slice(0, 40) };
+    // Icons (Session 13, C12): visible inline <svg> ≤ 48 px. The icon's
+    // color is its computed fill, or its stroke when the fill is none
+    // (currentColor resolves), weighted by the chain's opacity; under 3:1
+    // against what it sits on is low.
+    const iconItems = [];
+    let iconsChecked = 0;
+    const svgs = [];
+    const walkSvg = root => { root.querySelectorAll('svg').forEach(e => svgs.push(e)); root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walkSvg(e.shadowRoot); }); };
+    walkSvg(document);
+    for (const svg of svgs) {
+        if (iconsChecked >= 400) break;
+        const r = svg.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8 || r.width > 48 || r.height > 48 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+        const shapes = Array.from(svg.querySelectorAll('path, circle, rect, polygon, polyline, line, ellipse, use')).slice(0, 12);
+        if (!shapes.length) continue;
+        const cols = new Set();
+        let col = null;
+        for (const sh of shapes) {
+            const scs = getComputedStyle(sh);
+            if (scs.visibility !== 'visible' || scs.display === 'none') continue;
+            const f = parse(scs.fill) || null;
+            const c = f && f.a > 0.1 ? f : parse(scs.stroke);
+            if (!c || c.a <= 0.1 || scs.stroke === 'none' && !(f && f.a > 0.1)) continue;
+            cols.add(hex(c));
+            col = c;
+        }
+        // Multi-color marks (logos) are the site's art.
+        if (!col || cols.size > 1) continue;
+        const chain = chainOf(svg);
+        let opacity = 1;
+        chain.forEach(n => { opacity *= parseFloat(getComputedStyle(n).opacity); });
+        if (opacity < 0.1 || getComputedStyle(svg).visibility !== 'visible') continue;
+        iconsChecked++;
+        const { fill } = await fillUnder(chain, Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), Math.min(vh - 1, Math.max(0, r.top + r.height / 2)));
+        const cr = ratio(over({ ...col, a: col.a * opacity }, fill), fill);
+        if (cr < 3) iconItems.push({ el: (svg.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(svg.parentElement || svg), color: hex(col), fill: hex(fill), ratio: Math.round(cr * 100) / 100 });
+    }
+    // Bright slabs (Session 13, C12): on a dark page, a control (or an
+    // absolute fill layer inside one) whose own fill shows as a light
+    // neutral box: opaque, chroma ≤ 40, luminance ≥ 0.45. Brand colors and
+    // images don't count. Read with a dark theme.
+    const slabItems = [];
+    const pageBg = (await fillUnder([document.documentElement, document.body], 1, 1)).fill;
+    if (lum(pageBg) < 0.2) {
+        const ctrlSel = 'button, a, label, input[type="button"], input[type="submit"], [role="button"], [role="tab"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"]';
+        const ctrls = [];
+        const walkC = root => { root.querySelectorAll(ctrlSel).forEach(e => ctrls.push(e)); root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walkC(e.shadowRoot); }); };
+        walkC(document);
+        const seenSlab = new Set();
+        for (const c of ctrls.slice(0, 1500)) {
+            const cr = c.getBoundingClientRect();
+            if (cr.width < 16 || cr.height < 16 || cr.height > 120 || cr.width > vw * 0.98 || cr.bottom <= 0 || cr.top >= vh || cr.right <= 0 || cr.left >= vw) continue;
+            const cand = [c, c.parentElement].concat(Array.from(c.querySelectorAll('*')).filter(e => !e.firstElementChild && !e.textContent.trim()).slice(0, 8));
+            for (const e of cand) {
+                if (!e || seenSlab.has(e)) continue;
+                const er = e.getBoundingClientRect();
+                if (er.width < 16 || er.height < 16 || er.height > 120 || er.width * er.height > 6 * cr.width * cr.height || er.width < 0.5 * cr.width) continue;
+                const ecs = getComputedStyle(e);
+                if (ecs.visibility !== 'visible' || ecs.display === 'none') continue;
+                let op = 1;
+                chainOf(e).forEach(n => { op *= parseFloat(getComputedStyle(n).opacity); });
+                let top = canvas; top = { ...top, a: 0 };
+                for (const L of await layersOf(ecs, op)) if (L.via !== 'image') top = over(L.c, top);
+                if (top.a < 0.5) continue;
+                const chroma = Math.max(top.r, top.g, top.b) - Math.min(top.r, top.g, top.b);
+                if (chroma > 40 || lum(top) < 0.45) continue;
+                seenSlab.add(e);
+                slabItems.push({ el: (e.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(e), fill: hex(top), size: Math.round(er.width) + 'x' + Math.round(er.height) });
+                break;
+            }
+        }
+    }
+    return {
+        checked, low: items.length, items: items.slice(0, 40),
+        lowControl: controlItems.length, controlItems: controlItems.slice(0, 20),
+        iconsChecked, lowIcon: iconItems.length, iconItems: iconItems.slice(0, 20),
+        slab: slabItems.length, slabItems: slabItems.slice(0, 20),
+    };
 }
 
 // ---- one load --------------------------------------------------------------
@@ -569,6 +671,17 @@ async function runLoad(browser, opts) {
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
     const res = { site: site.id, theme, scenario, har: harMode, url: null, errors, scheme: args.scheme || 'light', cpu: args.cpu || 1 };
+    // Session 13: iPhones are P3 screens, so sites' `@media (color-gamut:
+    // p3)` branches (oklch tokens: ChatGPT, CG-1b) apply on the phone and
+    // never applied here. Emulated by default; --gamut srgb turns it off.
+    if (args.gamut !== 'srgb') {
+        try {
+            const cdp = await ctx.newCDPSession(page);
+            const features = [{ name: 'color-gamut', value: 'p3' }];
+            if (args.scheme) features.push({ name: 'prefers-color-scheme', value: args.scheme });
+            await cdp.send('Emulation.setEmulatedMedia', { features });
+        } catch (e) { res.gamut = 'unsupported'; }
+    }
     if (args.cpu > 1) {
         try { const cdp = await ctx.newCDPSession(page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: args.cpu }); }
         catch (e) { res.cpu = 'unsupported: ' + String(e.message).slice(0, 60); }
@@ -1026,12 +1139,18 @@ function report(results, meta) {
     }
     const lc = results.filter(r => r.lowContrast && !r.lowContrast.error);
     if (lc.length) {
-        L.push('## Low-contrast text (< 3:1 against the composited fill, viewport at +5 s)');
-        L.push('| Site | Theme | Text elements checked | Under 3:1 |');
-        L.push('|---|---|---|---|');
-        for (const r of lc) L.push(`| ${r.site} | ${r.theme} | ${r.lowContrast.checked} | ${r.lowContrast.low} |`);
-        for (const r of lc.filter(x => x.lowContrast.low)) {
-            L.push(`- **${r.site} / ${r.theme}**: ` + r.lowContrast.items.slice(0, 12).map(i => `\`${i.el}\` "${i.text}" ${i.color} on ${i.fill}${i.via ? ' (' + i.via + ')' : ''} ${i.ratio}:1`).join('; '));
+        L.push('## Readability (C12): low-contrast text < 3:1, control text < 4.5:1, icons < 3:1, bright slabs (dark pages); viewport at +5 s and each action shot');
+        L.push('| Site | Theme | Shot | Text checked | Text < 3:1 | Control text < 4.5:1 | Icons checked | Icons < 3:1 | Bright slabs |');
+        L.push('|---|---|---|---|---|---|---|---|---|');
+        const shotsOf = r => Object.keys(r).filter(k => k === 'lowContrast' || k.startsWith('lowContrast_')).filter(k => r[k] && !r[k].error);
+        for (const r of lc) for (const k of shotsOf(r)) { const c = r[k]; L.push(`| ${r.site} | ${r.theme} | ${k === 'lowContrast' ? '5s' : k.slice(12)} | ${c.checked} | ${c.low} | ${c.lowControl || 0} | ${c.iconsChecked || 0} | ${c.lowIcon || 0} | ${c.slab || 0} |`); }
+        for (const r of lc) for (const k of shotsOf(r)) {
+            const c = r[k];
+            const tag = `**${r.site} / ${r.theme} / ${k === 'lowContrast' ? '5s' : k.slice(12)}**`;
+            if (c.low) L.push(`- ${tag} text: ` + c.items.slice(0, 12).map(i => `\`${i.el}\` "${i.text}" ${i.color} on ${i.fill}${i.via ? ' (' + i.via + ')' : ''} ${i.ratio}:1`).join('; '));
+            if (c.lowControl) L.push(`- ${tag} control text: ` + c.controlItems.slice(0, 8).map(i => `\`${i.el}\` "${i.text}" ${i.color} on ${i.fill} ${i.ratio}:1`).join('; '));
+            if (c.lowIcon) L.push(`- ${tag} icons: ` + c.iconItems.slice(0, 8).map(i => `\`${i.el}\` ${i.color} on ${i.fill} ${i.ratio}:1`).join('; '));
+            if (c.slab) L.push(`- ${tag} slabs: ` + c.slabItems.slice(0, 8).map(i => `\`${i.el}\` ${i.fill} ${i.size}`).join('; '));
         }
         L.push('');
     }
@@ -1071,7 +1190,10 @@ function compare(dirA, dirB) {
                 ['Settled', a.themeTiming && a.themeTiming.settled, b.themeTiming && b.themeTiming.settled],
                 ['Unthemed ms', unthemedMs(a.themeTiming), unthemedMs(b.themeTiming)],
                 ['Layout Δ', a.layout && a.layout.changed, b.layout && b.layout.changed],
-                ['Low-contrast text', a.lowContrast && a.lowContrast.low, b.lowContrast && b.lowContrast.low]);
+                ['Low-contrast text', a.lowContrast && a.lowContrast.low, b.lowContrast && b.lowContrast.low],
+                ['Control text < 4.5:1', a.lowContrast && a.lowContrast.lowControl, b.lowContrast && b.lowContrast.lowControl],
+                ['Icons < 3:1', a.lowContrast && a.lowContrast.lowIcon, b.lowContrast && b.lowContrast.lowIcon],
+                ['Bright slabs', a.lowContrast && a.lowContrast.slab, b.lowContrast && b.lowContrast.slab]);
         }
         if (a.scenario === 'typing' && a.typing && b.typing) {
             rows.push(['Type first 4 s p95', a.typing.first4s.p95, b.typing.first4s.p95], ['Type first 4 s max', a.typing.first4s.max, b.typing.first4s.max],
@@ -1193,4 +1315,6 @@ function mergeRepeats(results, warmOnly) {
     return out;
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+// Phone-read scripts (Session 13) reuse the injection and the detectors.
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
+else module.exports = { auraScripts, THEMES, themeData, lowContrastInPage, EXT };

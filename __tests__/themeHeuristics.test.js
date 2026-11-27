@@ -2685,3 +2685,45 @@ describe('Session 8c: color forms Safari can serialize (G-6)', () => {
     }
   });
 });
+
+// Session 13: P3 screens (oklch tokens, CG-1b) and C12 readability.
+describe('wide-gamut colors (Session 13, CG-1b)', () => {
+  test('oklch / oklab / lab / lch / display-p3 convert to sRGB', () => {
+    expect(H.parseCssRgb('oklch(0.247759 0 none)')).toEqual({ r: 33, g: 33, b: 33, a: 1 });
+    expect(H.parseCssRgb('oklch(24.7759% 0 none)')).toEqual({ r: 33, g: 33, b: 33, a: 1 });
+    expect(H.parseCssRgb('oklch(0.375299 0 0 / 0.5)')).toEqual({ r: 65, g: 65, b: 65, a: 0.5 });
+    expect(H.parseCssRgb('oklab(0.627955 0.224863 0.125846)')).toEqual({ r: 255, g: 0, b: 0, a: 1 });
+    expect(H.parseCssRgb('color(display-p3 1 1 1)')).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+    expect(H.parseCssRgb('lab(100 0 0)')).toMatchObject({ r: 255, g: 255, b: 255 });
+    expect(H.parseCssRgb('lch(0 0 0 / 40%)')).toEqual({ r: 0, g: 0, b: 0, a: 0.4 });
+    expect(H.parseCssRgb('color(rec2020 1 0 0)')).toBeNull();
+  });
+  test('gradient stops in oklch are themed', () => {
+    expect(H.themeGradient('linear-gradient(oklch(0.25 0 none / 0) 0%, oklch(0.25 0 none) 100%)', 'var(--aura-bg)'))
+      .toBe('linear-gradient(transparent 0%, var(--aura-bg) 100%)');
+  });
+});
+
+describe('C12 light slabs (Session 13)', () => {
+  const dark = '#1C0A2E';
+  test('light neutral fills are slabs on dark themes only; brand fills are not', () => {
+    expect(H.isLightSlabFill({ r: 255, g: 255, b: 255, a: 1 }, dark)).toBe(true);
+    expect(H.isLightSlabFill({ r: 214, g: 214, b: 214, a: 1 }, dark)).toBe(true);
+    expect(H.isLightSlabFill({ r: 204, g: 0, b: 0, a: 1 }, dark)).toBe(false);
+    expect(H.isLightSlabFill({ r: 10, g: 132, b: 255, a: 1 }, dark)).toBe(false);
+    expect(H.isLightSlabFill({ r: 255, g: 255, b: 255, a: 0.3 }, dark)).toBe(false);
+    expect(H.isLightSlabFill({ r: 255, g: 255, b: 255, a: 1 }, '#F2F2F7')).toBe(false);
+  });
+  test('recolorLightStops keeps a brand ring and recolors the white center', () => {
+    const img = 'linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)), conic-gradient(rgba(237, 90, 86, 0.52) 0deg, rgba(204, 0, 0, 0.52) 120deg)';
+    expect(H.recolorLightStops(img, { r: 50, g: 30, b: 70 }, dark))
+      .toBe('linear-gradient(rgb(50, 30, 70), rgb(50, 30, 70)), conic-gradient(rgba(237, 90, 86, 0.52) 0deg, rgba(204, 0, 0, 0.52) 120deg)');
+    expect(H.recolorLightStops('linear-gradient(rgb(204, 0, 0), rgb(150, 0, 0))', { r: 0, g: 0, b: 0 }, dark)).toBeNull();
+    expect(H.gradientHasLightSlabStop('linear-gradient(175deg, rgb(243, 243, 243) 8%, rgb(255, 255, 255) 53%)', dark)).toBe(true);
+  });
+  test('a fill Aura changed holds its text to 4.5:1', () => {
+    const base = { fill: { r: 28, g: 10, b: 46, a: 1 }, text: { r: 102, g: 102, b: 102, a: 1 }, themeBg: dark, themeText: '#F0E6FF', widthFrac: 0, container: null };
+    expect(H.buttonPaintDecision(base).mode).toBe('none');
+    expect(H.buttonPaintDecision({ ...base, minText: 4.5 })).toEqual({ mode: 'text', color: '#F0E6FF' });
+  });
+});

@@ -45,7 +45,18 @@
     return c;
   }
   for (var i = 0; i < 9; i++) tree.appendChild(row(i % 3 === 0));
-  window.loadMore = function () { for (var i = 0; i < 8; i++) tree.appendChild(row(true)); };
+  // Session 13 (C5b): the frames right after the insert. Each frame, each
+  // new row's mask still in Reddit's page color counts once.
+  window.__r5Frames = 0;
+  window.loadMore = function () {
+    var added = [];
+    for (var i = 0; i < 8; i++) { var r = row(true); tree.appendChild(r); added.push(r.querySelector('.more')); }
+    var f = 0;
+    requestAnimationFrame(function tick() {
+      added.forEach(function (m) { if (getComputedStyle(m, '::before').backgroundColor === 'rgb(14, 17, 19)') window.__r5Frames++; });
+      if (++f < 6) requestAnimationFrame(tick);
+    });
+  };
   setTimeout(window.loadMore, 1500);
 </script>
 </body>

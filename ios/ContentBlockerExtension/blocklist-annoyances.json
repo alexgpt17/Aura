@@ -5,7 +5,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='cookie-banner'], [class*='cookie-consent'], [class*='cookie-notice'], [class*='cookie-popup'], [id*='cookie-banner'], [id*='cookie-consent'], [id*='cookie-notice'], [id*='cookie-popup'], .cookie-banner, .cookie-consent, .cookie-notice, .cookie-popup, #cookie-banner, #cookie-consent, #cookie-notice, #cookie-popup"
+      "selector": "[class*='cookie-banner']:not(html):not(body), [class*='cookie-consent']:not(html):not(body), [class*='cookie-notice']:not(html):not(body), [class*='cookie-popup']:not(html):not(body), [id*='cookie-banner']:not(html):not(body), [id*='cookie-consent']:not(html):not(body), [id*='cookie-notice']:not(html):not(body), [id*='cookie-popup']:not(html):not(body), .cookie-banner:not(html):not(body), .cookie-consent:not(html):not(body), .cookie-notice:not(html):not(body), .cookie-popup:not(html):not(body), #cookie-banner:not(html):not(body), #cookie-consent:not(html):not(body), #cookie-notice:not(html):not(body), #cookie-popup:not(html):not(body)"
     }
   },
   {
@@ -14,7 +14,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='gdpr'], [id*='gdpr'], [class*='consent-banner'], [id*='consent-banner'], [class*='consent-modal'], [id*='consent-modal'], [class*='consent-dialog'], [id*='consent-dialog'], .gdpr-banner, .gdpr-modal, #gdpr-banner, #gdpr-modal"
+      "selector": "[class*='gdpr']:not(html):not(body), [id*='gdpr']:not(html):not(body), [class*='consent-banner']:not(html):not(body), [id*='consent-banner']:not(html):not(body), [class*='consent-modal']:not(html):not(body), [id*='consent-modal']:not(html):not(body), [class*='consent-dialog']:not(html):not(body), [id*='consent-dialog']:not(html):not(body), .gdpr-banner:not(html):not(body), .gdpr-modal:not(html):not(body), #gdpr-banner:not(html):not(body), #gdpr-modal:not(html):not(body)"
     }
   },
   {
@@ -23,7 +23,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='newsletter-popup'], [class*='newsletter-modal'], [class*='newsletter-overlay'], [id*='newsletter-popup'], [id*='newsletter-modal'], [class*='newsletter-signup'], [id*='newsletter-signup']"
+      "selector": "[class*='newsletter-popup']:not(html):not(body), [class*='newsletter-modal']:not(html):not(body), [class*='newsletter-overlay']:not(html):not(body), [id*='newsletter-popup']:not(html):not(body), [id*='newsletter-modal']:not(html):not(body), [class*='newsletter-signup']:not(html):not(body), [id*='newsletter-signup']:not(html):not(body)"
     }
   },
   {
@@ -32,7 +32,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='email-signup'], [class*='email-capture'], [class*='subscribe-popup'], [class*='subscribe-modal'], [id*='email-signup'], [id*='subscribe-popup'], [class*='email-popup'], [id*='email-popup']"
+      "selector": "[class*='email-signup']:not(html):not(body), [class*='email-capture']:not(html):not(body), [class*='subscribe-popup']:not(html):not(body), [class*='subscribe-modal']:not(html):not(body), [id*='email-signup']:not(html):not(body), [id*='subscribe-popup']:not(html):not(body), [class*='email-popup']:not(html):not(body), [id*='email-popup']:not(html):not(body)"
     }
   },
   {
@@ -41,7 +41,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='app-banner'], [class*='smart-banner'], [class*='smartbanner'], [class*='app-install'], [id*='app-banner'], [id*='smart-banner'], [id*='smartbanner'], .smartbanner, #smartbanner"
+      "selector": "[class*='app-banner']:not(html):not(body), [class*='smart-banner']:not(html):not(body), [class*='smartbanner']:not(html):not(body), [class*='app-install']:not(html):not(body), [id*='app-banner']:not(html):not(body), [id*='smart-banner']:not(html):not(body), [id*='smartbanner']:not(html):not(body), .smartbanner:not(html):not(body), #smartbanner:not(html):not(body)"
     }
   },
   {
@@ -50,7 +50,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='notification-bar'], [class*='notification-banner'], [class*='promo-bar'], [class*='promo-banner'], [class*='announcement-bar'], [class*='top-bar-notification']"
+      "selector": "[class*='notification-bar']:not(html):not(body), [class*='notification-banner']:not(html):not(body), [class*='promo-bar']:not(html):not(body), [class*='promo-banner']:not(html):not(body), [class*='announcement-bar']:not(html):not(body), [class*='top-bar-notification']:not(html):not(body)"
     }
   },
   {
@@ -59,7 +59,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "#CybotCookiebotDialog, #CybotCookiebotDialogBodyUnderlay, .cky-consent-container, .cc-window, .cc-banner, .cc-compliance, #cc-main, [class*='CookieConsent'], [id*='CookieConsent']"
+      "selector": "#CybotCookiebotDialog:not(html):not(body), #CybotCookiebotDialogBodyUnderlay:not(html):not(body), .cky-consent-container:not(html):not(body), .cc-window:not(html):not(body), .cc-banner:not(html):not(body), .cc-compliance:not(html):not(body), #cc-main:not(html):not(body), [class*='CookieConsent']:not(html):not(body), [id*='CookieConsent']:not(html):not(body)"
     }
   },
   {
@@ -68,7 +68,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "#onetrust-consent-sdk, #onetrust-banner-sdk, .onetrust-pc-dark-filter, .ot-sdk-container, [class*='onetrust'], [id*='onetrust']"
+      "selector": "#onetrust-consent-sdk:not(html):not(body), #onetrust-banner-sdk:not(html):not(body), .onetrust-pc-dark-filter:not(html):not(body), .ot-sdk-container:not(html):not(body), [class*='onetrust']:not(html):not(body), [id*='onetrust']:not(html):not(body)"
     }
   },
   {
@@ -77,7 +77,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": ".qc-cmp-ui-container, .qc-cmp2-container, #qcCmpUi, [class*='qc-cmp'], [id*='qc-cmp']"
+      "selector": ".qc-cmp-ui-container:not(html):not(body), .qc-cmp2-container:not(html):not(body), #qcCmpUi:not(html):not(body), [class*='qc-cmp']:not(html):not(body), [id*='qc-cmp']:not(html):not(body)"
     }
   },
   {
@@ -86,7 +86,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "#usercentrics-root, [class*='usercentrics'], .uc-banner, #uc-banner, .uc-embedding-container"
+      "selector": "#usercentrics-root:not(html):not(body), [class*='usercentrics']:not(html):not(body), .uc-banner:not(html):not(body), #uc-banner:not(html):not(body), .uc-embedding-container:not(html):not(body)"
     }
   },
   {
@@ -95,7 +95,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": ".sp-message-container, [id^='sp_message_container'], #sp-cc, .message-component"
+      "selector": ".sp-message-container:not(html):not(body), [id^='sp_message_container']:not(html):not(body), #sp-cc:not(html):not(body), .message-component:not(html):not(body)"
     }
   },
   {
@@ -104,7 +104,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='paywall'], [id*='paywall'], [class*='subscribe-wall'], [class*='meter-'], [class*='piano-'], [id*='piano-']"
+      "selector": "[class*='paywall']:not(html):not(body), [id*='paywall']:not(html):not(body), [class*='subscribe-wall']:not(html):not(body), [class*='meter-']:not(html):not(body), [class*='piano-']:not(html):not(body), [id*='piano-']:not(html):not(body)"
     }
   },
   {
@@ -113,7 +113,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='push-notification'], [id*='push-notification'], [class*='web-push'], [id*='web-push'], [class*='browser-notification'], [id*='browser-notification']"
+      "selector": "[class*='push-notification']:not(html):not(body), [id*='push-notification']:not(html):not(body), [class*='web-push']:not(html):not(body), [id*='web-push']:not(html):not(body), [class*='browser-notification']:not(html):not(body), [id*='browser-notification']:not(html):not(body)"
     }
   },
   {
@@ -122,7 +122,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='overlay-modal'], [class*='popup-overlay'], [class*='modal-overlay'][class*='cookie'], [class*='modal-overlay'][class*='consent']"
+      "selector": "[class*='overlay-modal']:not(html):not(body), [class*='popup-overlay']:not(html):not(body), [class*='modal-overlay'][class*='cookie']:not(html):not(body), [class*='modal-overlay'][class*='consent']:not(html):not(body)"
     }
   },
   {

@@ -69,7 +69,20 @@
 <script>
   window.addEventListener('resize', function () { document.body.classList.toggle('nav-kbd', innerHeight < 500); });
   var input = document.getElementById('nav-search-keywords'), grid = document.querySelector('#suggestions2 [role=grid]');
+  // Session 13 (C5b, AM-1): from the first keystroke, frames with the
+  // dropdown shown (rows in it) but see-through.
+  window.__am1Frames = 0;
+  var sampling = false;
   input.addEventListener('input', function () {
+    if (!sampling) {
+      sampling = true;
+      var f = 0, s2 = document.getElementById('suggestions2');
+      requestAnimationFrame(function tick() {
+        var m = getComputedStyle(s2).backgroundColor.match(/[\d.]+/g);
+        if (s2.offsetHeight > 0 && m && (m.length > 3 ? +m[3] : 1) < .5) window.__am1Frames++;
+        if (++f < 8) requestAnimationFrame(tick);
+      });
+    }
     grid.innerHTML = !input.value ? '' : ['usb c to usb c cable', 'usb c cable', 'usb c charger', 'usb c charger block', 'usb cable'].map(function (t) {
       return '<div role="row"><div role="gridcell"><div class="s-suggestion" role="button">' + t + '</div></div></div>';
     }).join('');
