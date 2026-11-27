@@ -185,7 +185,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": ".fb-like, .fb-share-button, .fb-comments, .fb-page, .fb-follow, .fb-send, .twitter-share-button, .twitter-follow-button, .twitter-timeline, .IN-widget, .pinterest-pin-it-button"
+      "selector": ".fb-like:not(html):not(body), .fb-share-button:not(html):not(body), .fb-comments:not(html):not(body), .fb-page:not(html):not(body), .fb-follow:not(html):not(body), .fb-send:not(html):not(body), .twitter-share-button:not(html):not(body), .twitter-follow-button:not(html):not(body), .twitter-timeline:not(html):not(body), .IN-widget:not(html):not(body), .pinterest-pin-it-button:not(html):not(body)"
     }
   }
 ]

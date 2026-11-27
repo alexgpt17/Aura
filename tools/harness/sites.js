@@ -160,13 +160,17 @@ const SITES = [
             { click: '#open' }, { wait: 120 },
             { check: { label: 'CG-1a labels not the text color mid-slide', js: "(() => { const ref = getComputedStyle(document.querySelector('#ds-sidebar .txt')).webkitTextFillColor; return [...document.querySelectorAll('#ds-sidebar .lbl')].filter(l => getComputedStyle(l).webkitTextFillColor !== ref).length; })()" } },
             { wait: 1200 },
-            { check: { label: 'CG-1b drawer parts left #212121', js: "[...document.querySelectorAll('#ds-sidebar, #ds-sidebar *')].filter(e => getComputedStyle(e).backgroundColor === 'rgb(33, 33, 33)').length" } },
+            { check: { label: 'CG-1b drawer parts left #212121 (P3 oklch tokens)', js: "[...document.querySelectorAll('#ds-sidebar, #ds-sidebar *')].filter(e => window.__rgb(getComputedStyle(e).backgroundColor) === 'rgb(33, 33, 33)').length" } },
+            // On a colored theme (IMG_0815); on a neutral dark one #303030 is a fitting step.
+            { check: { label: 'CG-1b gray circles (#303030) on a colored theme', js: "(() => { const d = window.__rgb(getComputedStyle(document.getElementById('ds-sidebar')).backgroundColor).match(/\\d+/g).map(Number); if (Math.max(...d) - Math.min(...d) < 12) return 0; return [...document.querySelectorAll('#ds-sidebar .round')].filter(e => window.__rgb(getComputedStyle(e).backgroundColor) === 'rgb(48, 48, 48)').length; })()" } },
+            { check: { label: 'CG-3 Chat pill lost its fill or unreadable', js: "(() => { const a = document.querySelector('.foot a.chat'); const cs = getComputedStyle(a); const bg = window.__rgb(cs.backgroundColor); return bg === 'transparent' || window.__cr(cs.webkitTextFillColor, cs.backgroundColor) < 4.5 ? 1 : 0; })()" } },
             { shot: 'drawer', contrast: true }],
         firstInteraction: { setup: [{ eval: 'window.closeDrawer()' }, { wait: 600 }], open: [{ click: '#open' }], close: [{ eval: 'window.closeDrawer()' }], early: 120, late: 1400 },
     },
     {
         id: 'fixture-reddit-late', rows: ['R-4', 'R-5'], fixture: true,
         actions: [{ wait: 3500 },
+            { check: { label: 'R-5 late masks in the page color, first 6 frames after the insert (mask-frames)', js: 'window.__r5Frames' } },
             { check: { label: 'R-5 "more replies" masks left in the page color', js: "[...document.querySelectorAll('.more')].filter(m => getComputedStyle(m, '::before').backgroundColor === 'rgb(14, 17, 19)').length" } },
             { shot: 'loaded', contrast: true }],
     },
@@ -203,8 +207,22 @@ const SITES = [
         actions: [{ click: '#nav-search-keywords' }, { type: 'usb c' }, { wait: 900 }, { shot: 'typed', contrast: true },
             // AM-1 on the phone: the keyboard shrinks the viewport, typing goes on.
             { viewport: { width: 393, height: 400 } }, { wait: 400 }, { type: 'h' }, { wait: 1200 },
+            { check: { label: 'AM-1 dropdown see-through, first 8 frames after the first keystroke', js: 'window.__am1Frames' } },
             { check: { label: 'AM-1 dropdown see-through with the keyboard up', js: "getComputedStyle(document.getElementById('suggestions2')).backgroundColor === 'rgba(0, 0, 0, 0)' ? 1 : 0" } },
             { shot: 'keyboard', contrast: true }],
+    },
+    // Session 13: C12 readability (from the Nov 23 phone-shaped reads).
+    {
+        id: 'fixture-readability', rows: ['X-21', 'TG-4', 'AM-4'], fixture: true,
+        actions: [{ wait: 2500 },
+            { check: { label: 'X-21 chip fill layers left light (Airbnb tabs)', js: "[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : ([...document.querySelectorAll('a[role=tab] .pkf3m1a')].filter(e => +getComputedStyle(e).opacity > 0 && window.__lightStops(getComputedStyle(e).backgroundImage)).length)" } },
+            { check: { label: 'X-21 Ask Target layers left light', js: "[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : ([...document.querySelectorAll('.ask .layer')].filter(e => window.__light(getComputedStyle(e).backgroundColor) || window.__lightStops(getComputedStyle(e).backgroundImage)).length)" } },
+            { check: { label: 'X-21 Ask Target brand ring lost', js: "/conic-gradient/.test(getComputedStyle(document.querySelector('.ask .borderLayer')).backgroundImage) ? 0 : 1" } },
+            { check: { label: 'TG-4 chips/disc left light slabs', js: "[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : ([...document.querySelectorAll('#chips button')].filter(e => window.__light(getComputedStyle(e).backgroundColor)).length)" } },
+            { check: { label: 'A-6 inserted carousel arrow/fade white, first 6 frames', js: '[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : (window.__a6Frames)' } },
+            { check: { label: 'A-5 photo pill see-through (fill alpha < .5)', js: "(() => { const m = getComputedStyle(document.querySelector('.rl50dte')).backgroundColor.match(/[\\d.]+/g); return !m || (m.length > 3 && +m[3] < .5) ? 1 : 0; })()" } },
+            { check: { label: 'AM-4 filter glyph dark on a dark box', js: "(() => { const w = getComputedStyle(document.getElementById('amz')).backgroundColor; const dark = !window.__light(w); return dark && getComputedStyle(document.querySelector('.filter-icon')).filter === 'none' ? 1 : 0; })()" } },
+            { shot: 'settled', contrast: true }],
     },
     {
         id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',

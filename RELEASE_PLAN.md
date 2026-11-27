@@ -129,6 +129,16 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   7. Before 8b, gray theme: white scroll-edge fades on a table (registrar.ucdavis.edu, IMG_0710) [X-14]; light-yellow header bars with white text (appointments.ucdavis.edu, IMG_0711/0712) [X-13]; see-through header (sky.shiiyu.moe, IMG_0717/0718) [X-15].
 - **Asked for:** fix G-6 and both label shapes; then a self-directed audit of the whole engine with the emphasis on lag and delay.
 
+## Nov 27 phone findings (S13 + 13b build)
+- **LT-1 late content (user: #1 priority).** On content-heavy pages, content that loads while scrolling shows the site's own dark text for 1–2 s before the theme takes over. Amazon search (IMG_0861 mid-load → 0862 themed), Airbnb explore. "Doesn't have that premium feel."
+  - Likely cause, to verify: `contrastAddedNodes` gives up on a whole batch over 300 elements (`FAST_CONTRAST_MAX_ELEMENTS`), so a page of result cards waits for the 150 ms debounced pass and its sliced walks. `fastContrast` writes only on the bare theme background. `settleAddedButtons` caps at 24 and `settleAddedSurfaces` at 160.
+  - The harness's text-settle metric (`AURA_HARNESS_TEXT`) and `fixture-late-text` measure load, not infinite scroll.
+- **CG-5 / CG-1b ChatGPT drawer.** ☰ opens with ChatGPT's dark fade, flashes the theme color (IMG_0858, mid-slide), then the bottom band behind "Chat" and the gear goes back to dark gray with the gradient (0859). The S13 P3 fix doesn't hold on the phone, and a revert sits on top of it.
+- **CG-4.** With the drawer open, Safari's bottom toolbar is darker than the theme. With Aura off it matches the page, so Aura causes it (themed scrim or the drawer's bottom band as Safari's tint source?).
+- **AM-5.** Amazon "See options": a white button with pale mint text (IMG_0861/0862).
+- **SY-1** (noted Nov 27): account.sony.com white `<select>`s with pale text (C12b).
+- **Airbnb looks fine** (chips, photo pills, fade): only LT-1 remains there.
+
 ## Engine principles (Oct 23 — apply to every fix from here on)
 - **Fixed/sticky layers** (headers, toolbars, tab bars, search bars, sidebars): if the original was opaque, the themed one is opaque, including after scroll, resize, and late-loading content. Decide from the **authored paint**, never from geometry.
 - **Overlays** (modals, cookie/consent, dropdowns, drawers): backdrop and card are handled separately (dark translucent scrim kept, opaque card painted, transparent wrapper left alone). Never clipped.
@@ -1050,14 +1060,163 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
   5. **G-9/G-11:** only with a screen recording of the first composer open from the user; otherwise carry.
   6. **KR-1:** first-frame paint for fixed full-screen gradient layers (`fixture-boot-screen`).
   - **If time is left, else Session 14:** C9 icons (RL-1, DP-2, AM-2), TG-3, X-19, AM-3, the stacked-bar reject cache (~10 ms/load on GitHub).
-- **Session 14 (was 13): self-directed sweep + C8 performance.**
-  - First: whatever Session 13 carried (C9 icons RL-1/DP-2/AM-2, TG-3, X-19, AM-3, G-9/G-11, KR-1 if not done).
+- **Session 14 (re-ordered Nov 27, user: late content is #1): LT-1, then the ChatGPT drawer, then readability, then the sweep.** Baseline: S13 + 13b, committed at the start (worktree `../Aura-s13`). Prompt below ("Session 14 prompt").
+  1. **LT-1 late content.** Measure first:
+     - a phone-shaped infinite-scroll fixture (Amazon/Airbnb cards in batches of 10–30, innerHTML and re-render) with first-frame checks per batch;
+     - a text-settle-on-scroll metric in run.js;
+     - live phone-shaped reads of Amazon and Airbnb while scrolling.
+
+     Then one general fix: viewport-first, frame-bounded chunks instead of bailing; and/or theming content near the viewport before it scrolls in; and/or reusing decisions for repeated card markup. Never while typing, no long tasks. The C8 perf pass merges into this.
+  2. **ChatGPT drawer:** CG-5 (flash + revert), CG-1b (still failing on the phone), CG-4 (toolbar darker). First-interaction timeline with P3 emulated.
+  3. **Readability:** C12b form fields (SY-1) and AM-5 (below).
+  4. What Session 13 carried (list below), then the 13b items, then the live sweep.
+  - From Session 13b (BB-1 was the content blocker hiding `<body>`; fixed in the blocker lists):
+    - **Blocker list audit:** the remaining substring selectors are broad (`[class*='meter-']` also matches "parameter-"/"perimeter-"; `.message-component`, `[class*='promo-banner']`, `[class*='paywall']`). The 29-site sweep found no page-sized match, but Chromium can't see Safari-only classes. Narrow the riskiest ones, and add a blocker-on harness mode (apply the lists' hiding rules as a sheet) with a check that no rule hides more than a set share of the page.
+    - **Curtain guard + detector (proposed, not built in 13b):** `fixture-curtains` (transparent click shield, fading loading mask, body-opacity pre-hide, rgba backdrop, empty fixed survey/iframe container, hidden dialog shown later, inert / pointer-events:none overlay, late z-indexed full-screen wrapper) and a run.js curtain detector (viewport grid, Aura on vs off, at first frames, +2/+5/+10 s and after actions). Build the engine-side guard and the safety-net revert only if a fixture finds an Aura-made curtain.
+    - BB-1 0823's light gray button slab, if the phone still shows it.
+  - **C12b form-field slabs (SY-1, Nov 27, user: same readability issue as before; first in the sweep work):**
+    - account.sony.com recovery (IMG_0849/0850): the date-of-birth `<select>`s stay white with pale theme text on a dark theme.
+    - Gap: the C12 rule (`settleControlSlabs`) and the harness slab/control-text detectors (`run.js` `ctrlSel`) cover buttons, tabs, options and labels, not `select`/`input`/`textarea`. The field rule in content.js's sheet makes fields transparent with theme text, yet the phone shows white (iOS native select look, or a white wrapper / `::before` / gradient: unread).
+    - Steps:
+      - extend both detectors to fields (fill and visible wrapper);
+      - read a phone-shaped select (native appearance vs authored fill);
+      - `fixture-fields` (white native select, select in a white wrapper, white gradient field, placeholder option text), failing on S13;
+      - one general rule: a field Aura gives theme text sits on a fill that text reads on.
+    - Sweep form pages too (sign-in, checkout, recovery entry pages; view only, nothing submitted). Sony's recovery step is behind the user's reset email: build from generic shapes plus the user's Aura-off screenshot. Check the "Go to Content" skip link and disabled "Continue" against Aura off first.
+  - First: what Session 13 carried, in this order:
+    - G-9/G-11 (with the recording; check Google's CSS for a `color-gamut: p3` branch first);
+    - KR-1 (first-frame paint for fixed full-screen gradient layers);
+    - C9 icons: RL-1, DP-2, AM-2, Amazon's "compare" icons. The new icon detector counts them.
+    - TG-3, X-19, AM-3, the stacked-bar reject cache;
+    - BK-2 and TG-4 if the Session 13 phone check still shows them.
+  - The live sweep runs with P3 emulated (the harness default since Session 13) and the C12 detectors.
   - Live harness (iPhone 15 Pro profile, dark and light scheme, logged out, view-only) over TEST_SITES plus N-1…N-25 (~50 sites). **Live-capture approval ended with Session 12; the Session 13 prompt asks the user to extend it.**
   - Detectors: text-over-text overlap; light fill under light text / bright control areas (`lowContrast`, extended); light gradient stops; dark icons; first-open vs reopen mismatch; flash frames.
   - Triage into categories, fix the top ones, re-sweep. Then the perf pass with before/after numbers.
 - **Session 15 (was 14): regression pass + release.**
   - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail included.
   - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Release likely mid-December.
+
+### Session 14 prompt (written Nov 27)
+```
+Session 14 of Aura (~/Developer/Aura). Priority #1: late content. Nothing I
+see on a page should ever show the site's own colors first.
+
+Read first: RELEASE_PLAN.md (the "Nov 27 phone findings" and the Session 14
+list), TEST_SITES.md, and the memory notes. The engine is
+ios/TintExtension Extension/Resources/content.js + themeHeuristics.js; the
+harness is tools/harness/ (run.js, sites.js, phone-dump.js, fixtures).
+
+Where the code stands:
+- main is at 1d89690 (Session 12). Sessions 13 + 13b are uncommitted in the
+  working tree, and they are what my phone runs (built Nov 24-27).
+- First, commit them as the baseline: one commit, message "Session 13 + 13b:
+  ...", summarizing both sections of RELEASE_PLAN. Leave
+  ios/TintApp.xcodeproj/project.pbxproj out of it. Then make a worktree
+  ../Aura-s13 of that commit for A/B.
+- Don't commit anything after that until I say so.
+
+1. LT-1 late content (highest priority).
+   - Ground truth: IMG_0861 -> IMG_0862 in ~/Downloads (Amazon search,
+     scrolling). New result cards show Amazon's dark text for 1-2 s, then
+     the theme. Same on Airbnb explore and other long feeds.
+   - Goal: content that appears while scrolling (infinite lists, lazy cards,
+     "load more") is themed in the frame it first paints. It should feel
+     already loaded.
+   - My lead: contrastAddedNodes gives up on any batch over 300 elements
+     (FAST_CONTRAST_MAX_ELEMENTS), so a page of result cards waits for the
+     debounced pass; fastContrast writes only on the bare theme background.
+     Verify this before relying on it.
+   - Measure first:
+     - a phone-shaped infinite-scroll fixture: Amazon- and Airbnb-shaped
+       cards, batches of 10-30 cards inserted as you scroll, some via
+       innerHTML, some re-rendered; first-frame checks per inserted batch;
+     - a text-settle-on-scroll metric in run.js (low-contrast text x ms
+       after each insert), in every report and in --compare;
+     - phone-shaped live reads of Amazon search and Airbnb explore
+       (Playwright iPhone, Chromium 1243, dark scheme, P3), scrolling, with
+       the phone-dump timeline, Aura on.
+   - Then fix it generally. Weigh these, recommend one, show numbers:
+     - big added batches processed in the observer callback in
+       viewport-first, frame-bounded chunks instead of bailing;
+     - content near the viewport themed before it scrolls in;
+     - decisions reused for repeated card markup (same class signature,
+       same effective background), applied as nodes arrive.
+   - Never while typing, no long tasks, typing p95 and load not worse.
+   - Target: 0 low-contrast frames after each insert on the fixture, and
+     live reads of Amazon and Airbnb where new cards are themed in their
+     first sampled frame.
+
+2. ChatGPT drawer (CG-5, CG-1b, CG-4).
+   - Ground truth: IMG_0858/0859. Opening the menu starts with ChatGPT's dark
+     fade, flashes my theme color, then goes back to the fade: the bottom
+     band behind "Chat" and the gear stays dark gray with a gradient. This
+     is the S13 build, so the S13 P3 fix doesn't hold on the phone.
+   - Also: with the drawer open, Safari's bottom toolbar is darker than the
+     theme. With Aura off it matches the page.
+   - Find what reverts the band after it was themed (a later pass, a
+     re-mount at role=dialog, a release, the P3 token path), and what sets
+     Safari's toolbar tint with the drawer open.
+   - The drawer must be themed from its first frame and stay that way: no
+     flash, no revert. The toolbar matches Aura off.
+   - A first-interaction timeline (open, a dump per frame through 1.5 s,
+     close, reopen) with P3 emulated. It must fail on S13 and pass after.
+
+3. Readability: C12b form fields and AM-5.
+   - SY-1: account.sony.com white <select>s with pale text (IMG_0849/0850).
+     I can't give you that page (it's behind my reset email); build from
+     generic field shapes.
+   - AM-5: Amazon "See options", a white button with mint text (IMG_0861).
+   - Extend the slab and control-text detectors to select/input/textarea;
+     fixture-fields; one general rule.
+
+4. Then, as time allows, the rest of the Session 14 list in RELEASE_PLAN
+   order.
+
+How:
+- Phone-shaped reads first (Playwright iPhone, Chromium 1243, dark scheme,
+  P3). Where Playwright gets a bot wall, use my Chrome with the device
+  toolbar (I turn it on). You may load the engine into that tab from
+  127.0.0.1 as in Session 13b, view only.
+- If a read can't reproduce what my screenshots show, stop and ask me for a
+  screen recording (Aura on, then off).
+- Before blaming the engine for a phone-only blank, hidden or missing page,
+  ask me to retest with the content blocker off.
+- Fixtures must fail on S13 and pass after. First-frame checks for anything
+  that appears late.
+- A/B vs ../Aura-s13:
+  - dark and light schemes, at least 2 alternating rounds, load-gated, no
+    engine edits during it;
+  - layout delta 0; every paint difference explained; readability
+    detectors not up; typing p95 and load not worse (confirm any regression
+    with short interleaved runs and subPasses);
+  - compare runs of the same engine too, for noise;
+  - npm run test:engine passes, with new unit tests;
+  - fixture-gmail-mobile stays green under the dark theme.
+- Docs: a RELEASE_PLAN Session 14 section; TEST_SITES rows updated; a
+  plain-language phone checklist (LT-1 first, then ChatGPT, then
+  readability, then the Session 13 checks still untested).
+
+Rules (as before):
+- Live capture (Playwright iPhone, Claude in Chrome) is approved for this
+  session, view only. Never sign in, never submit forms, never accept or
+  dismiss site popups to reach a state; ask me. The Gmail tab is mine: read
+  styles only.
+- Never change system settings. Don't touch App Store Connect or uploads.
+  Don't build for the Simulator.
+- Disk is nearly full. Don't download browsers. Delete your own harness
+  output folders when done (UTC-dated; leave older sessions' folders alone).
+- No new features, no per-site rules, no layout change. If a fix is risky,
+  propose deferring it and ask me.
+- Still deferred to v1.0.1: G-8, pseudo masks in shadow roots.
+- Gmail: structure and computed styles only; never read or record message
+  content; never send, archive, delete, change settings or submit anything.
+  Games are view only.
+- ios/TintApp.xcodeproj/project.pbxproj shows as modified, but it's only
+  Xcode reordering lines. Leave it alone.
+- End each step with a short status, and end the session with what's left
+  and what I should check on the phone.
+```
 
 ### Session 10 (Nov 20–21): C1 + C2 + X-18. Done, A/B clean; not committed (phone check next). Baseline `b66faa4` (worktree `../Aura-s9`)
 **Reads:**
@@ -1172,6 +1331,180 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
   - The harness checks the settled state, so timing bugs (AM-1, R-5, A-6) pass it. Fixtures for "shown late" bugs must check the first frames after the reveal or insert.
   - CG-1b and G-9 passed phone-shaped Chromium fixtures and still fail in Safari. Their fixtures have a gap: re-read with the drawer open and the composer mounted, and compare against the screenshots frame by frame.
 
+### Session 13b (Nov 24): BB-1 Best Buy curtain. The cause was the content blocker, not the theme engine. Not committed. Engine unchanged (byte-identical to the S13 tree)
+**Ground truth:** IMG_0823–0826 (green theme). The page shows themed, then a few seconds in the whole viewport turns flat theme color; scrolling does nothing; pull-to-refresh shows the page again, then the curtain returns. Your tests, in order: with Aura's theming off the page went **white** the same way; with the extension's content blocker off it was fine; of the blocker categories, **Annoyances** alone caused it.
+
+**Cause (plain language):**
+- On iOS Safari, Best Buy's app-banner code adds classes to `<body>`: `upper-smart-banner-sticky`, `lower-smart-banner-sticky`, `unstick-smart-banner` (CSS variables for the banner's height).
+- The Annoyances list hides app banners with `[class*='smart-banner']`: a substring match, applied by Safari as `display: none !important`.
+- The body's class contains "smart-banner", so Safari hid **the body itself**. Only the `<html>` background was left: white with theming off, the theme color with it on. Nothing to scroll; every reload repeats it when the banner code runs.
+- Chrome (even with an iPhone UA) never gets those body classes, which is why no Chromium read reproduced it.
+
+**What was ruled out on the way (reads in your Chrome, iPhone UA via the device toolbar, view only; Playwright got a body-less document from bestbuy.com, Aura on and off):**
+- Best Buy's "Ask Blue" shell, `div#ask-blue-root[data-ask-blue-shell-root="floating"]`: an empty, transparent, `position: fixed; inset: 0; pointer-events: none; z-index: 1000` layer mounted ~5–11 s after load. The prime suspect, but S12 and S13, injected into the live phone-emulated page from localhost (with your local-network permission), left it transparent through 22 s, and a fixture of it passed on both engines.
+- A random ConfirmIt survey (`#confirmIt-backdrop`, `rgb(29,37,44)` at opacity .65, z 1040, plus a card at z 1440): random, and a card would show above any curtain.
+- Network blocks: on Best Buy the lists block only Google's ad and tag scripts (GPT, Floodlight, googleadservices, gtag); Ads and Trackers were not the cause.
+
+**Fix (general, no per-site rule):**
+- Every `css-display-none` selector in the blocker lists now ends in `:not(html):not(body)` (103 annoyances + 11 social selectors; ads/trackers have none). A hiding rule may hide an element on the page, never the page. Text-level edit of the 15 selector lines only.
+- Confirmed live on bestbuy.com (phone UA) with the complete lists and each of the three body classes: old lists → body `display: none`, 32/32 grid points on bare `<html>`; new lists → body shown, 0/32, and `div.smart-banner` still hidden.
+- **Unit test** `__tests__/contentBlockerRules.test.js` (in `test:engine`): every hiding selector carries the guard; no selector matches an `<html>`/`<body>` given every token the lists look for; BB-1's body class isn't hidden while a `.smart-banner` div still is. Fails 3/4 on the old lists, 4/4 on the new. `npm run test:engine`: 312/312.
+- Safari compiles the rules only when the app reloads the blocker (`src/screens/ContentBlockerScreen.tsx`, on a category toggle). After installing, toggle any category off and on once.
+
+**Sweep (view only, Playwright iPhone 15 Pro, dark scheme, ~15 s per page, scrolled):** the hiding rules over 29 sites (TEST_SITES + Home Depot, Costco, Target, Walmart, CNN, ESPN, WebMD, Booking, …). No rule matches page-sized content anywhere; the only larger matches are OneTrust's already-hidden preference center (0 px) and its `<style>` element. Bot walls (not bypassed): Ralph Lauren, Lowe's, Macy's, fox5sandiego, nytimes, x.com. Limit: Chromium can't see classes only Safari gets (BB-1's), which the html/body guard covers on every site.
+
+**Not done, and why (the engine didn't make this curtain):**
+- No engine edits: no change to `paintOverlaySheet`, `isOverlayCoveringSheet` call sites, `evaluateAuthoredLayer`, `markDrawerSheet`, GM-4, G-10, the settle steps, the bright pass or root fills. The engine was injected into the live page and never painted a covering layer. So no engine A/B (the Resources folder is identical to the S13 reference).
+- The engine-side curtain guard, the safety-net revert, `fixture-curtains` and the run.js curtain detector are proposed for Session 14, not built. The provisional `fixture-bestbuy` (the Ask Blue shell) was removed: it modeled a non-cause.
+- 0823's light gray button slab at the bottom: not re-read (it needs the phone's Safari markup); check it on the phone with the new build.
+
+### Session 13 (Nov 23): P3 colors (CG-1b), C12 readability, C5b late surfaces, C11 photo pills. G-9/G-11, KR-1 and the rest carried to Session 14. Not committed. Baseline `1d89690` (worktree `../Aura-s12`)
+**Reads (phone-shaped, view-only):**
+- Screenshots IMG_0815–0822 first.
+- Playwright iPhone 15 Pro (Chromium 1243, dark scheme, Aura loaded): Airbnb home + explore, Amazon results, ChatGPT drawer, booking.com.
+- Your Chrome at 430 px (view only): Target. Playwright got a "Press & hold" bot wall, which I didn't touch.
+- booking.com: the 5…1 survey didn't appear (it's random), so **BK-2's markup is unread**.
+- `tools/harness/phone-dump.js` was used again; one-off read scripts stayed in the session scratchpad.
+
+**The main finding: iPhones are P3 screens.**
+- Sites ship `@media (color-gamut: p3)` branches whose colors compute as `oklch()`/`lab()`/`color(display-p3 …)`.
+- The engine parsed none of them. ChatGPT's drawer tokens (`--x38ouj3` → `oklch(24.78% 0 none)` = #212121) were never matched, so the bands stayed gray with the fade, and the `oklch` circles were never decided.
+- Headless Chromium isn't P3, so every read and fixture took the sRGB branch. That's why CG-1b passed here and failed on the phone.
+- With `color-gamut: p3` emulated over CDP, the live drawer reproduced IMG_0815 exactly.
+- Tailwind v4 and lightningcss emit `oklch` by default, so this reaches far beyond ChatGPT.
+
+**Fixes (general rules, layout unchanged):**
+- **Wide-gamut colors (CG-1b):**
+  - `parseCssRgb` and the gradient color regex read `oklch`/`oklab`/`lab`/`lch`/`color(display-p3|srgb-linear|xyz…)`, converted to sRGB and clipped.
+  - Drawer token values in those forms are matched.
+  - Live (P3): bands and circles themed.
+- **C12 light slabs (X-21, TG-4):**
+  - On a dark theme, a button whose light neutral fill would stay as it shows takes a theme shade apart from what it sits on, with its text picked at 4.5:1.
+  - A gradient keeps its colored stops (Target's "Ask Target" brand ring) and loses only the light ones.
+  - Brand fills keep their color (neutral-only test).
+- **C12 `settleControlSlabs` (new step after the button and state steps).** It owns what `settleButtons` doesn't reach:
+  - empty absolute fill layers inside a control (Airbnb's chip spans, Ask Target's layers);
+  - a tight wrapper that paints a control;
+  - tabs, options, pressed toggles and labels.
+  - Selected items get the theme highlight; the rest get a distinct shade.
+  - Text under 4.5:1 is re-picked, and CSS background-image icons on a flipped fill are inverted. `<img>` is never inverted (logos).
+  - A control's fill layers are no longer painted by the layer pass, so the selected chip stays the most prominent.
+- **CG-3:** `aria-current` items are state controls, kept out of the strip. ChatGPT's blue "Chat" keeps its blue, with its text re-picked (white).
+- **AM-4:** when the bright pass clears a small control box, its CSS icons are inverted in the same step. Amazon's filter glyph turned light; the search magnifier (AM-2) did too.
+- **4.5:1 for fills Aura changed:** a button whose fill Aura stripped or repainted has its text decided at 4.5:1 (Target's ‹ disc: #666 on the theme, 3.2:1 before). A site's own fill keeps the 3:1 bar.
+- **C5b decide on show/insert:**
+  - `settleAddedSurfaces` runs the fade and mask visitors on added nodes and class/`hidden` flips in the observer callback, before the next frame. At most 160 elements per batch, never while typing.
+  - That fixes A-6 (Airbnb inserts its left arrow and fade when the row scrolls) and R-5 (late "more replies" masks).
+  - AM-1: a text field's own popups are decided when it **gains focus**, before the first keystroke. Amazon's `#suggestions2` is 0 px tall until typing starts, and passes wait while typing.
+- **C11 photo pills (A-5):**
+  - The cause: "laid over media" checked only the first media element under the anchor. Airbnb's first is a 329×18 `<picture>` strip; the photo `<img>` comes second.
+  - It now checks the first 6, and `canvas` counts as media.
+  - Panels in a layer over media are considered from 24 px wide. A light translucent one takes the theme color at its own alpha (93% on Airbnb), blur untouched.
+  - Live: every "Guest favorite" pill is themed. CW-1 uses the same path; it can't be verified without a played round.
+- **Contrast step mid-transition (found by the A/B pre-check):**
+  - The contrast step could read a site background *transition* mid-fade and write black text. Urban Plates' white store cards (`transition: .3s`) are cleared by the strip.
+  - This was the known "Urban Plates flake" (v1.0.1 list). The new step's extra style flush made it deterministic (11 black labels).
+  - Now: only when a pick would be dark on a dark theme, running background transitions on the ancestors are checked (`getAnimations`), and the decision waits until they end.
+  - 0 on every rerun. **The flake comes off the v1.0.1 list.**
+- **Contrast step mid-fade, fixed after the A/B (it found an S13 regression):**
+  - Urban Plates' store list kept the site's #4b5563 on the dark sidebar in 3 of 4 S13 runs (89 elements; S12 painted them white).
+  - The A/B found two holes:
+    - The recheck went through `fastContrast`, which only writes text that sits on the bare theme background. The cards' text sits on a card.
+    - Text that read fine against the card *before* its fade (gray on white) was never rechecked.
+  - Now:
+    - The recheck writes its decision directly.
+    - Text that would be unreadable on the theme while its fill is fading is rechecked when the fade ends.
+    - One still fading when the shared timer fires waits for its own end.
+  - The first version of this fix exposed an older path (`contrastAnimatedSubtree`, Session 8c): it read Airbnb's logo **mid keyframe animation** (gray → red, read as #99475e) and gave it the link blue in about half the runs.
+  - Text whose own color (`color`/`fill`/`stroke`) is mid-transition, or mid a *finite* keyframe animation of it, is now decided when that ends. Repeating animations are decided as they read, as before.
+  - 6 of 6 runs per scheme on Airbnb, Airbnb explore, Urban Plates and Walmart match frozen S13, plus Urban Plates fixed.
+- **Harness:** the X-21, TG-4 and A-6 slab checks are scoped to dark pages. On the light Aura theme a white chip is correct, and they failed there on both engines.
+
+**Harness:**
+- **P3 emulated on every load:** `color-gamut: p3` over CDP; `--gamut srgb` turns it off.
+- **Readability detectors** in every report and `--compare`, at +5 s and each action shot:
+  - text < 3:1 (as before);
+  - control text < 4.5:1;
+  - icons < 3:1 (inline single-color SVG ≤ 48 px, fill or stroke);
+  - bright slabs on dark pages: a control, or a fill layer or tight wrapper of one, that shows an opaque light neutral fill.
+- The color parser falls back to a canvas for `oklch` and the like.
+- `run.js` exports its injection and detectors for scripts.
+- **Fixtures:**
+  - `fixture-readability` (new): Airbnb chips, Ask Target, Target chip row + ‹ disc, Amazon filter, Airbnb photo pill, carousel arrow inserted on scroll.
+  - `fixture-chatgpt-phone`: P3 `oklch` tokens, `--x1h28xhg`, the blue `aria-current` "Chat".
+  - First-frame samplers in `fixture-reddit-late` (R-5), `fixture-search-toggle` (AM-1) and `fixture-readability` (A-6). Each starts on the next animation frame after the insert or keystroke.
+
+| Check (purple theme, dark scheme) | S12 | S13 |
+|---|---|---|
+| CG-1b drawer parts left #212121 (P3 tokens) | 4 | 0 |
+| CG-1b gray circles on a colored theme | 1 | 0 |
+| CG-3 Chat pill lost its fill or unreadable | 1 | 0 |
+| X-21 Airbnb chip layers left light | 2 | 0 |
+| X-21 Ask Target layers left light / brand ring lost | 1 / 0 | 0 / 0 |
+| TG-4 chips and ‹ disc left light | 3 | 0 |
+| AM-4 filter glyph dark on a dark box | 1 | 0 |
+| A-5 photo pill see-through | 1 | 0 |
+| AM-1 dropdown see-through, first 8 frames after the first keystroke | 8 | 0 |
+| R-5 late masks in the page color, first 6 frames (mask × frame) | 48 | 0 |
+| A-6 inserted arrow/fade white, first 6 frames | 6 | 0 |
+| KR-1 navy boot frames | 2 | 2 (Session 14) |
+
+**Detector counts, all 54 offline pages (dark theme, dark scheme; pre-check, single run):** text < 3:1: 3 → 2; control text < 4.5:1: 38 → 32; icons < 3:1: 8 → 8; bright slabs: 46 → 0.
+
+**A/B vs `1d89690` (ab13):**
+- **Setup:**
+  - All 54 offline pages; dark and light Aura themes; visual and typing scenarios.
+  - Both schemes, 2 alternating rounds each (S12, S13, S13, S12), load-gated (< 6). The engine was frozen for those 8 runs.
+  - After the mid-fade fix (above): one more full S13 run per scheme on the final engine (r4).
+- **Layout Δ:** 0 in every run.
+- **Detectors** (text < 3 / control text < 4.5 / icons < 3 / bright slabs). Identical in both rounds and in r4:
+
+  | | S12 | S13 (final) |
+  |---|---|---|
+  | Dark theme, dark scheme | 3 / 38 / 8 / **46** | 2 / 32 / 8 / **0** |
+  | Dark theme, light scheme | 3 / 39 / 8 / **49** | 2 / 33 / 8 / **1** |
+  | Light theme, dark scheme | 13 / 192 / 3 / 0 | 7 / **193** / 3 / 0 |
+  | Light theme, light scheme | 13 / 191 / 3 / 0 | 7 / **192** / 3 / 0 |
+
+  - **The one count that went up (+1 control on the light theme):** ChatGPT's drawer.
+    - S12 left it #212121 under the light theme: 5 labels at 1.3:1, counted as text.
+    - S13 themes it. Its blue `aria-current` "Chat" keeps its brand blue, with **black text at 4.41:1**; white would give 4.77:1.
+    - A real gain (1.3 → 4.41) that still misses 4.5. The pick for brand fills is a Session 14 item. The CG-3 check fails for the same reason on the light theme, on both engines.
+  - **The one slab left (light scheme):** Reddit's vote-button group (`span.rpl-vote-button-group`, #e5ebee, 88×32). S12 had 4.
+- **Fixtures:**
+  - Every S13 check that failed on S12 passes.
+  - **fixture-gmail-mobile is green under the dark theme** on both engines.
+  - Still failing, all of them on both engines:
+    - KR-1 (Session 14);
+    - Gmail GM-1/GM-3 under the *light* Aura theme (light image buttons are fine on a light theme; these checks are written for dark themes);
+    - CG-3 on the light theme (above).
+- **Paint differences, all explained.** Same set in every round:
+  - Light chips and buttons themed, with their text and icons re-decided: Airbnb chips (11), Airbnb login/cookie button, Reddit Save/vote buttons (4 + 1, light scheme), Depop's 8 white buttons and 4 #e3e3e3 image placeholders, GitHub buttons and menu icons, Walmart (1), ChatGPT login.
+  - **C11:** 35 Airbnb photo pills, now `color-mix` theme at 80% instead of opaque.
+  - Light theme: 29 Airbnb labels #222 → black, and 15 photo pills at the light theme's 80%.
+  - **P3:** ChatGPT drawer bands and the blue "Chat" themed. Skycrypt's `oklch(0.4 0 0)` icons (dark gray on dark, 56 elements) decided, and its `oklch(0.98 …)` button text kept.
+  - `fixture-controls`, `fixture-reveal`, `fixture-readability`, `fixture-buttons`, `fixture-fades`, `fixture-shadow-bars`: the fixed slabs.
+  - Urban Plates (final engine): the cookie banner's close button themed, icon white.
+  - Run-to-run noise, which differs between two runs of the same engine too: GitHub home "chapters" (1), YouTube (1), Google AI Mode DOM size.
+- **Load** (Aura ms over load + 5 s, sum of 108 themed loads):
+  - Dark scheme: S12 39.5 / 38.0 s; S13 frozen 41.0 / 36.2 s; final 39.9 s.
+  - Light scheme: S12 36.4 / 35.4 s; S13 frozen 39.7 / 36.8 s; final 40.7 s.
+  - Short interleaved runs (8 heavy pages, 3 × S12/S13 alternating, dark): 9.61 s vs 9.79 s (**+2%**). It's all Airbnb: home +5%, explore +7%.
+  - The cause is the C11 photo-pill decisions (the popover step on 145–386 pills per load, 160–226 ms, longest slice 4.2 ms, no long task). The other 6 pages are flat or faster.
+  - Optimizing (decide each pill once) is listed for Session 14.
+- **Typing p95** (first 4 s): S12 28–39 ms; S13 27–33 ms. Not worse.
+
+**Not fixed / carried to Session 14:**
+- **Brand-fill text pick:** ChatGPT's blue "Chat" gets black text at 4.41:1 on the light Aura theme; white would give 4.77:1. The pick should prefer the end that passes 4.5:1.
+- **C11 load on Airbnb (+5–7% Aura ms):** photo pills are re-decided on every pass (145–386 visits per load). Decide each one once.
+- **Reddit's vote-button group** (#e5ebee, light scheme only) is still a slab.
+- **G-9/G-11:** no screen recording yet. The P3 finding is a new lead; Google's tokens weren't checked for a P3 branch.
+- **KR-1:** first-frame paint for fixed full-screen gradient layers.
+- **C9 icons** (RL-1, DP-2, AM-2 beyond the magnifier, Amazon's "compare" icons on product cards). The icon detector counts 8.
+- TG-3, X-19, AM-3, the stacked-bar reject cache.
+- **BK-2:** the C12 rule should cover it, but the markup is unread. Phone check, or a read when the survey shows.
+- **TG-4 "Shop in store" dark-on-dark:** the fixture's plain shape is fixed; the phone's exact state wasn't reproduced off the phone.
+
 ### Session 12 (Nov 22): phone-truth reads; CG-1, CG-2, AM-1, R-5, GM-1, GM-2, GM-4 fixed. G-9/G-11 not reproducible off the phone; KR-1, CW-1 carried. Not committed. Baseline `390c215` (worktree `../Aura-s11`)
 **Reads (phone-shaped, view-only):**
 - Screenshots IMG_0789–0812 first (ground truth). Correction: the plan had **KR-1's labels swapped**: IMG_0791 is Aura **on**, 0792 off.
@@ -1275,6 +1608,11 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
 - **Readability is a Session 13 emphasis across all sites** (user): light buttons on dark themes and any hard-to-read text or icon (C12), checked by detectors over every page, not only the reported ones.
 - **Late surfaces (C5b) are Session 13:** AM-1, R-5, A-6 are now flashes, not failures; the user expects the fade flash on many sites.
 - **Session 13 order:** C12, C5b, CG-1b, C11 (A-5 + CW-1), then G-9/G-11 (needs a recording) and KR-1; C9 icons and the rest move to Session 14 if time runs out.
+
+### Decisions (Nov 23, Session 13; agent, within the session's rules)
+- **Moved to Session 14** (allowed by the Session 13 prompt if time ran out): G-9/G-11 (no recording yet), KR-1, C9 icons (RL-1, DP-2, AM-2), TG-3, X-19, AM-3, the stacked-bar reject cache.
+- **The Urban Plates store-list flake is fixed**: it came off the v1.0.1 list (contrast step mid-transition). Still deferred to v1.0.1: G-8, pseudo masks in shadow roots.
+- **The harness emulates a P3 screen by default**, so every A/B from Session 13 on reads the branch the phone gets.
 
 ### Rules (unchanged)
 - Fix by category, no per-site rules, layout Δ 0. No engine edits during an A/B.
@@ -1539,6 +1877,10 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 11 (Nov 21):** committed S10 (`13adc75`). G-9 surface fill layers, G-10 themed scrims, CG-1 modal drawer sheets + token override + tonal steps, AM-1 popovers inside search chrome, DP-1 z-indexed fill-layer items; X-16 likely fixed by S10; AM-2 moved to C9/S12. Harness first-interaction scenario, 4 new fixtures, purple theme. A/B ab9 clean (layout Δ 0, diffs explained, typing/load flat). Not committed; phone check next.
 - **S11 phone check (Nov 21):** X-16 and G-10 pass; G-9, CG-1, AM-1, AM-3 still fail; new G-11 (AI Mode box gray flash) and CG-2 (ChatGPT black bar). Desktop reads didn't match the phone. Decisions: Gmail is a release blocker; Session 12 = phone Web Inspector capture + these fixes + Gmail; old 12–14 become 13–15; release mid-December. CG-2 predates S11; S11 committed.
 - **Session 12 (Nov 22):** phone-shaped reads (Playwright Chromium iPhone profile; Chrome device toolbar for AI Mode and Gmail). Fixed CG-1 (sticky drawers), CG-2 (same-frame re-check of revealed layers), AM-1 (popover kept under the keyboard), R-5 (separate fade/mask budgets), GM-1/GM-2 (light image fills), GM-4 (stacked top bars). G-9/G-11 not reproducible off the phone; KR-1, CW-1, AM-3 to Session 13. 7 fixtures, `phone-dump.js`, fixture checks in the report. A/B vs S11 (ab12, both schemes): layout Δ 0, paint diffs explained, new-code cost ≈1% on GitHub; totals drifted with machine state (ablation). Phone check Nov 23: Gmail passes (release blocker cleared), CG-1a, DP-1, BK-1, X-17, X-18 pass; AM-1, R-5, A-6 now brief flashes; CG-1b, A-5, G-9/G-11, KR-1 fail; new CG-3, AM-4, BK-2, TG-4, X-21 (readability). Not committed.
+- **Session 13 (Nov 23):** P3/oklch colors (CG-1b), C12 slabs, C5b late surfaces, C11 photo pills, contrast mid-fade fixes. Not built on the phone yet.
+- **Session 13b (Nov 24):** BB-1 Best Buy curtain (release blocker). The content blocker's Annoyances rule `[class*='smart-banner']` hid `<body>` once Best Buy's iOS banner code gave it a `*-smart-banner-sticky` class. Fix: every hiding selector excludes html and body; unit test; 29-site sweep clean. Engine unchanged. One phone build covers S13 + 13b. Not committed.
+- **Nov 27:** new SY-1 (account.sony.com date-of-birth dropdowns white with pale text on dark themes). Form fields aren't covered by the C12 rule or detectors: added as C12b, first in the Session 14 sweep work. Pre-session phone list in TEST_SITES ("Before the next agent session").
+- **Nov 27 phone check (S13 + 13b build):** Airbnb fine. New LT-1 (late content on scroll, Amazon/Airbnb; user: #1 priority), CG-5 (ChatGPT drawer flash + revert; CG-1b still failing), CG-4 (toolbar darker with the drawer open), AM-5 ("See options" slab). Session 14 re-ordered (LT-1 first); Session 14 prompt written.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

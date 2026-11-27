@@ -23,7 +23,7 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | R-2 | Subreddit page, scroll | Subreddit bar ("Open App") opaque. HUD inspect shows its authored-opaque layer painted | | |
 | R-3 | Start a comment → Cancel → "Save Draft?" sheet | Sheet themed; Save/Discard readable; the backdrop behind the sheet is a dimmed scrim (as with Aura off), not solid theme color; both Save and Discard keep a fill that stands apart from the sheet (neither blends in) | | |
 | R-4 | reddit.com post → comment thread with "N more replies" | No black (or any off-theme) squares at the thread-line connectors, at the "N more replies" corners or the "+" expand nodes (failing Nov 19 with iOS in dark mode: IMG_0728, 0730, 0731, 0741) | ✅ Nov 20 | |
-| R-5 | reddit.com post: scroll down / load more comments | No black squares at the thread connector beside "N more replies" on comments loaded after scrolling (new Nov 22: IMG_0789; 0790 clean) | ⚠️ Nov 23 (S12): squares gone after a moment; they still flash briefly when scrolling / loading comments (decided at the next pass, not on insert). S13 | |
+| R-5 | reddit.com post: scroll down / load more comments | No black squares at the thread connector beside "N more replies" on comments loaded after scrolling (new Nov 22: IMG_0789; 0790 clean) | ⚠️ Nov 23 (S12): squares gone after a moment; they still flash briefly when scrolling / loading comments (decided at the next pass, not on insert). S13. S13: late masks decided as rows arrive (fixture: 48 → 0 masked frames). Phone check | |
 | W-1 | en.m.wikipedia.org article → open ☰ menu, wait 3 s | Menu stays opaque, including after the donate banner appears. HUD inspect on `#mw-mf-page-left` shows it painted | | |
 | W-2 | Wikipedia infobox + tables + search field | Readable, no white boxes | | |
 | W-3 | Another MediaWiki/Fandom wiki → open menu | Menu opaque | | |
@@ -32,7 +32,7 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | A-1 | airbnb.com → Log in (cookie popup appears) | Whole card opaque; nothing shows through or sticks out at its edges; "Accept all" / "Only necessary" readable; backdrop dimmed, not solid | | |
 | A-2 | airbnb.com explore page, scroll slowly then fast | Header, search bar and category chips stay opaque; no content shows through; spacing between header and search bar matches Aura-off (HUD layout diff = 0) | | |
 | A-3 | airbnb.com bottom tab bar, on login and explore, while scrolling | Bar opaque; Explore/Wishlists/… labels readable | | |
-| A-5 | airbnb.com explore: the pills on listing photos ("Guest favorite", "Prices include all fees") | Look like Aura-off (not see-through); text readable on the photo (added Nov 16; "Prices include all fees" still see-through Nov 20: IMG_0751) | ❌ Nov 23 (S12): "Guest favorite" / "Prices include all fees" still see-through. S13 | |
+| A-5 | airbnb.com explore: the pills on listing photos ("Guest favorite", "Prices include all fees") | Look like Aura-off (not see-through); text readable on the photo (added Nov 16; "Prices include all fees" still see-through Nov 20: IMG_0751) | ❌ Nov 23 (S12): "Guest favorite" / "Prices include all fees" still see-through. S13. S13: fixed (the photo layer was never seen as "over" the photo; pills now a theme shade at the site's 93% alpha). Live read confirmed. Phone check | |
 | A-4 | airbnb.com category chips under the search bar | No square boxes around the emoji icons; labels readable | | |
 | B-1 | Light buttons: Amazon "Add to Cart", GitHub "Sign up", a cookie banner "Accept" | Button text readable | | |
 | B-3 | amazon.com product page → "Similar products" grid | Product photos look like Aura-off, not darkened to near-black. On a dark theme each photo sits on its own white background (the light-gray tile behind it isn't kept); on a light theme they blend as with Aura off | | |
@@ -88,7 +88,7 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | N-23 (untested) | chase.com sign-in page (don't type) | Field labels clean on the border (F-4 shape); no white boxes | | |
 | N-24 (untested) | Your Canvas (instructure) dashboard, a course, the ☰ menu | Course card color headers kept; menu opaque; embedded frames readable | | |
 | N-25 (untested) | weather.com today + radar | Radar map not curtained; ads untouched; hero readable | | |
-| A-6 | airbnb.com explore → "Inspiration for future getaways" tab row, tap the ‹ › arrows | Arrow buttons and the edge fades take the theme; no white squares or white fade (new Nov 20: IMG_0752 vs 0754) | ⚠️ Nov 23 (S12, IMG_0820): arrows and fades themed; going right, the left fade flashes white for < 1 s before it re-themes (a fade shown/re-rendered on scroll, decided late). S13 (likely many carousels) | |
+| A-6 | airbnb.com explore → "Inspiration for future getaways" tab row, tap the ‹ › arrows | Arrow buttons and the edge fades take the theme; no white squares or white fade (new Nov 20: IMG_0752 vs 0754) | ⚠️ Nov 23 (S12, IMG_0820): arrows and fades themed; going right, the left fade flashes white for < 1 s before it re-themes (a fade shown/re-rendered on scroll, decided late). S13 (likely many carousels). S13: the left arrow and its fade are decided as they are inserted (fixture: 6 → 0 white frames). Phone check | |
 | X-16 | github.com: reload, open the ☰ menu the **first** time | Safari top and bottom bars take the theme on the first open, as on later opens (new Nov 20: IMG_0756 vs 0757) | ✓ Nov 21 (S11 build) | |
 | X-17 | github.com homepage: the auto-advancing chapter pill ("Approve and merge", "Review changes") | Text readable while the progress fill sweeps through the pill (new Nov 20: IMG_0758) | ✅ Nov 23 (S12: "GitHub is good") | |
 | X-18 | github.com homepage: "Next chapter" tooltip under the › button | No dark bar through the tooltip text; arrow matches the tooltip (new Nov 20: IMG_0758) | ✅ Nov 23 (S12) | |
@@ -97,12 +97,12 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | G-9 | google.com AI Mode: open the composer the **first** time after load | Composer and the bottom toolbar take the theme at once. Nov 21: they keep Google's gray until you focus the box and then **leave** it, so the blur path re-themes but mount/focus don't (IMG_0762, 0765, 0778, 0783) | ❌ Nov 23 (S12): unchanged; the bottom toolbar is themed only after opening and closing the box. S13 needs a screen recording of the first open | |
 | G-10 | google.com AI Mode: open the composer several times | The dim behind the composer stays translucent and is a dark shade of the theme: never an opaque theme curtain (Nov 20, intermittent: IMG_0766), never plain gray (Nov 21: IMG_0783) | ✓ Nov 21 (S11 build) | |
 | G-11 | google.com AI Mode: tap into the composer the first time | The box stays themed: no gray flash before it re-themes (new Nov 21, S11 build; minor) | ❌ Nov 23 (S12): unchanged (see G-9) | |
-| AM-1 | amazon.com: type in the search box | Suggestions dropdown opaque; no nav text through it (new Nov 20: IMG_0769, 0770) | ⚠️ Nov 23 (S12): opaque, but only after "a couple seconds" (decided at the next pass, not when shown). S13: decide on show | |
+| AM-1 | amazon.com: type in the search box | Suggestions dropdown opaque; no nav text through it (new Nov 20: IMG_0769, 0770) | ⚠️ Nov 23 (S12): opaque, but only after "a couple seconds" (decided at the next pass, not when shown). S13: decide on show. S13: the dropdown is decided when the box gains focus, before typing (fixture: 8 → 0 see-through frames). Phone check | |
 | AM-2 | amazon.com search box | Search button shows its magnifier, readable (new Nov 20: IMG_0769) | ❌ Nov 21: S11 read: dark sprite magnifier on a cleared light box, a dark-icon case (C9, S12) | |
 | AM-3 | amazon.com search box edges | No blue slivers at the field's corners (new Nov 20: IMG_0769) | Nov 22: Amazon's own focused-field shape (Aura off, IMG_0811 shows it too); Aura recolors it. Cosmetic, S13 | |
-| CG-1 | chatgpt.com: open the ☰ menu | Menu takes the theme and keeps it. Nov 21: (a) items flash the theme's link color, then switch to its text color; (b) header and footer bands keep ChatGPT's gray (#212121) with a gradient fade into the themed middle; search and gear circles gray (IMG_0771, 0772, 0787, 0788) | Nov 23 (S12, IMG_0815 sunset / 0816 off): (a) ✅ no link-color flash; (b) ❌ header and footer bands still `#212121` with the gradient fade, search and gear circles gray; the selected "Chat" pill lost its blue fill (CG-3). S13 | |
+| CG-1 | chatgpt.com: open the ☰ menu | Menu takes the theme and keeps it. Nov 21: (a) items flash the theme's link color, then switch to its text color; (b) header and footer bands keep ChatGPT's gray (#212121) with a gradient fade into the themed middle; search and gear circles gray (IMG_0771, 0772, 0787, 0788) | Nov 23 (S12, IMG_0815 sunset / 0816 off): (a) ✅ no link-color flash; (b) ❌ header and footer bands still `#212121` with the gradient fade, search and gear circles gray; the selected "Chat" pill lost its blue fill (CG-3). S13. S13: (b) cause found: iPhones are P3 screens and ChatGPT's P3 colors (oklch) weren't readable to Aura. Fixed; reproduced and verified with P3 emulated. Phone check. ❌ Nov 27 (S13 build, IMG_0858/0859): (b) still fails on the phone: the bottom band behind "Chat" and the gear ends dark gray with the gradient fade, after a brief themed moment (CG-5). Session 14 | |
 | CG-2 | chatgpt.com home | No black bar flashing mid-screen under the composer, by the "What can I ask" button (new row Nov 21; seen before S11 too, per user) | ? Nov 22 S12 fix (the band is revealed by a class flip; now themed in the same frame): check on phone | |
-| TG-1 | target.com search results: scroll under the sticky Filter/Sort chips | Chip row opaque; the › scroll disc and its fade themed, not white (new Nov 20: IMG_0773, 0775) | ⚠️ Nov 23 (S12, IMG_0821 ✅ / 0822 ❌): the first chip row is fine; scrolled to the second set, the ‹ disc is white and the last chip ("Shop in store") has dark text on the dark theme (TG-4). S13 | |
+| TG-1 | target.com search results: scroll under the sticky Filter/Sort chips | Chip row opaque; the › scroll disc and its fade themed, not white (new Nov 20: IMG_0773, 0775) | ⚠️ Nov 23 (S12, IMG_0821 ✅ / 0822 ❌): the first chip row is fine; scrolled to the second set, the ‹ disc is white and the last chip ("Shop in store") has dark text on the dark theme (TG-4). S13. S13: see TG-4 | |
 | TG-2 | target.com product page: tap "Label info" (expanded/active row) | Active row readable, not light with light text (new Nov 20: IMG_0774) | ✓ Nov 21 (user: S10 fixes look right; confirm this row in the S11 phone check) | |
 | TG-3 | target.com product page: description "Show more" fade | Fade into the theme, no gray glow (new Nov 20: IMG_0774) | ❌ Nov 20 | |
 | BK-1 | booking.com date picker: "Done" before picking both dates (disabled) | Disabled button readable (new Nov 20: IMG_0777) | ✅ Nov 23 (S12; new BK-2 found on booking.com) | |
@@ -110,12 +110,18 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | DP-2 | depop.com home: feature icons (shirt, sparkle, shield) above "49M+ Items for sale" | Icons visible on dark themes, not dark gray on black (new Nov 21: IMG_0779) | ❌ Nov 21 (C9, S12) | |
 | RL-1 | ralphlauren.com product page header: search, bag, ☰ icons | Icons visible on dark themes, not navy (#041e3a-ish) on black; the white chat bubble stays as is (new Nov 21, pre-S10 build: IMG_0780) | ❌ Nov 21 (C9, S12) | |
 | KR-1 | krillion.io results page | Safari's top and bottom bars take the theme, as on crowdict.com and eraly.io (new Nov 22: IMG_0791 Aura off, 0792 on; eraly fine: IMG_0793) | ❌ Nov 23 (S12, as expected): cause found (krillion's fixed navy loading-screen gradient sets Safari's bars before Aura's first pass; the page never scrolls). S13 | |
-| CW-1 | crowdict.com question screen | The see-through panels behind the question, the top icon pills and the bottom control area stay, as a theme shade at the site's own transparency (blur kept), so text over the picture stays readable (new Nov 22: IMG_0794 Aura off, 0795 on) | ❌ Nov 22: carried to S13 (C11) | |
-| CG-3 | chatgpt.com ☰ menu: the selected "Chat" item at the bottom | Keeps a fill that marks it as selected (Aura off: a blue pill), readable (new Nov 23: IMG_0815 vs 0816) | ❌ Nov 23 (S12). S13 | |
-| AM-4 | amazon.com search results: the filter button (sliders icon) left of the chip row | Button and icon visible: no dark icon on a dark fill (new Nov 23: IMG_0817 starts white with a dark icon, 0818 then dark fill, icon invisible) | ❌ Nov 23 (S12). S13 | |
-| BK-2 | booking.com search results: the "How relevant are the search results" 5…1 rating boxes | Boxes readable on dark themes: not white boxes with pale theme text (new Nov 23: IMG_0819, forest) | ❌ Nov 23 (S12). S13 (C12) | |
-| TG-4 | target.com search results: scroll the chip row to its second set | The ‹ scroll disc is themed (not white) and every chip label is readable ("Shop in store" was dark on dark) (new Nov 23: IMG_0822; 0821 first set fine) | ❌ Nov 23 (S12). S13 | |
-| X-21 | Light buttons on dark themes, any site (airbnb.com Homes/Hotels chips IMG_0820, target.com "Ask Target" IMG_0821, booking.com BK-2) | On a dark theme no control stays a bright white/light slab that looks out of place, and none has text that is hard to read; compare with Aura off (new Nov 23, user: "making sure there are no readability issues anywhere") | ❌ Nov 23 (S12). S13 emphasis (C12) | |
+| CW-1 | crowdict.com question screen | The see-through panels behind the question, the top icon pills and the bottom control area stay, as a theme shade at the site's own transparency (blur kept), so text over the picture stays readable (new Nov 22: IMG_0794 Aura off, 0795 on) | ❌ Nov 22: carried to S13 (C11). S13: same rule as A-5 (canvas counts as media). Not verifiable without playing a round. Phone check | |
+| CG-3 | chatgpt.com ☰ menu: the selected "Chat" item at the bottom | Keeps a fill that marks it as selected (Aura off: a blue pill), readable (new Nov 23: IMG_0815 vs 0816) | ❌ Nov 23 (S12). S13. S13: fixed (the current item keeps its blue fill; its text re-picked white). Phone check | |
+| AM-4 | amazon.com search results: the filter button (sliders icon) left of the chip row | Button and icon visible: no dark icon on a dark fill (new Nov 23: IMG_0817 starts white with a dark icon, 0818 then dark fill, icon invisible) | ❌ Nov 23 (S12). S13. S13: fixed (the icon is inverted in the same step as its box is cleared; the search magnifier too). Phone check | |
+| BK-2 | booking.com search results: the "How relevant are the search results" 5…1 rating boxes | Boxes readable on dark themes: not white boxes with pale theme text (new Nov 23: IMG_0819, forest) | ❌ Nov 23 (S12). S13 (C12). S13: covered by the C12 rule, but the markup couldn't be read (the survey didn't appear). Phone check | |
+| TG-4 | target.com search results: scroll the chip row to its second set | The ‹ scroll disc is themed (not white) and every chip label is readable ("Shop in store" was dark on dark) (new Nov 23: IMG_0822; 0821 first set fine) | ❌ Nov 23 (S12). S13. S13: white chips and the ‹ disc become theme shades with light labels (fixture). The exact phone state wasn't reproduced off the phone. Phone check | |
+| X-21 | Light buttons on dark themes, any site (airbnb.com Homes/Hotels chips IMG_0820, target.com "Ask Target" IMG_0821, booking.com BK-2) | On a dark theme no control stays a bright white/light slab that looks out of place, and none has text that is hard to read; compare with Aura off (new Nov 23, user: "making sure there are no readability issues anywhere") | ❌ Nov 23 (S12). S13 emphasis (C12). S13: C12 rule for every site: no light control slabs on dark themes; detector count 46 → 0 over 54 offline pages. Phone check | |
+| BB-1 | bestbuy.com, every page (home, a product): wait 15 s, then scroll | The page stays visible: never a flat theme-colored (or, with theming off, white) screen with only Safari's bar left (new Nov 24: IMG_0823/0825 fine, then 0824/0826 flat; release blocker) | ❌ Nov 24 (S12). **Cause: the content blocker, not the theme engine.** Best Buy's iOS banner code adds `upper-smart-banner-sticky` (and similar) to `<body>`; the Annoyances rule `[class*='smart-banner']` matched the body and Safari hid the whole page. **Fix (13b):** every hiding selector in the blocker lists now excludes html and body (`:not(html):not(body)`); confirmed on live bestbuy.com with the complete lists (body hidden → shown; the banner itself still hidden); unit test; 29-site sweep found no hiding rule matching page-sized content. Engine unchanged. Phone check (toggle a blocker category once after installing, so Safari reloads the rules) | |
+| LT-1 | Content that loads while scrolling: amazon.com search results (scroll fast through several pages of cards), airbnb.com explore, other long feeds | New cards are themed the moment they appear: no site-colored (dark) text for a second or two before the theme takes over. Should feel already loaded (new Nov 27, S13 build: IMG_0861 mid-load, 0862 the same cards themed; user: **#1 priority**) | ❌ Nov 27 (S13). Likely cause (to verify): the added-content fast path gives up on any batch over 300 elements, so a page of cards waits for the debounced pass. Session 14, first | |
+| CG-5 | chatgpt.com: open the ☰ menu, several times | The drawer is themed from its first frame and stays that way: no dark fade first, no flash of the theme color, no return to the fade (new Nov 27, S13 build: IMG_0858 mid-slide themed, 0859 settled with the dark band and fade) | ❌ Nov 27 (S13). Session 14 | |
+| CG-4 | chatgpt.com with the ☰ menu open | Safari's bottom toolbar matches the Aura-off look (with Aura off it matches the page); it doesn't turn darker than the theme (new Nov 27: IMG_0858/0859) | ❌ Nov 27 (S13). Session 14 | |
+| AM-5 | amazon.com search results: "See options" buttons on product cards, dark theme | Readable: not a white button with pale mint text (new Nov 27: IMG_0861/0862) | ❌ Nov 27 (S13): a light slab the C12 rule didn't reach on the phone. Session 14 (with C12b) | |
+| SY-1 | account.sony.com "Recover Your Account" (date-of-birth step, reached from Sony's password-reset email; don't submit anything), dark theme | The Month / Day / Year and "Date of Birth" dropdowns aren't white with pale text: themed with readable text, or white with dark text. Compare the "Go to Content" box over the SONY logo and the disabled "Continue" (navy, gray text) with Aura off (new Nov 27: IMG_0849, 0850) | ❌ Nov 27. Same family as X-21, but form fields (`select`/`input`/`textarea`) aren't covered by the C12 slab rule or the harness slab detector: Aura gives fields theme text and a transparent fill, and the select still shows white on the phone (iOS native select look or a white wrapper, unread). Session 14 (C12b) | |
 
 ## Phone check after Session 12 (purple and one dark preset; one light preset where noted)
 1. **Gmail** (`mail.google.com`, mobile web): GM-1 (☰ menu account selector; open an email: "Primary" back button), GM-2 (☰ menu bottom strip and second selector), GM-3 (email → Details → "To:"), GM-4 (scroll the menu and the inbox up and down: banner and toolbar stay opaque).
@@ -127,3 +133,85 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 6. **Unconfirmed S10/S11 rows:** DP-1, BK-1 (light preset too), A-5, A-6, X-17, X-18, TG-1, TG-2, X-20 (compare with Aura off for that site).
 7. **Scrim rows:** R-3, A-1, B-2, G-7, W-1, X-11.
 8. **Carried, expected to still fail:** KR-1, CW-1, AM-3 (cosmetic).
+
+## Phone check after Sessions 13 + 13b (one build; a dark preset and a colored one, e.g. Purple or Forest; Aura off for comparison where it says so)
+Plain-language: what to open, what to do, what passes. "Slab" = a bright white or light-gray button sitting on the dark theme.
+
+**First, after installing:** open the Aura app → Content Blocker, turn any category off and back on once. Safari only picks up the corrected block lists when the app reloads them.
+
+**Nov 27 results (S13 + 13b build):** Airbnb looks fine (chips, photo pills, fade), apart from the late-content lag (LT-1). Amazon: late text on scroll (LT-1), "See options" slab (AM-5). ChatGPT ☰: flash then dark band (CG-5, CG-1b ❌), toolbar darker (CG-4). Sony fields (SY-1).
+
+**Before the next agent session (short list, Nov 27):**
+1. **Best Buy (BB-1):** items 1–3 below (home, a product, theming off), plus the gray slab under "Add to cart".
+2. **No curtain anywhere:** item 4 below.
+3. **Sony (SY-1), new:** if you have a Sony reset email, open the recovery page once with Aura on and once with Aura off. Don't submit anything. Screenshot both.
+   - With Aura on, are the Month / Day / Year fields white with pale text?
+   - With Aura off, is the "Go to Content" box over the SONY logo there too?
+   - Is the disabled "Continue" just as dim with Aura off?
+   - Tap a field: is the iOS picker that opens readable?
+4. **Other form fields, new:** on a dark theme, look at dropdowns and text fields anywhere (a sign-in page, a checkout's state/country dropdown, booking.com's date or guest fields). Screenshot any white field with pale text, plus the same page with Aura off.
+5. **Then the Session 13 checks** below (items 1–16 under "New in Session 13" and "Still not checked from Session 12").
+
+**Session 13b: Best Buy (BB-1, release blocker).** Content blocker on as you normally use it (Annoyances included).
+1. **Best Buy home.** Open bestbuy.com and wait 15 s without touching it, then scroll down and back up.
+   - Passes: the page stays visible the whole time: header, logo, search, content. It never turns into one flat color with only Safari's bar left.
+2. **Best Buy product.** Open any product (e.g. the Glorious mouse from IMG_0823), wait 15 s, scroll.
+   - Passes: same as above. Also look at the bottom of the page under "Add to cart": no light gray button slab (IMG_0823 showed one). If it's there, screenshot it, and the same page with Aura off.
+3. **Best Buy, theming off.** Turn Aura's theme off for bestbuy.com (blocker still on), reload, wait 15 s.
+   - Passes: the page stays visible; never a blank white screen. (This was the white screen you saw on Nov 24.)
+4. **No curtain anywhere.** On every site you open during this check (and the sites you use daily), wait ~15 s after each load.
+   - Passes: no page ever turns into one flat color (theme color, white or black) with its content gone, with theming on or off. If one does: screenshot it, then turn off the content blocker's Annoyances, reload, and tell me whether it comes back.
+
+**New in Session 13 (not yet checked on the phone)**
+1. **ChatGPT menu (CG-1b, CG-3).** Open chatgpt.com, tap ☰.
+   - Passes: the strip behind "ChatGPT" at the top and the strip behind "Chat" at the bottom are the theme color, with no gray band and no gray fade into the theme.
+   - The round search and gear buttons are a theme shade, not gray.
+   - "Chat" at the bottom still has its own colored pill (blue, as with Aura off) and readable white text.
+   - (Cause: your phone's P3 screen makes ChatGPT use colors Aura couldn't read before.)
+   - On a **light** Aura theme, look at "Chat" too. The harness gives it black text at 4.41:1, just short of the target; it's on the Session 14 list.
+2. **Airbnb chips (X-21).** airbnb.com home, the Homes / Hotels / Experiences chips under the search box.
+   - Passes: no white chips. The selected one ("All") stands out a bit more than the others, and every label is readable.
+3. **Airbnb carousel fade (A-6).** airbnb.com home, scroll down to "Inspiration for future getaways" and tap › a few times, then ‹.
+   - Passes: no white flash at either edge of the tab row at any moment.
+4. **Airbnb photo pills (A-5).** Search a city (e.g. Davis) and look at the "Guest favorite" pills on listing photos.
+   - Passes: each pill is a solid theme-colored pill with readable text, not see-through text on the photo.
+5. **Amazon filter button (AM-4) and search button (AM-2).** Search "nike hat".
+   - Passes: the sliders button left of the chips is a dark box with a light icon, from the moment it appears.
+   - The magnifier in the search bar is visible.
+   - Also look at the Prime switch and the small "compare" icon on product cards; those are Session 14 if still dark-on-dark.
+6. **Amazon suggestions (AM-1).** Tap the search box and type one letter.
+   - Passes: the suggestion list is solid right away, with no see-through moment before it fills in.
+7. **Reddit late rows (R-5).** Open a long thread, scroll down and tap "N more replies" a few times.
+   - Passes: no black square flashes beside the new rows, not even briefly.
+8. **Target (TG-4, X-21).** target.com, search "test".
+   - Passes: "Ask Target" is a dark pill that keeps its red/purple ring.
+   - Swipe the chip row to its end: the ‹ disc is a dark circle with a light arrow, and every chip (including "Shop in store") is readable.
+9. **booking.com survey (BK-2).** Search results with dates. If the "How relevant are the search results" box shows up:
+   - Passes: the 5…1 boxes are dark with readable numbers.
+   - If it never shows, say so; it's random.
+10. **Readability anywhere (X-21).** On any site you use, on a dark theme:
+    - Passes: no white or light-gray button slabs, and no text or icon you have to squint at.
+    - Screenshot anything that fails, with the same page with Aura off.
+11. **Urban Plates store list.** urbanplates.com/order (or the location picker).
+    - Passes: the store names, addresses and hours are readable, never black or gray on the dark theme. Open a store's details too (phone and address icons).
+    - Also on Airbnb: the red Airbnb logo stays red after the page loads; it never turns blue.
+
+**Still not checked from Session 12**
+12. **Opaque top bars (4b)** on Airbnb, Amazon and Urban Plates. Scroll the page up and down several times.
+    - Passes: the top bar matches the page when still, nothing shows through it while content scrolls under it, and no picture is hidden behind it.
+13. **Target "Label info" (TG-2).** Open any product, expand "Label info".
+    - Passes: the opened row isn't a light bar with light text.
+14. **Amazon menu close button (X-20).** Open Amazon's ☰ menu.
+    - Passes: the X has no colored square around it (compare with Aura off).
+15. **ChatGPT black band (CG-2).** Open chatgpt.com and watch under the message box while the page finishes loading.
+    - Passes: no black bar flashes by the "What can I ask" button.
+16. **Dims behind popups (scrim rows).**
+    - Passes everywhere: the page behind dims to a dark theme shade and is never a solid curtain or a plain gray.
+    - **R-3** Reddit: start a comment, type, cancel ("Save draft?").
+    - **A-1** Airbnb: the login page with its dark backdrop.
+    - **B-2** Bear Bottom: the fit-finder popup.
+    - **G-7** Google AI Mode: tap the box.
+    - **W-1** Wikipedia: ☰ menu.
+    - **X-11** Walmart: ☰ menu.
+
+**Carried to Session 14, expected unchanged:** G-9/G-11 (please record the first composer open after a fresh load, if you can), KR-1, CW-1 (if you play a crowdict round, check that the panels stay dark and see-through), AM-3 (cosmetic).

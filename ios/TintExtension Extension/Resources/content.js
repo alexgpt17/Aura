@@ -960,7 +960,9 @@
         // inside one from the authored-paint probe (a descendant clause
         // here would make every element's match walk its ancestors on
         // every style recalc). Zero specificity, like probeNot.
-        const stateNot = ':where(:not([role="checkbox"], [role="radio"], [role="switch"], [aria-checked], [aria-selected="true"]))';
+        // The current item (aria-current: ChatGPT's blue "Chat" pill, CG-3,
+        // Session 13) keeps its fill the same way: it marks where you are.
+        const stateNot = ':where(:not([role="checkbox"], [role="radio"], [role="switch"], [aria-checked], [aria-selected="true"], [aria-current="page"], [aria-current="true"], [aria-current="location"], [aria-current="step"]))';
         const textBlend = 'normal';
         const splitTextFill = (isSplit && Split && Split.liveSplitTextFillCss && Split.liveSplitTextGradient)
             ? Split.liveSplitTextFillCss(Split.liveSplitTextGradient(Split.SPLIT_PCT_START))
@@ -1598,6 +1600,10 @@
 
         if (el.style.getPropertyValue('background-color') !== 'transparent') snapNextWrite(el);
         el.style.setProperty('background-color', 'transparent', 'important');
+        // C12 (Session 13, AM-4): a small control box cleared to the dark
+        // theme takes its CSS icons with it in the same step (Amazon's
+        // filter button: a dark sliders glyph drawn for its white box).
+        if (rect.height <= SLAB_WRAPPER_MAX_HEIGHT && (isButtonLikeElement(el) || el.querySelector(NESTED_BUTTON_SELECTOR))) invertControlIcons(el);
         brightModified.add(el);
     }
 
@@ -1865,13 +1871,18 @@
     const LAYER_MAX_DEPTH = { layer: 3, overlay: 6 };
     const LAYER_MIN_WIDTH_FRAC = { layer: 0.4, overlay: 0.3 };
     const LAYER_MAX_NODES = 48;
+    // C11 (Session 13): layers laid over a photo, canvas or video.
+    const mediaLayers = new WeakSet();
+    const MEDIA_PANEL_MIN_WIDTH = 24;
+    const MEDIA_SCAN_MAX = 6;
 
-    function collectLayerCandidates(root, mode) {
+    function collectLayerCandidates(root, mode, overMedia) {
         const nodes = [root];
         const parent = [-1];
         let rootWidth = 0;
         try { rootWidth = root.getBoundingClientRect().width; } catch (e) {}
-        const minWidth = Math.max(1, rootWidth * LAYER_MIN_WIDTH_FRAC[mode]);
+        // Over a photo, a pill is a small part of the layer (C11).
+        const minWidth = overMedia ? MEDIA_PANEL_MIN_WIDTH : Math.max(1, rootWidth * LAYER_MIN_WIDTH_FRAC[mode]);
         let level = [0];
         for (let depth = 1; depth <= LAYER_MAX_DEPTH[mode] && level.length; depth++) {
             const next = [];
@@ -1932,7 +1943,8 @@
             try { rootCovering = isOverlayCoveringSheet(root.getBoundingClientRect(), vh, vw); } catch (e) {}
         }
         const rootOpaque = H.classifyAuthoredPaint(rootPaint, mode, rootCovering) === 'opaque';
-        const { nodes, parent } = rootOpaque ? { nodes: [root], parent: [-1] } : collectLayerCandidates(root, mode);
+        const overMedia = mediaLayers.has(root);
+        const { nodes, parent } = rootOpaque ? { nodes: [root], parent: [-1] } : collectLayerCandidates(root, mode, overMedia);
         const paints = [rootPaint].concat(nodes.length > 1 ? readAuthoredPaint(nodes.slice(1), force) : []);
         const token = mode === 'overlay' ? 'var(--aura-overlay)' : 'var(--aura-bg)';
         const covered = new Array(nodes.length);
@@ -1940,13 +1952,27 @@
         let anyOpaque = false;
         for (let i = 0; i < nodes.length; i++) {
             if (parent[i] >= 0 && covered[parent[i]]) { covered[i] = true; continue; }
+            // A selectable control's fill layer is decided with the control
+            // (settleControlSlabs), so selected and not stay apart.
+            if (isSlabControlLayer(nodes[i])) continue;
             const verdict = H.classifyAuthoredPaint(paints[i], mode, i === 0 && rootCovering);
             // A gradient the site painted (with or without a color under
             // it) is repainted in the theme color, so a white band or edge
             // fade doesn't stay white over a themed surface.
             const img = (verdict === 'opaque' || verdict === 'fade') && paints[i]
                 ? H.themeGradient(paints[i].img, token) : null;
-            if (verdict === 'opaque') {
+            // C11 (Session 13, A-5, CW-1): content over imagery keeps a
+            // fill at the site's own transparency, blur kept: a light
+            // translucent pill ("Guest favorite", rgba(255,255,255,.925)
+            // over a listing photo) takes the theme color at that alpha,
+            // so its themed text reads on the photo. A dark one is a scrim
+            // below (a dark theme shade at its alpha).
+            const mediaAlpha = overMedia && i > 0 && verdict === 'opaque' && !img ? (H.parseCssRgb(paints[i] && paints[i].bg) || { a: 1 }).a : 1;
+            if (mediaAlpha < 0.99) {
+                wanted.set(nodes[i], ['color-mix(in srgb, ' + token + ' ' + Math.round(mediaAlpha * 100) + '%, transparent)', true]);
+                covered[i] = true;
+                anyOpaque = true;
+            } else if (verdict === 'opaque') {
                 wanted.set(nodes[i], [token, true, img]);
                 covered[i] = true;
                 anyOpaque = true;
@@ -2649,8 +2675,9 @@
     function parseTokenColor(v) {
         if (!v) return null;
         const c = v.charCodeAt(0);
-        // '#', 'r'gb, 'c'olor(): the forms a color token's computed value takes.
-        if (c !== 35 && c !== 114 && c !== 99) return null;
+        // '#', 'r'gb, 'c'olor(), 'o'klch/'o'klab, 'l'ab/'l'ch: the forms a
+        // color token's computed value takes (P3 screens: oklch, Session 13).
+        if (c !== 35 && c !== 114 && c !== 99 && c !== 111 && c !== 108) return null;
         return H.parseCssRgb(v);
     }
 
@@ -2837,6 +2864,9 @@
         if (!el || el.nodeType !== 1 || !H) return;
         const entry = layerRoots.get(el);
         if (entry && entry.source !== 'popover') return;
+        // Decided at focus, before it has rows (C5b, AM-1): stays one
+        // while 0 px tall or growing as the user types.
+        if (fieldPopups.has(el)) { out.push(el); return; }
         let style;
         try { style = getComputedStyle(el); } catch (e) { return; }
         let nominated = style.position === 'absolute'
@@ -2876,6 +2906,7 @@
             nominated = hangsOutOfAnchor(el, rect) || laidOverMedia(el, rect);
             if (nominated) hangingPopovers.add(el);
         }
+        if (nominated && !mediaLayers.has(el) && laidOverMedia(el, rect)) mediaLayers.add(el);
         if (nominated) out.push(el);
         else if (entry) releaseLayerRoot(el, 'popover');
     }
@@ -2887,14 +2918,20 @@
     function laidOverMedia(el, rect) {
         const anchor = el.offsetParent;
         if (!anchor || anchor === document.body || anchor === document.documentElement) return false;
-        let media = null;
-        try { media = anchor.querySelector('img, picture, video'); } catch (e) { return false; }
-        if (!media || el.contains(media)) return false;
-        let m;
-        try { m = media.getBoundingClientRect(); } catch (e) { return false; }
+        // Any of the first few media under the anchor (Session 13, A-5:
+        // Airbnb's first is a 329×18 <picture> strip below the photo; the
+        // photo <img> came second, so the pill layer was never "over" it).
+        let media;
+        try { media = anchor.querySelectorAll('img, picture, video, canvas'); } catch (e) { return false; }
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
-        return cx >= m.left && cx <= m.right && cy >= m.top && cy <= m.bottom;
+        for (let i = 0; i < media.length && i < MEDIA_SCAN_MAX; i++) {
+            if (el.contains(media[i])) continue;
+            let m;
+            try { m = media[i].getBoundingClientRect(); } catch (e) { continue; }
+            if (cx >= m.left && cx <= m.right && cy >= m.top && cy <= m.bottom) return true;
+        }
+        return false;
     }
     function isAriaOverlayList(el) {
         try { return el.matches(H.OVERLAY_SELECTOR) || !!el.querySelector(H.OVERLAY_SELECTOR); } catch (e) { return false; }
@@ -4173,6 +4210,112 @@
         discardOwnMutationRecords();
     }
 
+    // C5b (Session 13): fades and masks that appear late are decided in the
+    // observer callback, before the next frame, like settleRevealedLayers.
+    // A-6: Airbnb's carousel inserts its left arrow (a button whose
+    // ::before is the edge fade) when the row scrolls right; it showed
+    // white for < 1 s until the pass. R-5: Reddit's "more replies" rows
+    // load while scrolling, their ::before connector mask in Reddit's page
+    // color until the pass. Added nodes (and class/hidden flips) are walked
+    // with the fade and mask visitors, bounded per batch; never while
+    // typing, never for `style` records.
+    const FAST_SURFACE_MAX = 160;
+    const FAST_SURFACE_ATTRS = { class: 1, hidden: 1 };
+    function settleAddedSurfaces(records) {
+        if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping()) return;
+        const els = [];
+        const seen = new Set();
+        const take = el => {
+            if (els.length >= FAST_SURFACE_MAX || seen.has(el)) return;
+            seen.add(el);
+            els.push(el);
+        };
+        for (let r = 0; r < records.length && els.length < FAST_SURFACE_MAX; r++) {
+            const rec = records[r];
+            if (rec.type === 'attributes') {
+                if (!FAST_SURFACE_ATTRS[rec.attributeName] || isOwnNode(rec.target) || rec.target.nodeType !== 1) continue;
+                take(rec.target);
+                continue;
+            }
+            if (rec.type !== 'childList') continue;
+            for (let n = 0; n < rec.addedNodes.length && els.length < FAST_SURFACE_MAX; n++) {
+                const node = rec.addedNodes[n];
+                if (node.nodeType !== 1 || !node.isConnected || isOwnNode(node)) continue;
+                take(node);
+                const inner = node.getElementsByTagName('*');
+                // A whole feed page is the pass's job.
+                if (inner.length > FAST_SURFACE_MAX) return;
+                for (let k = 0; k < inner.length; k++) take(inner[k]);
+            }
+        }
+        if (!els.length) return;
+        const fades = [];
+        const pseudoMasks = [];
+        const masks = [];
+        for (let i = 0; i < els.length; i++) {
+            safeVisit(el => visitFadeElement(el, fades, pseudoMasks), els[i]);
+            safeVisit(el => visitMaskElement(el, masks), els[i]);
+        }
+        if (!fades.length && !pseudoMasks.length && !masks.length) return;
+        if (masks.length) settleMasks(masks);
+        if (fades.length) settleFades(fades);
+        if (pseudoMasks.length) settlePseudoMasks(pseudoMasks);
+        discardOwnMutationRecords();
+    }
+
+    // C5b (Session 13, AM-1): a text field's own popup, decided when the
+    // field gains focus, before the first keystroke. Amazon's suggestions
+    // (#suggestions2: absolute, z-index 21000, authored white) sit in the
+    // search form from load at 0 px tall, so no pass nominated them; they
+    // grew on the first keystroke and passes wait while typing, so they
+    // stayed see-through for a couple of seconds. The field's form (or
+    // search/combobox wrapper) and its aria-controls/aria-owns targets
+    // are scanned once per focus (bounded); a z-indexed absolute layer
+    // that doesn't hold the field and whose authored paint is opaque is
+    // decided as a popover now and kept as one.
+    const fieldPopups = new WeakSet();
+    const FIELD_POPUP_SCAN_MAX = 200;
+    const FIELD_POPUP_MAX = 4;
+    function preDecideFieldPopups(field) {
+        if (!field || field.nodeType !== 1 || !fullPassCollected || !currentTheme || !H || isChromeRepaintDisabledForHost()) return;
+        const tag = field.tagName;
+        const texty = tag === 'TEXTAREA' || field.isContentEditable || field.getAttribute('role') === 'combobox'
+            || (tag === 'INPUT' && /^(text|search|email|url|tel|)$/i.test(field.getAttribute('type') || ''));
+        if (!texty) return;
+        const scopes = [];
+        const wrap = field.closest('form, [role="search"], [role="combobox"]');
+        if (wrap && wrap !== document.body) scopes.push(wrap);
+        ['aria-controls', 'aria-owns'].forEach(a => {
+            const ids = (field.getAttribute(a) || '').split(/\s+/).filter(Boolean);
+            ids.forEach(id => { const t = document.getElementById(id); if (t) scopes.push(t); });
+        });
+        if (!scopes.length) return;
+        const cands = [];
+        let scanned = 0;
+        for (let s = 0; s < scopes.length && cands.length < FIELD_POPUP_MAX; s++) {
+            const scope = scopes[s];
+            const list = [scope].concat(Array.from(scope.getElementsByTagName('*')).slice(0, FIELD_POPUP_SCAN_MAX - scanned));
+            scanned += list.length;
+            for (let i = 0; i < list.length && cands.length < FIELD_POPUP_MAX; i++) {
+                const el = list[i];
+                if (el === field || el.contains(field) || fieldPopups.has(el) || (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName])) continue;
+                let cs;
+                try { cs = getComputedStyle(el); } catch (e) { continue; }
+                if ((cs.position !== 'absolute' && cs.position !== 'fixed') || cs.zIndex === 'auto' || cs.display === 'none') continue;
+                cands.push(el);
+            }
+            if (scanned >= FIELD_POPUP_SCAN_MAX) break;
+        }
+        if (!cands.length) return;
+        const paints = readAuthoredPaint(cands);
+        for (let i = 0; i < cands.length; i++) {
+            if (H.classifyAuthoredPaint(paints[i], 'overlay') !== 'opaque') continue;
+            fieldPopups.add(cands[i]);
+            evaluateAuthoredLayer(cands[i], 'overlay', 'popover');
+        }
+        discardOwnMutationRecords();
+    }
+
     // Text in an element that starts a CSS animation (a cookie sheet or
     // toast sliding in): decided as it starts, the same way as added
     // nodes. A first-screen pass can miss it while it's still translated
@@ -4304,7 +4447,23 @@
             ? H.effectiveBackground(el, getComputedStyle, currentTheme.background, effectiveBgCache)
             : (H.parseHexColor && H.parseHexColor(currentTheme.background));
         if (!fg || !bgParsed) return null;
-        if (!H.hasPoorContrast(fg, bgParsed, 3.0)) return null;
+        const themeBgParsed = H.parseHexColor(currentTheme.background || '#121212');
+        if (!H.hasPoorContrast(fg, bgParsed, 3.0)) {
+            // Dark text that reads on a fill still fading to the theme
+            // (Urban Plates' white store cards) is unreadable once the
+            // fade ends: decide it then.
+            if (themeBgParsed && H.hasPoorContrast(fg, themeBgParsed, 3.0)
+                && (bgParsed.r !== themeBgParsed.r || bgParsed.g !== themeBgParsed.g || bgParsed.b !== themeBgParsed.b)) {
+                const wait = runningBackgroundTransitionMs(el);
+                if (wait > 0) recheckContrastLater(el, wait);
+            }
+            return null;
+        }
+        // Text whose own color is mid-transition reads as neither end
+        // (Airbnb's logo fading gray to red read #99475e and took the
+        // link color): decide it once the transition ends.
+        const colorWait = runningBackgroundTransitionMs(el, COLOR_TRANSITION);
+        if (colorWait > 0) { recheckContrastLater(el, colorWait); return null; }
         // Last, for the few elements with poor contrast: it reads the
         // element's and its siblings' text (Session 8c: it ran first, for
         // every element, <head> and <body> included).
@@ -4316,7 +4475,81 @@
         const picked = H.pickReadableAgainstSurface
             ? H.pickReadableAgainstSurface(bgParsed, preferred, 3.0)
             : preferred;
+        // Text that would be dark on a dark theme is decided against a
+        // light fill. When that fill is a site background transition still
+        // running (the strip clearing Urban Plates' white store cards,
+        // `transition: .3s`), the read is mid-fade: decide once it ends.
+        const pickedParsed = H.parseHexColor(picked) || H.parseCssRgb(picked);
+        if (pickedParsed && themeBgParsed && H.hasPoorContrast(pickedParsed, themeBgParsed, 3.0)) {
+            const wait = runningBackgroundTransitionMs(el);
+            if (wait > 0) { recheckContrastLater(el, wait); return null; }
+        }
         return picked;
+    }
+
+    // The longest background (or, with `prop`, other) transition still
+    // running on el or its ancestors (8 levels), in ms; 0 when none. With
+    // `prop`, a finite keyframe animation of it counts too (Airbnb's logo
+    // fades in gray to red by keyframes); a repeating one never ends and
+    // is decided as it reads.
+    const BACKGROUND_TRANSITION = /^background/;
+    const COLOR_TRANSITION = /^(color|fill|stroke)$/;
+    function animatesProperty(a, re) {
+        let t, frames;
+        try { t = a.effect.getComputedTiming(); frames = a.effect.getKeyframes(); } catch (e) { return false; }
+        if (!(t.endTime < Infinity)) return false;
+        for (let i = 0; i < frames.length; i++) {
+            for (const k in frames[i]) if (re.test(k)) return true;
+        }
+        return false;
+    }
+    function runningBackgroundTransitionMs(el, prop) {
+        const re = prop || BACKGROUND_TRANSITION;
+        let longest = 0;
+        for (let n = el, d = 0; n && n.nodeType === 1 && d < 8; n = n.parentElement, d++) {
+            let anims;
+            try { anims = n.getAnimations ? n.getAnimations() : []; } catch (e) { continue; }
+            for (let i = 0; i < anims.length; i++) {
+                const a = anims[i];
+                if (a.playState !== 'running') continue;
+                if (a.transitionProperty ? !re.test(a.transitionProperty) : !(prop && a.animationName && animatesProperty(a, re))) continue;
+                const t = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+                const left = t && typeof t.endTime === 'number' && typeof t.localTime === 'number' ? t.endTime - t.localTime : 300;
+                if (left > longest) longest = left;
+            }
+        }
+        return Math.min(longest, 1000);
+    }
+    // The recheck writes its decision as the full pass would: fastContrast
+    // only writes text on the bare theme background, and once the fade
+    // ends this text sits on a card (Urban Plates' store list kept the
+    // site's #4b5563 on the dark sidebar).
+    const contrastRechecks = new Set();
+    let contrastRecheckTimer = 0;
+    function recheckContrastLater(el, wait) {
+        contrastRechecks.add(el);
+        if (contrastRecheckTimer) return;
+        contrastRecheckTimer = setTimeout(() => {
+            contrastRecheckTimer = 0;
+            const els = Array.from(contrastRechecks).filter(e => e.isConnected);
+            contrastRechecks.clear();
+            if (!currentTheme || !els.length) return;
+            safePass(() => {
+                const bgCache = new WeakMap();
+                let wrote = false;
+                for (let i = 0; i < els.length; i++) {
+                    // The timer serves the first fade to end; one still
+                    // running waits for its own end.
+                    const left = Math.max(runningBackgroundTransitionMs(els[i]), runningBackgroundTransitionMs(els[i], COLOR_TRANSITION));
+                    if (left > 0) { recheckContrastLater(els[i], left); continue; }
+                    let picked = null;
+                    try { picked = contrastDecision(els[i], bgCache); } catch (e) {}
+                    if (picked == null) continue;
+                    try { writeContrastColor(els[i], picked); wrote = true; } catch (e) {}
+                }
+                if (wrote) discardOwnMutationRecords();
+            });
+        }, wait + 34);
     }
 
     // 3d-ter. BUTTONS AND STATEFUL CONTROLS
@@ -4343,6 +4576,8 @@
     const BUTTON_DISTINCT_MIN_CONTRAST = 1.15;
     const BUTTON_DISTINCT_MAX_CONTRAST = 1.6;
     const BUTTON_DISTINCT_MAX_MIX = 0.4;
+    // How far a former light slab stands apart from what it sits on (C12).
+    const SLAB_CONTRAST = 1.3;
     // Buttons whose surface/distinct fill stays on while settleButtons
     // re-decides them (the probe lifts it).
     const buttonFillKept = new Set();
@@ -4365,16 +4600,22 @@
     function isStateControlElement(el) {
         const role = el.getAttribute('role');
         if (role === 'checkbox' || role === 'radio' || role === 'switch') return true;
-        return el.hasAttribute('aria-checked') || el.getAttribute('aria-selected') === 'true';
+        return el.hasAttribute('aria-checked') || el.getAttribute('aria-selected') === 'true' || isCurrentItem(el);
+    }
+    // Matches the aria-current values in stateNot.
+    function isCurrentItem(el) {
+        const v = el.getAttribute('aria-current');
+        return v === 'page' || v === 'true' || v === 'location' || v === 'step';
     }
 
     // Walk visitor: nominates only (cheap attribute reads).
-    function visitControlElement(el, buttons, states) {
+    function visitControlElement(el, buttons, states, slabs) {
         if (!el || el.nodeType !== 1) return;
         if (isButtonLikeElement(el) || buttonPaints.has(el)) {
             if (buttons.length < BUTTON_MAX_PER_PASS) buttons.push(el);
         }
         if (isStateControlElement(el) || stateControlModified.has(el)) states.push(el);
+        else if (slabs && slabs.length < SLAB_MAX_PER_PASS && (isSlabControlElement(el) || slabControls.has(el))) slabs.push(el);
     }
 
     // keepFill: settleButtons re-deciding; the fill stays on (the probe
@@ -4518,7 +4759,7 @@
                 const c = H.parseCssRgb(p && p.bg);
                 if (c && c.a >= 0.5) container = c;
             }
-            const distinctFill = container && shownFill && themedParsed && textParsed
+            let distinctFill = container && shownFill && themedParsed && textParsed
                 ? distinctButtonFill(themedParsed, textParsed, H.fillContrast(shownFill, container)) : null;
             let d = H.buttonPaintDecision({
                 fill: H.parseCssRgb(paints[i] && paints[i].bg),
@@ -4541,8 +4782,27 @@
                     themeText,
                     widthFrac: 0,
                     container: null,
+                    minText: 4.5,
                 });
                 if (d.mode === 'surface') d = { mode: 'text', color: themeText };
+            }
+            // C12 (Session 13, X-21): a light neutral fill that would stay as
+            // it shows (only its text decided, or nothing) is a bright slab
+            // on a dark theme: it takes a theme shade apart from what it sits
+            // on, and its text is picked against that shade. Brand fills keep
+            // their color (isLightSlabFill is neutral-only); a gradient keeps
+            // its colored stops (a brand ring) and loses only the light ones.
+            // A slab fill of ours kept on while re-deciding shows our shade:
+            // the site's own paint decides.
+            let slabImg = null;
+            const keptOn = buttonFillKept.has(b);
+            const slabSrcImg = keptOn ? (paints[i] && paints[i].img) : style.backgroundImage;
+            const slabSrc = keptOn ? (H.firstGradientStop(slabSrcImg) || H.parseCssRgb(paints[i] && paints[i].bg)) : live;
+            if ((d.mode === 'none' || d.mode === 'text') && !stripped && !repainted && slabSrc && textParsed
+                && H.isLightSlabFill && H.isLightSlabFill(slabSrc, currentTheme.background || '#121212')) {
+                distinctFill = distinctButtonFill(themedParsed || themeBgParsed, textParsed, SLAB_CONTRAST);
+                d = { mode: 'distinct', color: H.pickReadableAgainstSurface(distinctFill, themeText, 4.5) };
+                if (slabSrcImg && slabSrcImg !== 'none') slabImg = H.recolorLightStops(slabSrcImg, distinctFill, currentTheme.background || '#121212');
             }
             if (d.mode === 'none') {
                 if (buttonFillKept.has(b)) releaseButtonPaint(b);
@@ -4556,6 +4816,7 @@
             }
             // Written as rgb(): the other passes parse what they read back.
             if (d.mode === 'distinct') d.bg = 'rgb(' + distinctFill.r + ', ' + distinctFill.g + ', ' + distinctFill.b + ')';
+            if (slabImg) d.img = slabImg;
             const prev = buttonPaints.get(b);
             if (prev && prev.mode === 'distinct' && buttonFillKept.has(b)) {
                 if (d.mode === 'distinct' && d.bg === prev.bg && d.color === prev.color) {
@@ -4611,7 +4872,8 @@
                     snapNextWrite(b);
                     b.style.setProperty('background-color', bg, 'important');
                 }
-                if (d.mode === 'distinct' && b.style.getPropertyValue('background-image') !== 'none') b.style.setProperty('background-image', 'none', 'important');
+                const img = d.mode === 'distinct' && d.img ? d.img : 'none';
+                if (d.mode === 'distinct' && b.style.getPropertyValue('background-image') !== img) b.style.setProperty('background-image', img, 'important');
                 if (d.mode === 'surface' && b.style.getPropertyValue('background-image')) b.style.removeProperty('background-image');
             } else if (buttonPaints.has(b) && buttonPaints.get(b).surface) {
                 b.style.removeProperty('background-color');
@@ -4769,7 +5031,7 @@
         for (let g = 0; g < groups.length; g++) {
             const [ctrl, nodes, offset] = groups[g];
             const checked = ctrl.getAttribute('aria-checked');
-            const on = checked === 'true' || checked === 'mixed' || ctrl.getAttribute('aria-selected') === 'true';
+            const on = checked === 'true' || checked === 'mixed' || ctrl.getAttribute('aria-selected') === 'true' || isCurrentItem(ctrl);
             // Inside a kept (brand) fill the site's own paint stays: a white
             // check mark on a purple box.
             const kept = [];
@@ -4796,6 +5058,248 @@
         for (let k = 0; k < writes.length; k += 2) {
             writes[k].style.setProperty('background-color', writes[k + 1], 'important');
             stateControlModified.add(writes[k]);
+        }
+    }
+
+    // C12 (Session 13): controls that are neither a <button> nor a state
+    // control, whose look is still a fill: tabs and options (Airbnb's
+    // category chips, a[role=tab]), pressed toggles, labels that act as a
+    // choice box (booking.com's 5…1 rating boxes).
+    const SLAB_ROLES = { tab: 1, option: 1, menuitemradio: 1, menuitemcheckbox: 1, radio: 1 };
+    function isSlabControlElement(el) {
+        const role = el.getAttribute('role');
+        if (role && SLAB_ROLES[role]) return true;
+        if (el.hasAttribute('aria-pressed')) return true;
+        return el.tagName === 'LABEL';
+    }
+
+    // C12 readability (Session 13, X-21, TG-4, AM-4, BK-2, CG-3). On a dark
+    // theme no control is left a bright light slab, and a control's label
+    // and icon are re-decided against the fill it ends up with, in the same
+    // step. settleButtons owns a button's own fill; this step owns what
+    // that doesn't reach, read as it shows after the button and state
+    // steps:
+    //   - fill layers: an empty absolute child covering the control (an
+    //     Airbnb chip's gradient span, Target's "Ask Target" fill and
+    //     border layers: a white center inside a brand conic ring);
+    //   - a tight wrapper that paints the control (Amazon's filter button
+    //     sits in a white rounded span);
+    //   - the control's own fill when it isn't a button (tabs, labels).
+    // A light neutral fill becomes a theme shade apart from what it sits on
+    // (the theme highlight when the control is on: selected, current,
+    // pressed); light gradient stops are recolored and colored ones kept.
+    // Text under 4.5:1 against the result is re-picked, and image icons
+    // (background-image or <img>, ≤ 48 px, drawn for the light fill) are
+    // inverted. A kept brand fill (ChatGPT's blue "Chat") gets its text
+    // re-picked too.
+    const SLAB_MAX_PER_PASS = 300;
+    const SLAB_MAX_HEIGHT = 120;
+    const SLAB_WRAPPER_MAX_AREA = 6;
+    const SLAB_WRAPPER_MAX_HEIGHT = 72;
+    const SLAB_ICON_MAX = 48;
+    const SLAB_HIGHLIGHT_MIX = 0.18;   // STATE_HIGHLIGHT's text share
+    const slabControls = new WeakSet();
+    const slabWrites = new Map();      // el -> { prop: [value, priority] } before our writes
+    // Saves the inline value under ours and writes ours. Restored only
+    // while ours is still there: another step that rewrote or released the
+    // property since (settleButtons re-deciding a label) owns it now, and
+    // putting back what it had before ours left a stale color (Urban
+    // Plates' store list turned black, Session 13 pre-check).
+    function slabSet(el, prop, value) {
+        let saved = slabWrites.get(el);
+        if (!saved) { saved = {}; slabWrites.set(el, saved); }
+        if (!(prop in saved)) saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop), value];
+        else saved[prop][2] = value;
+        el.style.setProperty(prop, value, 'important');
+    }
+    function slabRestore(el) {
+        const saved = slabWrites.get(el);
+        if (!saved) return;
+        try {
+            for (const prop in saved) {
+                if (el.style.getPropertyValue(prop) !== saved[prop][2]) continue;
+                if (saved[prop][0]) el.style.setProperty(prop, saved[prop][0], saved[prop][1]);
+                else el.style.removeProperty(prop);
+            }
+        } catch (e) {}
+        slabWrites.delete(el);
+    }
+    function invertControlIcons(root) {
+        const inner = root.querySelectorAll('*');
+        for (let k = 0, n = 0; k < inner.length && n < BUTTON_MAX_DESCENDANTS; k++) {
+            const el = inner[k];
+            if (el instanceof SVGElement || el.firstElementChild || String(el.textContent || '').trim()) continue;
+            n++;
+            if (el.offsetWidth > SLAB_ICON_MAX || el.offsetHeight > SLAB_ICON_MAX || !el.offsetWidth) continue;
+            let img = '';
+            try { img = getComputedStyle(el).backgroundImage; } catch (e) { continue; }
+            if (!/url\(/.test(img) || slabWrites.has(el)) continue;
+            slabSet(el, 'filter', 'invert(1) hue-rotate(180deg)');
+        }
+    }
+    // An empty fill layer inside a selectable control (tab, option,
+    // pressed or current item): Airbnb's chip spans.
+    const SLAB_CONTROL_SELECTOR = '[role="tab"], [role="option"], [role="radio"], [aria-pressed], [aria-current="page"], [aria-current="true"], [aria-selected]';
+    function isSlabControlLayer(el) {
+        if (!el || el.firstElementChild || String(el.textContent || '').trim()) return false;
+        const p = el.parentElement;
+        const c = p && p.closest && p.closest(SLAB_CONTROL_SELECTOR);
+        return !!c && c !== el && (c === p || c === p.parentElement);
+    }
+    function revertControlSlabs() {
+        Array.from(slabWrites.keys()).forEach(slabRestore);
+    }
+    // Each control's own written elements, lifted before it's re-read.
+    const slabOwned = new WeakMap();   // control -> [el, ...]
+    function isOnControl(el) {
+        const checked = el.getAttribute('aria-checked');
+        return checked === 'true' || checked === 'mixed' || el.getAttribute('aria-selected') === 'true'
+            || el.getAttribute('aria-pressed') === 'true' || isCurrentItem(el);
+    }
+    function slabLayersOf(ctrl, rect, vw) {
+        const out = [];
+        if (!isButtonLikeElement(ctrl)) out.push(ctrl);
+        const inner = ctrl.querySelectorAll('*');
+        for (let k = 0, n = 0; k < inner.length && n < BUTTON_MAX_DESCENDANTS; k++) {
+            const el = inner[k];
+            if (el instanceof SVGElement) continue;
+            n++;
+            if (el.firstElementChild || String(el.textContent || '').trim()) continue;
+            let r;
+            try { r = el.getBoundingClientRect(); } catch (e) { continue; }
+            if (r.height < 0.8 * rect.height || el.offsetWidth < 0.5 * rect.width) continue;
+            out.push(el);
+        }
+        // A wrapper that is the control's visible box: tight around it and
+        // holding no other control.
+        for (let w = ctrl.parentElement, d = 0; w && d < 2 && w !== document.body; w = w.parentElement, d++) {
+            let r;
+            try { r = w.getBoundingClientRect(); } catch (e) { break; }
+            if (r.height > SLAB_WRAPPER_MAX_HEIGHT || r.width * r.height > SLAB_WRAPPER_MAX_AREA * rect.width * rect.height || r.width > 0.9 * vw) break;
+            let others = 0;
+            try { others = w.querySelectorAll(NESTED_BUTTON_SELECTOR).length; } catch (e) {}
+            if (others > 1) break;
+            out.push(w);
+        }
+        return out;
+    }
+    function settleControlSlabs(buttons, states, slabs) {
+        if (!currentTheme || !H || !H.isLightSlabFill) return;
+        const themeBg = currentTheme.background || '#121212';
+        if (H.isThemeBackgroundLight(themeBg)) return;
+        const themeText = currentTheme.text || '#ffffff';
+        const textParsed = H.parseHexColor(themeText);
+        const vw = passViewport().vw || 1;
+        const controls = [];
+        const seen = new Set();
+        const add = list => { for (let i = 0; i < list.length && controls.length < SLAB_MAX_PER_PASS; i++) if (!seen.has(list[i])) { seen.add(list[i]); controls.push(list[i]); } };
+        add(slabs); add(states); add(buttons);
+        if (!controls.length) return;
+        // Lift our earlier writes so every read sees what the site and the
+        // other steps show (a control's state or fill can change).
+        for (let i = 0; i < controls.length; i++) {
+            const owned = slabOwned.get(controls[i]);
+            if (owned) { owned.forEach(slabRestore); slabOwned.delete(controls[i]); }
+        }
+        const plans = [];
+        for (let i = 0; i < controls.length; i++) {
+            const c = controls[i];
+            if (!c.isConnected) continue;
+            let rect, cs;
+            try { rect = c.getBoundingClientRect(); cs = getComputedStyle(c); } catch (e) { continue; }
+            if (rect.width < 8 || rect.height < 8 || rect.height > SLAB_MAX_HEIGHT || cs.display === 'none' || cs.visibility === 'hidden') continue;
+            const layers = slabLayersOf(c, rect, vw);
+            const slabs2 = [];
+            let top = c;
+            const on = isOnControl(c);
+            for (let k = 0; k < layers.length; k++) {
+                const el = layers[k];
+                let lcs;
+                try { lcs = k === 0 && el === c ? cs : getComputedStyle(el); } catch (e) { continue; }
+                // A selected control's own fill layer shows the highlight
+                // even when another step themed it to the page color (the
+                // selected chip must stand out more than the others).
+                if (on && el !== c && c.contains(el) && parseFloat(lcs.opacity) > 0
+                    && ((H.parseCssRgb(lcs.backgroundColor) || { a: 0 }).a >= 0.5 || H.isGradientBackgroundImage(lcs.backgroundImage))) {
+                    slabs2.push([el, true, null, true]);
+                    continue;
+                }
+                if (buttonPaints.has(el) || stateControlModified.has(el) || overlayModified.has(el) || controlLayerPaints.has(el)) continue;
+                const fill = H.parseCssRgb(lcs.backgroundColor);
+                const bgSlab = H.isLightSlabFill(fill, themeBg);
+                const imgSlab = H.gradientHasLightSlabStop(lcs.backgroundImage, themeBg);
+                if (!bgSlab && !imgSlab) continue;
+                slabs2.push([el, bgSlab, imgSlab ? lcs.backgroundImage : null]);
+                if (!c.contains(el)) top = el;
+            }
+            // A kept fill of the control's own (a brand pill) whose text the
+            // sheet or the theme turned unreadable.
+            let ownFill = null;
+            if (!slabs2.length) {
+                if (!isStateControlElement(c) && !isSlabControlElement(c)) continue;
+                const f = H.parseCssRgb(cs.backgroundColor);
+                if (!f || f.a < 0.5) continue;
+                ownFill = f;
+            }
+            let shade = ownFill;
+            if (!shade) {
+                const chain = [];
+                for (let n = maskParentOf(top), d = 0; n && d < BUTTON_CONTAINER_DEPTH && n !== document.documentElement; n = maskParentOf(n), d++) chain.push(n);
+                const under = H.parseCssRgb(themedPaintFrom(chain, 0)) || H.parseHexColor(themeBg);
+                shade = isOnControl(c)
+                    ? { r: Math.round(under.r + (textParsed.r - under.r) * SLAB_HIGHLIGHT_MIX), g: Math.round(under.g + (textParsed.g - under.g) * SLAB_HIGHLIGHT_MIX), b: Math.round(under.b + (textParsed.b - under.b) * SLAB_HIGHLIGHT_MIX), a: 1 }
+                    : distinctButtonFill(under, textParsed, SLAB_CONTRAST);
+            }
+            // Text and icons, read before any write (colors don't change
+            // with the fills).
+            const texts = [];
+            const icons = [];
+            const scope = top !== c && !c.contains(top) ? top : c;
+            const nodes = [scope].concat(Array.from(scope.querySelectorAll('*')).slice(0, BUTTON_MAX_DESCENDANTS));
+            for (let k = 0; k < nodes.length; k++) {
+                const el = nodes[k];
+                if (el instanceof SVGElement) continue;
+                let ecs;
+                try { ecs = getComputedStyle(el); } catch (e) { continue; }
+                const own = Array.prototype.some.call(el.childNodes, t => t.nodeType === 3 && t.data.trim());
+                if (own || el.querySelector('svg')) {
+                    const col = H.parseCssRgb(ecs.webkitTextFillColor) || H.parseCssRgb(ecs.color);
+                    if (col && col.a >= 0.1 && H.fillContrast(col, shade) < 4.5) texts.push(el);
+                }
+                if (!ownFill && !own && !el.firstElementChild) {
+                    // Not <img>: a colored logo (a "G" on a sign-in button)
+                    // would invert; CSS icons and sprites are UI glyphs.
+                    const img = /url\(/.test(ecs.backgroundImage);
+                    if (img && el.offsetWidth <= SLAB_ICON_MAX && el.offsetHeight <= SLAB_ICON_MAX && el.offsetWidth > 0) icons.push(el);
+                }
+            }
+            plans.push([c, slabs2, shade, texts, icons]);
+        }
+        // Writes after all reads.
+        for (let p = 0; p < plans.length; p++) {
+            const [c, slabs2, shade, texts, icons] = plans[p];
+            const owned = [];
+            const rgb = 'rgb(' + shade.r + ', ' + shade.g + ', ' + shade.b + ')';
+            for (let k = 0; k < slabs2.length; k++) {
+                const [el, bgSlab, img, flat] = slabs2[k];
+                if (bgSlab) slabSet(el, 'background-color', rgb);
+                if (flat) slabSet(el, 'background-image', 'none');
+                const recolored = img && H.recolorLightStops(img, shade, currentTheme.background || '#121212');
+                if (recolored) slabSet(el, 'background-image', recolored);
+                owned.push(el);
+            }
+            const color = H.pickReadableAgainstSurface(shade, themeText, 4.5);
+            for (let k = 0; k < texts.length; k++) {
+                const el = texts[k];
+                slabSet(el, 'color', color);
+                slabSet(el, '-webkit-text-fill-color', color);
+                owned.push(el);
+            }
+            for (let k = 0; k < icons.length; k++) {
+                slabSet(icons[k], 'filter', 'invert(1) hue-rotate(180deg)');
+                owned.push(icons[k]);
+            }
+            if (owned.length) { slabOwned.set(c, owned); slabControls.add(c); }
         }
     }
 
@@ -6501,6 +7005,7 @@
         const stackedBarCandidates = [];
         const buttonCandidates = [];
         const stateCandidates = [];
+        const slabCandidates = [];
         const maskCandidates = [];
         const fadeCandidates = [];
         const pseudoMaskCandidates = [];
@@ -6599,7 +7104,7 @@
                     visitFloatingIconControlElement(el, vh, vw, iconCandidates);
                     visitSurfaceFillLayer(el, surfaceFillCandidates);
                     visitStackedTopBar(el, vh, vw, stackedBarCandidates);
-                    visitControlElement(el, buttonCandidates, stateCandidates);
+                    visitControlElement(el, buttonCandidates, stateCandidates, slabCandidates);
                     visitMaskElement(el, maskCandidates);
                     visitFadeElement(el, fadeCandidates, pseudoMaskCandidates);
                     visitBackgroundImageElement(el, vh, vw, bgImageCandidates);
@@ -6612,6 +7117,8 @@
             () => settleStackedTopBars(stackedBarCandidates),
             () => settleButtons(buttonCandidates),
             () => settleStateControls(stateCandidates),
+            // After both: it reads what they left showing.
+            () => settleControlSlabs(buttonCandidates, stateCandidates, slabCandidates),
             () => settleMasks(maskCandidates),
             () => settleBorders(borderCandidates),
             // After buttons and masks: a fade takes the themed color of
@@ -7049,6 +7556,7 @@
         revertButtonPaints();
         revertOverlayBorderImages();
         revertStateControls();
+        revertControlSlabs();
         revertMaskPaints();
         revertFadePaints();
         revertBackgroundImages();
@@ -7789,6 +8297,7 @@
                     contrastAddedNodes(mutationsList);
                     safePass(() => settleAddedButtons(mutationsList));
                     safePass(() => settleRevealedLayers(mutationsList));
+                    safePass(() => settleAddedSurfaces(mutationsList));
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);
                         // A component added with its shadow root attached,
@@ -7958,6 +8467,7 @@
                 focusListenersAttached = true;
                 const onFocusChange = (event) => {
                     if (!currentTheme) return;
+                    if (event.type === 'focusin') safePass(() => preDecideFieldPopups(event.target));
                     const parent = event.target && event.target.nodeType === 1 && event.target.parentElement;
                     if (!parent || parent === document.body || parent === document.documentElement) return;
                     const cands = [];

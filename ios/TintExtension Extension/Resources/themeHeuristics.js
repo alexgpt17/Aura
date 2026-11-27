@@ -306,13 +306,117 @@
     // `#22242ae6`). Those read as "no color" before.
     function parseCssColorFunction(s) {
         var m = /color\(\s*srgb\s+([\d.e+-]+%?)\s+([\d.e+-]+%?)\s+([\d.e+-]+%?)(?:\s*\/\s*([\d.e+-]+%?))?\s*\)/i.exec(s);
-        if (!m) return null;
+        if (!m) return parseWideGamutColor(s);
         var ch = function (v) {
             var n = String(v).indexOf('%') >= 0 ? parseFloat(v) / 100 : parseFloat(v);
             return Math.max(0, Math.min(255, Math.round(n * 255)));
         };
         var a = m[4] == null ? 1 : (String(m[4]).indexOf('%') >= 0 ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
         return { r: ch(m[1]), g: ch(m[2]), b: ch(m[3]), a: Math.max(0, Math.min(1, a)) };
+    }
+
+    // CSS Color 4 spaces (Session 13, CG-1b): an iPhone is a P3 screen, so
+    // sites' `@media (color-gamut: p3)` branches apply there, and their
+    // colors compute as oklch()/oklab()/lab()/lch() or
+    // color(display-p3 …) (ChatGPT's drawer tokens: `oklch(0.2478 0 none)`).
+    // Those read as "no color", so on the phone the drawer's grays were
+    // never matched or decided. Converted to sRGB, clipped to its gamut.
+    var WIDE_COLOR_RE = /^\s*(oklch|oklab|lab|lch|color)\(\s*(?:(display-p3|srgb-linear|xyz-d65|xyz-d50|xyz)\s+)?([^)]*)\)\s*$/i;
+    function parseWideGamutColor(s) {
+        var m = WIDE_COLOR_RE.exec(String(s));
+        if (!m) return null;
+        var fn = m[1].toLowerCase();
+        var space = m[2] ? m[2].toLowerCase() : '';
+        if (fn === 'color' && !space) return null;
+        var parts = m[3].split('/');
+        var ch = parts[0].trim().split(/\s+/);
+        if (ch.length !== 3) return null;
+        // `none` is 0; a percentage scales to the channel's reference range.
+        var num = function (v, pctRef) {
+            if (v === 'none') return 0;
+            var n = parseFloat(v);
+            if (isNaN(n)) return NaN;
+            return v.indexOf('%') >= 0 ? n / 100 * pctRef : n;
+        };
+        var alpha = 1;
+        if (parts[1] != null) {
+            var av = parts[1].trim();
+            alpha = av === 'none' ? 0 : (av.indexOf('%') >= 0 ? parseFloat(av) / 100 : parseFloat(av));
+            if (isNaN(alpha)) return null;
+        }
+        var lin;   // linear sRGB
+        if (fn === 'oklab' || fn === 'oklch') {
+            var L = num(ch[0], 1);
+            var A, B;
+            if (fn === 'oklab') { A = num(ch[1], 0.4); B = num(ch[2], 0.4); } else {
+                var C = num(ch[1], 0.4), h = num(ch[2], 360) * Math.PI / 180;
+                A = C * Math.cos(h); B = C * Math.sin(h);
+            }
+            var l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
+            var mm = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
+            var s3 = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+            lin = [
+                4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s3,
+                -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s3,
+                -0.0041960863 * l - 0.7034186147 * mm + 1.7076147010 * s3,
+            ];
+        } else if (fn === 'lab' || fn === 'lch' || space === 'xyz-d50') {
+            var xyz50;
+            if (space === 'xyz-d50') xyz50 = [num(ch[0], 1), num(ch[1], 1), num(ch[2], 1)];
+            else {
+                var Ll = num(ch[0], 100), a2, b2;
+                if (fn === 'lab') { a2 = num(ch[1], 125); b2 = num(ch[2], 125); } else {
+                    var C2 = num(ch[1], 150), h2 = num(ch[2], 360) * Math.PI / 180;
+                    a2 = C2 * Math.cos(h2); b2 = C2 * Math.sin(h2);
+                }
+                var k = 24389 / 27, e = 216 / 24389;
+                var fy = (Ll + 16) / 116, fx = fy + a2 / 500, fz = fy - b2 / 200;
+                xyz50 = [
+                    0.96422 * (fx * fx * fx > e ? fx * fx * fx : (116 * fx - 16) / k),
+                    Ll > k * e ? fy * fy * fy : Ll / k,
+                    0.82521 * (fz * fz * fz > e ? fz * fz * fz : (116 * fz - 16) / k),
+                ];
+            }
+            lin = xyzD65ToLinearSrgb(mat3(BRADFORD_D50_TO_D65, xyz50));
+        } else if (space === 'display-p3') {
+            var p = [num(ch[0], 1), num(ch[1], 1), num(ch[2], 1)].map(srgbToLinear);
+            lin = xyzD65ToLinearSrgb(mat3(P3_TO_XYZ_D65, p));
+        } else if (space === 'srgb-linear') {
+            lin = [num(ch[0], 1), num(ch[1], 1), num(ch[2], 1)];
+        } else {
+            lin = xyzD65ToLinearSrgb([num(ch[0], 1), num(ch[1], 1), num(ch[2], 1)]);
+        }
+        if (lin.some(isNaN)) return null;
+        var to8 = function (v) {
+            v = Math.max(0, Math.min(1, v));
+            var g = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+            return Math.max(0, Math.min(255, Math.round(g * 255)));
+        };
+        return { r: to8(lin[0]), g: to8(lin[1]), b: to8(lin[2]), a: Math.max(0, Math.min(1, alpha)) };
+    }
+    var BRADFORD_D50_TO_D65 = [
+        [0.955473421488075, -0.02309845494876471, 0.06325924320057072],
+        [-0.0283697093338637, 1.0099953980813041, 0.021041441191917323],
+        [0.012314014864481998, -0.020507649298898964, 1.330365926242124],
+    ];
+    var P3_TO_XYZ_D65 = [
+        [0.4865709486482162, 0.26566769316909306, 0.1982172852343625],
+        [0.2289745640697488, 0.6917385218365064, 0.079286914093745],
+        [0, 0.04511338185890264, 1.043944368900976],
+    ];
+    var XYZ_D65_TO_LINEAR_SRGB = [
+        [3.2409699419045226, -1.537383177570094, -0.4986107602930034],
+        [-0.9692436362808796, 1.8759675015077202, 0.04155505740717559],
+        [0.05563007969699366, -0.20397695888897652, 1.0569715142428786],
+    ];
+    function mat3(M, v) {
+        return [0, 1, 2].map(function (i) { return M[i][0] * v[0] + M[i][1] * v[1] + M[i][2] * v[2]; });
+    }
+    function xyzD65ToLinearSrgb(v) { return mat3(XYZ_D65_TO_LINEAR_SRGB, v); }
+    function srgbToLinear(v) {
+        var s = v < 0 ? -v : v;
+        var o = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        return v < 0 ? -o : o;
     }
     function parseCssHex(s) {
         var m = /^\s*#([0-9a-f]{3,8})\s*$/i.exec(s);
@@ -332,6 +436,7 @@
         if (!color || color === 'transparent') return null;
         if (color.charCodeAt && color.charCodeAt(0) === 35) return parseCssHex(color); // '#'
         if (/^\s*color\(/i.test(color)) return parseCssColorFunction(color);
+        if (/^\s*(oklch|oklab|lab|lch)\(/i.test(color)) return parseWideGamutColor(color);
         var m = String(color).match(
             /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i
         );
@@ -1986,7 +2091,7 @@
     // Every color stop form a computed gradient can carry (see
     // parseCssColorFunction): Safari's `transparent` stop was skipped, so
     // a fade from transparent read as opaque (all its matched stops were).
-    var CSS_COLOR_RE = /rgba?\([^)]*\)|color\([^)]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
+    var CSS_COLOR_RE = /rgba?\([^)]*\)|color\([^)]*\)|\b(?:oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
     function gradientStopAlphas(value) {
         if (!isGradientBackgroundImage(value)) return null;
         var m = String(value).match(CSS_COLOR_RE);
@@ -2550,9 +2655,12 @@
             && wasRethemed(info.container, info.themedContainer)) {
             return { mode: 'distinct', color: pickReadableAgainstSurface(info.distinctFill, info.themeText, 4.5) };
         }
+        // minText: 4.5 when the fill is one Aura changed (C12, Session 13);
+        // a site's own fill keeps its design's 3:1 bar.
+        var min = info.minText || 3.0;
         var text = info.text;
-        if (text && !hasPoorContrast(text, fill, 3.0)) return { mode: 'none' };
-        return { mode: 'text', color: pickReadableAgainstSurface(fill, info.themeText, 3.0) };
+        if (text && !hasPoorContrast(text, fill, min)) return { mode: 'none' };
+        return { mode: 'text', color: pickReadableAgainstSurface(fill, info.themeText, min) };
     }
 
     /**
@@ -2565,6 +2673,43 @@
      *   'clear'     when it's off: transparent, like any stripped surface
      *   'keep'      otherwise
      */
+    /**
+     * C12 (Session 13): a control fill that reads as a bright slab on a dark
+     * theme: opaque enough to show, neutral (white/gray, not a brand color)
+     * and light. Brand fills (red "Add to cart", blue "Join Prime") are not.
+     */
+    function isLightSlabFill(fill, themeBgHex) {
+        if (!fill || fill.a < 0.5 || isThemeBackgroundLight(themeBgHex)) return false;
+        return isNeutralFill(fill) && fillAgainstTheme(fill, themeBgHex);
+    }
+    /**
+     * The gradient with every light neutral stop (see isLightSlabFill)
+     * replaced by `rgb` at that stop's alpha; colored stops stay (Target's
+     * "Ask Target" white center inside a brand conic ring). Null when no
+     * stop changes or the value isn't a pure gradient.
+     */
+    function recolorLightStops(value, rgb, themeBgHex) {
+        if (!gradientStopAlphas(value)) return null;
+        var changed = false;
+        var out = String(value).replace(CSS_COLOR_RE, function (col) {
+            var c = parseCssRgb(col);
+            if (!c || !isLightSlabFill({ r: c.r, g: c.g, b: c.b, a: 1 }, themeBgHex) || c.a <= 0) return col;
+            changed = true;
+            return c.a >= 1 ? 'rgb(' + rgb.r + ', ' + rgb.g + ', ' + rgb.b + ')'
+                : 'rgba(' + rgb.r + ', ' + rgb.g + ', ' + rgb.b + ', ' + c.a + ')';
+        });
+        return changed ? out : null;
+    }
+    /** Any light neutral stop at >= 0.5 alpha in a pure gradient. */
+    function gradientHasLightSlabStop(value, themeBgHex) {
+        if (!gradientStopAlphas(value)) return false;
+        var m = String(value).match(CSS_COLOR_RE) || [];
+        for (var i = 0; i < m.length; i++) {
+            if (isLightSlabFill(parseCssRgb(m[i]), themeBgHex)) return true;
+        }
+        return false;
+    }
+
     function stateControlDecision(info) {
         if (!info || !info.fill || info.fill.a < 0.5) return 'keep';
         if (!isNeutralFill(info.fill) || !fillAgainstTheme(info.fill, info.themeBg)) return 'keep';
@@ -2918,6 +3063,10 @@
         isTonalStepFill: isTonalStepFill,
         themedScrimColor: themedScrimColor,
         stateControlDecision: stateControlDecision,
+        isLightSlabFill: isLightSlabFill,
+        recolorLightStops: recolorLightStops,
+        gradientHasLightSlabStop: gradientHasLightSlabStop,
+        parseWideGamutColor: parseWideGamutColor,
         isUnpaintedForContrast: isUnpaintedForContrast,
         isThemeBackgroundLight: isThemeBackgroundLight,
         isCustomLayoutElement: isCustomLayoutElement,
