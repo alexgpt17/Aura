@@ -2727,3 +2727,66 @@ describe('C12 light slabs (Session 13)', () => {
     expect(H.buttonPaintDecision({ ...base, minText: 4.5 })).toEqual({ mode: 'text', color: '#F0E6FF' });
   });
 });
+
+describe('LT-1 late content: collectAddedElements / splitAddedByViewport (jsdom)', () => {
+  const card = (i) => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    c.innerHTML = '<a href="#"><span>Title ' + i + '</span></a><span class="price">$1</span>';
+    return c;
+  };
+
+  test('a container appended, then filled in the same task, counts each element once', () => {
+    document.body.innerHTML = '';
+    const row = document.createElement('div');
+    document.body.appendChild(row);
+    const cards = [card(1), card(2), card(3)];
+    cards.forEach(c => row.appendChild(c));
+    // The records a MutationObserver delivers for that task.
+    const records = [{ type: 'childList', addedNodes: [row] }].concat(cards.map(c => ({ type: 'childList', addedNodes: [c] })));
+    const els = H.collectAddedElements(records, null, 1000);
+    expect(els.length).toBe(1 + 3 * 4);
+    expect(new Set(els).size).toBe(els.length);
+  });
+
+  test('text nodes, attribute records and skipped nodes are left out; past max is null', () => {
+    document.body.innerHTML = '';
+    const a = card(1);
+    const own = card(2);
+    own.id = 'aura-own';
+    document.body.append(a, own);
+    const records = [
+      { type: 'attributes', addedNodes: [] },
+      { type: 'childList', addedNodes: [document.createTextNode('x'), a, own] },
+    ];
+    const skip = n => n.id.indexOf('aura-') === 0;
+    expect(H.collectAddedElements(records, skip, 1000)).toEqual([a, ...a.getElementsByTagName('*')]);
+    expect(H.collectAddedElements(records, skip, 3)).toBeNull();
+  });
+
+  test('on screen first, then near, then the rest; unrendered left out', () => {
+    const vh = 800;
+    const rects = new Map();
+    const el = (name, top, h = 20) => { const e = { name }; rects.set(e, { top, bottom: top + h, width: h ? 100 : 0, height: h }); return e; };
+    const below = el('below', 1000);
+    const visible = el('visible', 300);
+    const far = el('far', 5000);
+    const hidden = el('hidden', 100, 0);
+    const above = el('above', -300);
+    const wayAbove = el('wayAbove', -2000);
+    const out = H.splitAddedByViewport([below, visible, far, hidden, above, wayAbove], e => rects.get(e), vh, 1.5);
+    expect(out.now.map(e => e.name)).toEqual(['visible', 'below', 'above']);
+    expect(out.later.map(e => e.name)).toEqual(['far', 'wayAbove']);
+    expect(out.laterText).toBe(2);
+  });
+
+  test('text elements first: on-screen text, near text, then wrappers; the same for the rest', () => {
+    const rects = new Map();
+    const el = (name, top, text) => { const e = { name, text }; rects.set(e, { top, bottom: top + 20, width: 100, height: 20 }); return e; };
+    const els = [el('wrapOn', 10, false), el('nearText', 900, true), el('textOn', 40, true), el('farWrap', 4000, false), el('farText', 4100, true)];
+    const out = H.splitAddedByViewport(els, e => rects.get(e), 800, 1.5, e => e.text);
+    expect(out.now.map(e => e.name)).toEqual(['textOn', 'nearText', 'wrapOn']);
+    expect(out.later.map(e => e.name)).toEqual(['farText', 'farWrap']);
+    expect(out.laterText).toBe(1);
+  });
+});

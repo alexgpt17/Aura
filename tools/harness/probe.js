@@ -477,9 +477,9 @@
         var lum = function (c) {
             var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c) || /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?/.exec(c);
             if (!m) return null;
-            var srgb = /^color/.test(c);
-            var ch = [1, 2, 3].map(function (i) { var v = parseFloat(m[i]) / (srgb ? 1 : 255); return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
-            return { a: m[4] == null ? 1 : parseFloat(m[4]), l: 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2] };
+        var srgb = /^color/.test(c);
+        var ch = [1, 2, 3].map(function (i) { var v = parseFloat(m[i]) / (srgb ? 1 : 255); return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return { a: m[4] == null ? 1 : parseFloat(m[4]), l: 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2] };
         };
         var SKIP = { IMG: 1, VIDEO: 1, CANVAS: 1, PICTURE: 1, SVG: 1, IFRAME: 1, HTML: 1 };
         var seen = new Map(); // el -> { frames, first, last, lastSeen, brightNow }
@@ -545,6 +545,44 @@
         };
     }
 
+    // ---- text color helpers (text settle, late-insert sampler) -----------
+    // Shared with the late-insert sampler below. Session 14: oklch()/lab()
+    // and color(display-p3 …) (P3 emulation) go through a 1x1 canvas.
+    var tCanvas = null;
+    var tCanvasColor = function (c) {
+        try {
+            if (!tCanvas) { var cv = document.createElement('canvas'); cv.width = cv.height = 1; tCanvas = cv.getContext('2d', { willReadFrequently: true }); }
+            tCanvas.clearRect(0, 0, 1, 1); tCanvas.fillStyle = '#000'; tCanvas.fillStyle = c; tCanvas.fillRect(0, 0, 1, 1);
+            var d = tCanvas.getImageData(0, 0, 1, 1).data;
+            return 'rgba(' + d[0] + ', ' + d[1] + ', ' + d[2] + ', ' + (d[3] / 255) + ')';
+        } catch (e) { return null; }
+    };
+    var tLum = function (c) {
+        if (c && /^(oklch|oklab|lab|lch|color\((?!srgb ))/.test(c)) c = tCanvasColor(c);
+        var m = c && (/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c) || /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?/.exec(c));
+        if (!m) return null;
+        var srgb = /^color/.test(c);
+        var ch = [1, 2, 3].map(function (i) { var v = parseFloat(m[i]) / (srgb ? 1 : 255); return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return { a: m[4] == null ? 1 : parseFloat(m[4]), l: 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2] };
+    };
+    var ownText = function (el) {
+        for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(n.data)) return true;
+        return false;
+    };
+    var fillBehind = function (el) {
+        for (var n = el, d = 0; n && d < 40; d++) {
+            if (n.nodeType === 1 && !/^url|gradient/.test(getComputedStyle(n).backgroundImage)) {
+                var c = tLum(getComputedStyle(n).backgroundColor);
+                if (c && c.a >= 0.5) return c.l;
+            } else if (n.nodeType === 1) return null; // an image or gradient: unknown, skip
+            n = n.parentElement || (n.parentNode && n.parentNode.host) || null;
+        }
+        var root = tLum(getComputedStyle(document.documentElement).backgroundColor);
+        return root && root.a >= 0.5 ? root.l : 1;
+    };
+    var describeShort = function (el, cs) {
+        return el.localName + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' ' + cs.color + ' "' + el.textContent.trim().slice(0, 24) + '"';
+    };
     // ---- text settle (Session 8c, Load-6; opt-in: cfg.textSettle) ---------
     // "Some text stays black for 2-3 s on a dark theme": every 100 ms until
     // 8 s, the same 9 x 18 grid's topmost elements that hold their own text
@@ -553,28 +591,6 @@
     // sample with more low elements than the final sample has (what's still
     // low at the end is the page's steady state, counted separately).
     if (cfg.textSettle && cfg.themed) {
-        var tLum = function (c) {
-            var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c) || /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?/.exec(c);
-            if (!m) return null;
-            var srgb = /^color/.test(c);
-            var ch = [1, 2, 3].map(function (i) { var v = parseFloat(m[i]) / (srgb ? 1 : 255); return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
-            return { a: m[4] == null ? 1 : parseFloat(m[4]), l: 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2] };
-        };
-        var ownText = function (el) {
-            for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && /\S/.test(n.data)) return true;
-            return false;
-        };
-        var fillBehind = function (el) {
-            for (var n = el, d = 0; n && d < 40; d++) {
-                if (n.nodeType === 1 && !/^url|gradient/.test(getComputedStyle(n).backgroundImage)) {
-                    var c = tLum(getComputedStyle(n).backgroundColor);
-                    if (c && c.a >= 0.5) return c.l;
-                } else if (n.nodeType === 1) return null; // an image or gradient: unknown, skip
-                n = n.parentElement || (n.parentNode && n.parentNode.host) || null;
-            }
-            var root = tLum(getComputedStyle(document.documentElement).backgroundColor);
-            return root && root.a >= 0.5 ? root.l : 1;
-        };
         var samples = [];
         AH.textSettleSample = function () {
             var t = now(), low = 0, checked = 0, seenEls = new Set(), vw = innerWidth, vh = innerHeight, lowDesc = null;
@@ -607,6 +623,100 @@
             var lowMs = 0;
             samples.forEach(function (s) { if (s[1] > fin) settled = s[0]; if (s[1] > peak) peak = s[1]; lowMs += s[1] * 100; });
             return { settledMs: settled, finalLow: fin, peakLow: peak, lowMs: lowMs, samples: samples.length, trace: samples.filter(function (x, i) { return i === 0 || x[1] !== samples[i - 1][1]; }).slice(0, 30) };
+        };
+    }
+
+    // ---- late-insert text (Session 14, LT-1; themed visual runs) --------
+    // "New result cards show the site's dark text for 1-2 s while
+    // scrolling." After the load event, every batch of added nodes that
+    // holds text is followed: its text elements (own text, up to 200 per
+    // batch, 80 batches per page) are checked against the first opaque fill
+    // behind them in each of the next 12 animation frames and at 500, 1000
+    // and 2000 ms. Low = rendered and under 3:1, counted on screen and
+    // anywhere (cards inserted below the fold scroll in next). rAF runs
+    // after the observer
+    // callbacks of the inserting task, so frame 1 is the frame the insert
+    // first paints in.
+    if (cfg.themed && cfg.insertText) {
+        var ins = [];
+        var INS_FRAMES = 12, INS_TIMERS = [500, 1000, 2000];
+        var insLow = function (els) {
+            var low = 0, lowVis = 0, desc = null, vh = innerHeight;
+            for (var i = 0; i < els.length; i++) {
+                var el = els[i];
+                if (!el.isConnected) continue;
+                var r = el.getBoundingClientRect();
+                if (!r.width || !r.height) continue;
+                var cs = getComputedStyle(el);
+                if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) < 0.3) continue;
+                var fg = tLum(cs.color);
+                if (!fg || fg.a < 0.3) continue; // invisible text (a shimmer label, a fade-in)
+                var bg = fillBehind(el);
+                if (bg == null) continue;
+                var hi = Math.max(fg.l, bg), lo = Math.min(fg.l, bg);
+                if ((hi + 0.05) / (lo + 0.05) >= 3) continue;
+                low++;
+                if (r.bottom > 0 && r.top < vh) lowVis++;
+                if (!desc) desc = describeShort(el, cs);
+            }
+            return [low, lowVis, desc];
+        };
+        var insStart = function () {
+            new OrigMO(function (recs) {
+                if (ins.length >= 80) return;
+                var els = [], seen = new Set(), tot = 0;
+                for (var i = 0; i < recs.length; i++) {
+                    var added = recs[i].addedNodes;
+                    for (var k = 0; k < added.length; k++) {
+                        var n = added[k];
+                        if (n.nodeType === 1) tot += 1 + n.getElementsByTagName('*').length;
+                        if (els.length >= 200) continue;
+                        if (n.nodeType === 3) n = n.parentElement;
+                        if (!n || n.nodeType !== 1 || /^(SCRIPT|STYLE|LINK|META|svg)$/.test(n.tagName) || (n.id || '').indexOf('aura-') === 0) continue;
+                        var list = [n].concat(Array.prototype.slice.call(n.getElementsByTagName('*')));
+                        for (var j = 0; j < list.length && els.length < 200; j++) {
+                            var e = list[j];
+                            if (seen.has(e) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION)$/.test(e.tagName) || !ownText(e)) continue;
+                            seen.add(e); els.push(e);
+                        }
+                    }
+                }
+                if (!els.length) return;
+                var rec = { t: now(), n: els.length, tot: tot, frames: [], seen: [], timers: [], desc: null };
+                ins.push(rec);
+                var f = 0;
+                var tick = function () {
+                    var s = insLow(els);
+                    rec.frames.push(s[0]);
+                    rec.seen.push(s[1]);
+                    if (s[0] && !rec.desc) rec.desc = s[2];
+                    if (s[0]) rec.lastLow = now() - rec.t;
+                    if (++f < INS_FRAMES) origRaf(tick);
+                };
+                origRaf(tick);
+                INS_TIMERS.forEach(function (ms) {
+                    origSetTimeout(function () { var s = insLow(els); rec.timers.push(s[0]); if (s[0]) { rec.lastLow = now() - rec.t; if (!rec.desc) rec.desc = s[2]; } }, ms);
+                });
+            }).observe(document.documentElement, { childList: true, subtree: true });
+        };
+        if (document.readyState === 'complete') insStart();
+        else origAdd.call(window, 'load', insStart, { once: true });
+        AH.insertTextPending = function () { return ins.length ? Math.max(0, 2100 - (now() - ins[ins.length - 1].t)) : 0; };
+        AH.insertTextSummary = function () {
+            // lowFrames: frames with low text on screen (what the insert
+            // paints); offFrames: low text anywhere from frame 3 on (below
+            // the fold, it must be done before it can be scrolled to).
+            var lowFrames = 0, lowElFrames = 0, offFrames = 0, firstFrameLow = 0, lateLow = 0, settle = 0, worst = [];
+            ins.forEach(function (r) {
+                r.seen.forEach(function (v) { if (v) lowFrames++; lowElFrames += v; });
+                r.frames.forEach(function (v, i) { if (v && i >= 2) offFrames++; });
+                if (r.seen[0]) firstFrameLow++;
+                if (r.timers.some(function (v) { return v; })) lateLow++;
+                if (r.lastLow > settle) settle = r.lastLow;
+                if (r.desc && worst.length < 6) worst.push(Math.round(r.t) + 'ms n' + r.n + '/' + r.tot + ' [' + r.seen.join(',') + ' / ' + r.frames.join(',') + '|' + r.timers.join(',') + '] ' + r.desc);
+            });
+            AH.insertTextRaw = ins.map(function (r) { return [Math.round(r.t), r.n, r.tot, r.seen.join(','), r.frames.join(','), r.timers.join(','), r.desc]; });
+            return { inserts: ins.length, elements: ins.reduce(function (a, r) { return a + r.n; }, 0), lowFrames: lowFrames, lowElFrames: lowElFrames, offFrames: offFrames, firstFrameLow: firstFrameLow, lateLow: lateLow, settleMs: Math.round(settle), worst: worst };
         };
     }
 

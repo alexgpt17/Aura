@@ -115,6 +115,65 @@
         return candidate;
     }
 
+    /**
+     * Session 14 (LT-1): every element in a mutation batch's added nodes,
+     * each once. A container appended and then filled in the same task
+     * shows up as its own record and again inside its parent's (a row of
+     * cards appended one by one counted twice and went over the fast
+     * path's cap). `skip(node)` leaves an added node out (disconnected,
+     * Aura's own). Returns null past `max`: the batch is the pass's job.
+     */
+    function collectAddedElements(records, skip, max) {
+        var els = [];
+        var seen = new Set();
+        for (var r = 0; r < records.length; r++) {
+            var rec = records[r];
+            if (rec.type !== 'childList') continue;
+            for (var n = 0; n < rec.addedNodes.length; n++) {
+                var node = rec.addedNodes[n];
+                if (node.nodeType !== 1 || seen.has(node) || (skip && skip(node))) continue;
+                seen.add(node);
+                els.push(node);
+                var inner = node.getElementsByTagName('*');
+                if (els.length + inner.length > max) return null;
+                for (var k = 0; k < inner.length; k++) {
+                    if (seen.has(inner[k])) continue;
+                    seen.add(inner[k]);
+                    els.push(inner[k]);
+                }
+            }
+        }
+        return els;
+    }
+
+    /**
+     * Session 14 (LT-1): a big added batch in the order it's decided: on
+     * screen, then near it (half a screen above to `nearVh` screens down),
+     * then the rest, each with the elements that hold their own text
+     * first (`hasText(el)`): a decision costs the same for a wrapper, and
+     * text is what shows the site's color. Unrendered elements (no box)
+     * are left out; the contrast decision skips them too. `rectOf(el)` is
+     * getBoundingClientRect. Returns { now, later, laterText }: `later`
+     * holds its text elements first, `laterText` of them.
+     */
+    function splitAddedByViewport(els, rectOf, vh, nearVh, hasText) {
+        var screenText = [], nearText = [], nowOther = [], laterText = [], laterOther = [];
+        for (var i = 0; i < els.length; i++) {
+            var r = rectOf(els[i]);
+            if (!r || (!r.width && !r.height)) continue;
+            var text = hasText ? hasText(els[i]) : true;
+            var onScreen = r.bottom > 0 && r.top < vh;
+            var near = onScreen || (r.bottom > -vh * 0.5 && r.top < vh * nearVh);
+            if (onScreen && text) screenText.push(els[i]);
+            else if (near && text) nearText.push(els[i]);
+            else if (near) nowOther.push(els[i]);
+            else if (text) laterText.push(els[i]);
+            else laterOther.push(els[i]);
+        }
+        return { now: screenText.concat(nearText, nowOther), later: laterText.concat(laterOther), laterText: laterText.length };
+    }
+
+
     var SPA_SHELL_IDS = {
         app: 1,
         'app-mount': 1,
@@ -3084,6 +3143,8 @@
         shouldClearLayoutGradient: shouldClearLayoutGradient,
         classifyMutationBatchInfo: classifyMutationBatchInfo,
         findCommonMutationAncestor: findCommonMutationAncestor,
+        collectAddedElements: collectAddedElements,
+        splitAddedByViewport: splitAddedByViewport,
         MUTATION_BATCH_SMALL_MAX_RECORDS: MUTATION_BATCH_SMALL_MAX_RECORDS,
         MUTATION_BATCH_SMALL_MAX_NODES: MUTATION_BATCH_SMALL_MAX_NODES,
         isLikelyInlineHighlightSpanInfo: isLikelyInlineHighlightSpanInfo,
