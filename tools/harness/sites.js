@@ -224,6 +224,30 @@ const SITES = [
             { check: { label: 'AM-4 filter glyph dark on a dark box', js: "(() => { const w = getComputedStyle(document.getElementById('amz')).backgroundColor; const dark = !window.__light(w); return dark && getComputedStyle(document.querySelector('.filter-icon')).filter === 'none' ? 1 : 0; })()" } },
             { shot: 'settled', contrast: true }],
     },
+    // Session 14: LT-1 late content (from the Nov 27 phone-shaped reads of
+    // Amazon search and Airbnb). Each scroll to the end loads the next batch.
+    {
+        id: 'fixture-infinite-scroll', rows: ['LT-1'], fixture: true,
+        actions: [{ wait: 2500 },
+            ...[0, 1, 2, 3, 4].flatMap(() => [{ eval: 'scrollTo(0, document.documentElement.scrollHeight)' }, { wait: 1200 }]),
+            { check: { label: 'LT-1 batches loaded (of 5)', js: '5 - window.__ltBatches.length' } },
+            { check: { label: 'LT-1 low-contrast text on screen in the first 6 frames after each insert (batch-frames)', js: 'window.__ltFrames' } },
+            { check: { label: 'LT-1 low-contrast text below the fold from frame 3 on (batch-frames)', js: 'window.__ltOffFrames' } },
+            { check: { label: 'LT-1 batches still low-contrast 1 s after the insert', js: 'window.__ltLate' } },
+            { check: { label: 'LT-1/AM-5 white buttons on screen in the first 6 frames after each insert (batch-frames)', js: 'window.__ltSlabFrames' } },
+            { eval: 'JSON.stringify(window.__ltBatches)' },
+
+            { shot: 'scrolled-in', contrast: true }],
+    },
+    // Session 14: C12b form fields (SY-1, generic shapes) and AM-5.
+    {
+        id: 'fixture-fields', rows: ['SY-1', 'AM-5'], fixture: true,
+        actions: [{ wait: 2000 },
+            { check: { label: 'SY-1 field text under 4.5:1 on what it shows (f1-f6)', js: "[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : [...document.querySelectorAll('select, input.f6, textarea.f6, a.f5 span:first-child')].filter(e => { const cs = getComputedStyle(e); const own = e.tagName !== 'SELECT' && e.tagName !== 'SPAN' && !e.value; const ps = own ? getComputedStyle(e, '::placeholder') : cs; return window.__cr(ps.color, window.__fill(e)) < (own ? 3 : 4.5); }).length" } },
+            { check: { label: 'SY-1 light fills left on fields and field wrappers', js: "[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : [...document.querySelectorAll('select, .wrap3, a.f5, input.f6, textarea.f6')].filter(e => { const cs = getComputedStyle(e); return window.__light(cs.backgroundColor) || window.__lightStops(cs.backgroundImage); }).length" } },
+            { check: { label: 'AM-5 See options: light wrapper or text under 4.5:1', js: "(() => { if ([document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor))) return 0; const a = document.querySelector('.a-button-text'); const slab = [a, a.parentElement, a.parentElement.parentElement].some(e => window.__light(getComputedStyle(e).backgroundColor)); return (slab ? 1 : 0) + (window.__cr(getComputedStyle(a).color, window.__fill(a)) < 4.5 ? 1 : 0); })()" } },
+            { shot: 'settled', contrast: true }],
+    },
     {
         id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',
         firstInteraction: { open: [{ click: '#toggle' }], close: [{ click: '#toggle' }], early: 60, late: 1000 },

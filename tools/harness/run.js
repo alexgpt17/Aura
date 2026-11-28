@@ -537,6 +537,45 @@ async function lowContrastInPage() {
             controlItems.push({ el: window.__AH.describeNode(el), text: t.data.trim().slice(0, 24), color: hex(fg), fill: hex(fill), ratio: Math.round(cr * 100) / 100 });
         }
     }
+    // Form fields (Session 14, C12b): a <select>'s shown option and an
+    // input's or textarea's value are held to 4.5:1 like control text, a
+    // placeholder (a hint, muted by design) to 3:1, against the fill the
+    // field shows on (its own, a wrapper's, the page's). Reported with the
+    // control text; `field ` marks them.
+    const FIELD_SEL = 'select, textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="password"]';
+    const fields = [];
+    const walkF = root => { root.querySelectorAll(FIELD_SEL).forEach(e => fields.push(e)); root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walkF(e.shadowRoot); }); };
+    walkF(document);
+    for (const f of fields.slice(0, 200)) {
+        const r = f.getBoundingClientRect();
+        if (r.width < 16 || r.height < 12 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+        const cs = getComputedStyle(f);
+        if (cs.visibility !== 'visible' || cs.display === 'none') continue;
+        const chain = chainOf(f);
+        let opacity = 1;
+        chain.forEach(n => { opacity *= parseFloat(getComputedStyle(n).opacity); });
+        if (opacity < 0.1) continue;
+        let text = '', fg = null, min = 4.5;
+        if (f.tagName === 'SELECT') {
+            const o = f.options[f.selectedIndex];
+            text = o ? o.textContent.trim() : '';
+            fg = parse(cs.webkitTextFillColor) || parse(cs.color);
+        } else if (f.value) {
+            text = f.type === 'password' ? '•••' : f.value.slice(0, 24);
+            fg = parse(cs.webkitTextFillColor) || parse(cs.color);
+        } else if (f.placeholder) {
+            const ps = getComputedStyle(f, '::placeholder');
+            text = f.placeholder;
+            fg = parse(ps.webkitTextFillColor) || parse(ps.color);
+            if (fg) fg = { ...fg, a: fg.a * (parseFloat(ps.opacity) || 1) };
+            min = 3;
+        }
+        if (!text || !fg || fg.a < 0.1) continue;
+        checked++;
+        const { fill } = await fillUnder(chain, Math.min(vw - 1, Math.max(0, r.left + Math.min(r.width, 40) / 2)), Math.min(vh - 1, Math.max(0, r.top + r.height / 2)));
+        const cr = ratio(over({ ...fg, a: fg.a * opacity }, fill), fill);
+        if (cr < min) controlItems.push({ el: 'field ' + (f.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(f), text: text.slice(0, 24), color: hex(fg), fill: hex(fill), ratio: Math.round(cr * 100) / 100 });
+    }
     // Icons (Session 13, C12): visible inline <svg> ≤ 48 px. The icon's
     // color is its computed fill, or its stroke when the fill is none
     // (currentColor resolves), weighted by the chain's opacity; under 3:1
@@ -581,7 +620,10 @@ async function lowContrastInPage() {
     const slabItems = [];
     const pageBg = (await fillUnder([document.documentElement, document.body], 1, 1)).fill;
     if (lum(pageBg) < 0.2) {
-        const ctrlSel = 'button, a, label, input[type="button"], input[type="submit"], [role="button"], [role="tab"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"]';
+        // Session 14 (C12b): fields too, and up to two wrappers above a
+        // control (AmazonUI's `span.a-button > span.a-button-inner > a`),
+        // each still tight around it (the area bound below).
+        const ctrlSel = 'button, a, label, input[type="button"], input[type="submit"], [role="button"], [role="tab"], [role="option"], [role="radio"], [role="checkbox"], [role="switch"], ' + FIELD_SEL;
         const ctrls = [];
         const walkC = root => { root.querySelectorAll(ctrlSel).forEach(e => ctrls.push(e)); root.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walkC(e.shadowRoot); }); };
         walkC(document);
@@ -589,7 +631,7 @@ async function lowContrastInPage() {
         for (const c of ctrls.slice(0, 1500)) {
             const cr = c.getBoundingClientRect();
             if (cr.width < 16 || cr.height < 16 || cr.height > 120 || cr.width > vw * 0.98 || cr.bottom <= 0 || cr.top >= vh || cr.right <= 0 || cr.left >= vw) continue;
-            const cand = [c, c.parentElement].concat(Array.from(c.querySelectorAll('*')).filter(e => !e.firstElementChild && !e.textContent.trim()).slice(0, 8));
+            const cand = [c, c.parentElement, c.parentElement && c.parentElement.parentElement].concat(Array.from(c.querySelectorAll('*')).filter(e => !e.firstElementChild && !e.textContent.trim()).slice(0, 8));
             for (const e of cand) {
                 if (!e || seenSlab.has(e)) continue;
                 const er = e.getBoundingClientRect();
@@ -663,7 +705,7 @@ async function runLoad(browser, opts) {
     // AURA_HARNESS_STORAGE_MS simulates a slow storage.local read (a cold
     // extension process); the default is 5 ms, a warm cache.
     const storageDelayMs = process.env.AURA_HARNESS_STORAGE_MS ? Number(process.env.AURA_HARNESS_STORAGE_MS) : undefined;
-    await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
+    await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, insertText: scenario === 'visual', watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
     await ctx.addInitScript({ path: path.join(HERE, 'probe.js') });
     if (themed) for (const s of auraScripts()) await ctx.addInitScript({ content: s });
 
@@ -750,6 +792,7 @@ async function runLoad(browser, opts) {
             }).catch(e => ({ error: String(e.message).slice(0, 200) }));
             const urlBeforeActions = page.url();
             if (site.actions && site.actions.length) await page.evaluate(() => window.__AH.mark && window.__AH.mark('actions')).catch(() => {});
+            const actionsStart = toPage(wallNow());
             for (const act of site.actions || []) {
                 if (act.click) { try { await page.locator(act.click).first().click({ timeout: 3000 }); } catch (e) { res.actionError = (res.actionError || '') + `click ${act.click} failed; `; } }
                 if (act.type) await page.keyboard.type(act.type, { delay: 60 }).catch(() => {});
@@ -783,6 +826,9 @@ async function runLoad(browser, opts) {
             // Back only if an action navigated: on a fixture (no history
             // but about:blank) goBack left the rest of the run, including
             // the load metrics, on a blank page (fixed Session 8).
+            // Session 14: Aura work and frame gaps while the actions ran
+            // (late inserts, menus); compared like the load window.
+            if (site.actions && site.actions.length && page.url() === urlBeforeActions) res.actionsWindow = await page.evaluate(summarizeInPage, { from: actionsStart, to: toPage(wallNow()) }).catch(() => null);
             if (site.actions && site.actions.length && page.url() !== urlBeforeActions) { await page.goBack().catch(() => {}); }
             // Scroll three screens like a thumb flick, then settle.
             await page.evaluate(() => window.__AH.mark && window.__AH.mark('scroll')).catch(() => {});
@@ -797,6 +843,14 @@ async function runLoad(browser, opts) {
                 fs.writeFileSync(path.join(outDir, `${site.id}--${theme}--paint-scrolled${res.rep ? '-' + res.rep : ''}.json`), JSON.stringify(sig));
             } catch (e) {}
             const scrollEnd = toPage(wallNow());
+            // Session 14 (LT-1): text in nodes added after load, per insert,
+            // in its first 12 frames and at 0.5/1/2 s. Waits for the last
+            // insert's 2 s sample when one is still pending.
+            if (themed) {
+                const pend = await page.evaluate(() => window.__AH.insertTextPending ? window.__AH.insertTextPending() : 0).catch(() => 0);
+                if (pend > 0) await sleep(Math.min(pend, 2200));
+                res.insertText = await page.evaluate(() => window.__AH.insertTextSummary ? window.__AH.insertTextSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));
+            }
             if (themed && process.env.AURA_HARNESS_FLASH) res.flash = await page.evaluate(() => window.__AH.flashSummary ? window.__AH.flashSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));
             res.load = await page.evaluate(summarizeInPage, { from: 0, to: nav.load + 5000 });
             // The five longest Aura tasks [start ms, duration ms, kind]: which
@@ -1124,6 +1178,16 @@ function report(results, meta) {
         for (const r of ckRows) for (const [k, v] of Object.entries(r.checks)) L.push(`| ${r.site} | ${r.theme} | ${k} | ${v === 0 ? 0 : '**' + JSON.stringify(v) + '**'} |`);
         L.push('');
     }
+    const itRows = results.filter(r => r.insertText && !r.insertText.error && r.insertText.inserts);
+    if (itRows.length) {
+        L.push('## Late inserts (LT-1): text in nodes added after load, first 12 frames and 0.5 / 1 / 2 s after each insert');
+        L.push('Low = rendered text under 3:1 against the fill behind it. Low frames = (insert, frame) pairs with low text on screen; below the fold = low text anywhere from frame 3 on. 0 passes.');
+        L.push('| Site | Theme | Inserts (text els) | Low frames on screen | Low el×frames | Inserts low in frame 1 | Below the fold, frame 3+ | Low after 0.5 s+ | Last low anywhere (ms after insert) |');
+        L.push('|---|---|---|---|---|---|---|---|---|');
+        for (const r of itRows) { const x = r.insertText; L.push(`| ${r.site} | ${r.theme} | ${x.inserts} (${x.elements}) | ${x.lowFrames ? '**' + x.lowFrames + '**' : 0} | ${x.lowElFrames} | ${x.firstFrameLow} | ${x.offFrames} | ${x.lateLow} | ${x.settleMs} |`); }
+        for (const r of itRows) if (r.insertText.worst.length) L.push(`- ${r.site}/${r.theme}: ` + r.insertText.worst.slice(0, 4).map(w => '`' + w.slice(0, 160) + '`').join('; '));
+        L.push('');
+    }
     const fiRows = results.filter(r => r.firstInteraction);
     if (fiRows.length) {
         L.push('## First interaction (open → close → reopen; the two opens must match)');
@@ -1193,7 +1257,15 @@ function compare(dirA, dirB) {
                 ['Low-contrast text', a.lowContrast && a.lowContrast.low, b.lowContrast && b.lowContrast.low],
                 ['Control text < 4.5:1', a.lowContrast && a.lowContrast.lowControl, b.lowContrast && b.lowContrast.lowControl],
                 ['Icons < 3:1', a.lowContrast && a.lowContrast.lowIcon, b.lowContrast && b.lowContrast.lowIcon],
-                ['Bright slabs', a.lowContrast && a.lowContrast.slab, b.lowContrast && b.lowContrast.slab]);
+                ['Bright slabs', a.lowContrast && a.lowContrast.slab, b.lowContrast && b.lowContrast.slab],
+                ['Late inserts: low frames', a.insertText && a.insertText.lowFrames, b.insertText && b.insertText.lowFrames],
+                ['Late inserts: low el×frames', a.insertText && a.insertText.lowElFrames, b.insertText && b.insertText.lowElFrames],
+                ['Late inserts: below the fold frame 3+', a.insertText && a.insertText.offFrames, b.insertText && b.insertText.offFrames],
+                ['Late inserts: last low ms', a.insertText && a.insertText.settleMs, b.insertText && b.insertText.settleMs]);
+        }
+        if (a.scenario === 'visual' && a.actionsWindow && b.actionsWindow) {
+            rows.push(['Actions: Aura ms', a.actionsWindow.auraMs, b.actionsWindow.auraMs], ['Actions: max Aura task', a.actionsWindow.auraMaxTaskMs, b.actionsWindow.auraMaxTaskMs],
+                ['Actions: max frame gap', a.actionsWindow.frameMaxGapMs, b.actionsWindow.frameMaxGapMs], ['Actions: frame gaps ≥50', a.actionsWindow.frameGapsOver50, b.actionsWindow.frameGapsOver50]);
         }
         if (a.scenario === 'typing' && a.typing && b.typing) {
             rows.push(['Type first 4 s p95', a.typing.first4s.p95, b.typing.first4s.p95], ['Type first 4 s max', a.typing.first4s.max, b.typing.first4s.max],

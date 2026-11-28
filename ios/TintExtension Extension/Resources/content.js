@@ -4096,6 +4096,15 @@
         };
     }
 
+    // Text whose visible color is a forced -webkit-text-fill-color, not
+    // its `color` (Session 14, CG-3 on the light theme): inside a dialog,
+    // menu or drawer sheet the sheet sets the fill to the theme text on
+    // every descendant, so a decision written to `color` alone never
+    // showed (ChatGPT's blue "Chat" link: white picked, black shown, 4.41:1).
+    // Marked by contrastDecision; a transparent fill (gradient text) is
+    // the site's and isn't marked.
+    const contrastFillForced = new WeakSet();
+    const contrastFillWritten = new Set();
     function writeContrastColor(el, picked) {
         // A late text-color fix snaps instead of fading through the site's
         // own `transition: color` (Walmart: 24 elements): the old color
@@ -4103,6 +4112,10 @@
         // come back next frame, as after a probe.
         if (el.style.getPropertyValue('color') !== picked) snapNextWrite(el);
         el.style.setProperty('color', picked, 'important');
+        if (contrastFillForced.has(el)) {
+            el.style.setProperty('-webkit-text-fill-color', picked, 'important');
+            contrastFillWritten.add(el);
+        }
         contrastModified.add(el);
     }
 
@@ -4127,24 +4140,141 @@
     // the growing page (GitHub: 30 of them in one 500 ms task); the end of
     // parsing restarts the full pass, first-screen text first
     // (watchParseEnd).
+    //
+    // A batch bigger than that (Session 14, LT-1: a page of result cards
+    // loaded while scrolling, Amazon 375-3217 elements, Airbnb rows of
+    // 500+) used to wait for the pass, and a pass already running had
+    // collected its elements before the insert: the cards kept the site's
+    // dark text for 1-2 s on the phone. Now what's on or near the screen is
+    // decided in the next animation frame, before it paints, within
+    // ADDED_CONTRAST_SYNC_MS, and the rest (cards below the fold, which
+    // scroll in next) in slices right after, each within SLICE_BUDGET_MS,
+    // newest batch first. On dark themes the light-surface step runs on
+    // the added nodes first (AM-5). Small batches are decided here, as
+    // before, within the same budget. A node appended together with its
+    // container counts once.
     const FAST_CONTRAST_MAX_ELEMENTS = 300;
+    const ADDED_CONTRAST_MAX = 8000;
+    const ADDED_CONTRAST_SYNC_MS = 12;
+    const ADDED_CONTRAST_NEAR_VH = 1.5;
     let fullPassCollected = false;
+    let addedQueue = [];
+    let addedContrastTimer = 0;
     function contrastAddedNodes(records) {
         if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || !H.effectiveBackground || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
-        const els = [];
-        for (let r = 0; r < records.length; r++) {
-            const rec = records[r];
-            if (rec.type !== 'childList') continue;
-            for (let n = 0; n < rec.addedNodes.length; n++) {
-                const node = rec.addedNodes[n];
-                if (node.nodeType !== 1 || !node.isConnected || isOwnNode(node)) continue;
-                els.push(node);
-                const inner = node.getElementsByTagName('*');
-                if (els.length + inner.length > FAST_CONTRAST_MAX_ELEMENTS) return;
-                for (let k = 0; k < inner.length; k++) els.push(inner[k]);
-            }
+        const els = H.collectAddedElements
+            ? H.collectAddedElements(records, node => !node.isConnected || isOwnNode(node), ADDED_CONTRAST_MAX)
+            : null;
+        if (!els) return;
+        if (els.length <= FAST_CONTRAST_MAX_ELEMENTS) {
+            // The text is decided here in full, as before; the light-surface
+            // step within the budget, which starts after the first read has
+            // laid out the new nodes (that read alone used the budget up on
+            // Amazon). Surfaces left are cleared from the queue, and their
+            // text decided again after.
+            if (!els.length) return;
+            void els[0].getBoundingClientRect();
+            const lit = brightAdded(els, performance.now() + ADDED_CONTRAST_SYNC_MS / 2);
+            fastContrast(els);
+            if (lit < els.length) queueAddedContrast(els.slice(lit), els.filter(hasOwnText), []);
+            return;
         }
-        fastContrast(els);
+        // A big batch is decided in the next animation frame, before its
+        // style and layout: the first read lays out the new cards, which
+        // forced at the end of the site's task made that task long
+        // (80 ms at phone speed) and was wasted when the site changed
+        // the page again before the frame. In the frame it is the
+        // frame's own layout, on the DOM that frame paints.
+        for (let i = 0; i < els.length; i++) addedBigBatch.push(els[i]);
+        if (!addedBigFrame) addedBigFrame = requestAnimationFrame(() => safePass(decideAddedBatch));
+    }
+
+    let addedBigBatch = [];
+    let addedBigFrame = 0;
+    function decideAddedBatch() {
+        addedBigFrame = 0;
+        const seen = new Set();
+        const els = addedBigBatch.filter(el => el.isConnected && !seen.has(el) && seen.add(el));
+        addedBigBatch = [];
+        if (!els.length || !currentTheme || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
+        const split = H.splitAddedByViewport(els, el => el.getBoundingClientRect(), window.innerHeight || 800, ADDED_CONTRAST_NEAR_VH, hasOwnText);
+        const deadline = performance.now() + ADDED_CONTRAST_SYNC_MS;
+        // Light surfaces first: text on a card that clears is decided on
+        // the theme, as the pass decides it (one change, not two).
+        const lit = brightAdded(split.now, deadline);
+        const done = lit < split.now.length ? 0 : fastContrast(split.now, deadline);
+        // Text left from any batch goes ahead of the wrappers left.
+        const rest = split.now.slice(done);
+        queueAddedContrast(split.now.slice(lit).concat(split.later), rest.filter(hasOwnText).concat(split.later.slice(0, split.laterText)), rest.filter(el => !hasOwnText(el)).concat(split.later.slice(split.laterText)));
+    }
+
+    function hasOwnText(el) {
+        for (let n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && n.data.trim()) return true;
+        return false;
+    }
+
+    // AM-5 (Session 14): the pass's light-surface step for added nodes, on
+    // dark themes. A late card's white button (Amazon's "See options", a
+    // white `span.a-button` around a link) kept its fill, under the
+    // theme's link color, until a pass reached it: seconds on a page that
+    // mutates as much as Amazon's. Returns how many were visited.
+    function brightAdded(els, deadline) {
+        if (!els.length || H.isThemeBackgroundLight(currentTheme.background || '#121212')) return els.length;
+        const { vh, vw } = passViewport();
+        const cards = new WeakMap();
+        let i = 0;
+        for (; i < els.length; i++) {
+            if (deadline && (i & 15) === 15 && performance.now() >= deadline) break;
+            safeVisit(el => visitBrightElement(el, vh, vw, cards), els[i]);
+        }
+        discardOwnMutationRecords();
+        return i;
+    }
+
+    // One entry per batch. Every batch's light surfaces and text, newest
+    // batch first, go before any batch's wrappers: on a feed the newest is
+    // where the page is being scrolled to (LT-1 at phone speed: a page of
+    // cards prefetched three screens down waited behind the last batch's
+    // wrappers and was scrolled into view still dark), and an older
+    // batch's text must not wait behind a newer batch's wrappers (Amazon:
+    // 246 text elements behind 1,916 wrappers).
+    function queueAddedContrast(bright, text, other) {
+        if (!bright.length && !text.length && !other.length) return;
+        addedQueue.push({ bright, text, other });
+        if (!addedContrastTimer) addedContrastTimer = setTimeout(addedContrastSlice, 0);
+    }
+
+    // Never while typing: what's left waits for the pass, as before.
+    function addedContrastSlice() {
+        addedContrastTimer = 0;
+        if (!currentTheme || isUserTyping() || isActiveSplitTheme(currentTheme)) { addedQueue = []; return; }
+        const deadline = performance.now() + SLICE_BUDGET_MS;
+        while (performance.now() < deadline) {
+            let b = null;
+            for (let i = addedQueue.length - 1; i >= 0 && !b; i--) if (addedQueue[i].bright.length || addedQueue[i].text.length) b = addedQueue[i];
+            if (b) {
+                if (b.bright.length) {
+                    const list = b.bright.filter(el => el.isConnected);
+                    const lit = safePass(() => brightAdded(list, deadline));
+                    b.bright = lit == null ? [] : list.slice(lit);
+                    if (b.bright.length) break;
+                    continue;
+                }
+                const list = b.text.filter(el => el.isConnected);
+                const done = safePass(() => fastContrast(list, deadline));
+                b.text = done == null ? [] : list.slice(done);
+                if (b.text.length) break;
+                continue;
+            }
+            for (let i = addedQueue.length - 1; i >= 0 && !b; i--) if (addedQueue[i].other.length) b = addedQueue[i];
+            if (!b) break;
+            const list = b.other.filter(el => el.isConnected);
+            const done = safePass(() => fastContrast(list, deadline));
+            b.other = done == null ? [] : list.slice(done);
+            if (b.other.length) break;
+        }
+        addedQueue = addedQueue.filter(b => b.bright.length || b.text.length || b.other.length);
+        if (addedQueue.length) addedContrastTimer = setTimeout(addedContrastSlice, 0);
     }
 
     // Buttons in nodes the site just added are settled here too, before
@@ -4338,27 +4468,35 @@
     }
     const animatedContrastAt = new WeakMap();
 
-    function fastContrast(els) {
-        if (!els.length) return;
+    // Decides `els` in order (all of them, or until `deadline`), then
+    // writes: a write before the next decision would cost a style recalc
+    // per write. Returns how many were decided.
+    function fastContrast(els, deadline) {
+        if (!els.length) return 0;
         const themeBg = H.parseHexColor && H.parseHexColor(currentTheme.background);
-        if (!themeBg) return;
+        if (!themeBg) return els.length;
         const bgCache = new WeakMap();
         const dupCache = new WeakMap();
         const out = [];
-        for (let i = 0; i < els.length; i++) {
-            const el = els[i];
-            let picked = null;
-            try { picked = contrastDecision(el, bgCache, dupCache); } catch (e) {}
-            if (picked == null) continue;
-            const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
-            if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) continue;
-            out.push(el, picked);
-        }
-        for (let i = 0; i < out.length; i += 2) {
-            try { writeContrastColor(out[i], out[i + 1]); } catch (e) {}
+        let i = 0;
+        withAnimatedIndex(() => {
+            for (; i < els.length; i++) {
+                if (deadline && (i & 15) === 15 && performance.now() >= deadline) break;
+                const el = els[i];
+                let picked = null;
+                try { picked = contrastDecision(el, bgCache, dupCache); } catch (e) {}
+                if (picked == null) continue;
+                const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
+                if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) continue;
+                out.push(el, picked);
+            }
+        });
+        for (let k = 0; k < out.length; k += 2) {
+            try { writeContrastColor(out[k], out[k + 1]); } catch (e) {}
         }
         // Our writes must not come back as the next batch.
         if (out.length) discardOwnMutationRecords();
+        return i;
     }
 
     function isOwnNode(node) {
@@ -4484,6 +4622,10 @@
             const wait = runningBackgroundTransitionMs(el);
             if (wait > 0) { recheckContrastLater(el, wait); return null; }
         }
+        const fillColor = style.webkitTextFillColor;
+        const fillParsed = fillColor && fillColor !== style.color ? H.parseCssRgb(fillColor) : null;
+        if (fillParsed && fillParsed.a > 0) contrastFillForced.add(el);
+        else contrastFillForced.delete(el);
         return picked;
     }
 
@@ -4503,12 +4645,37 @@
         }
         return false;
     }
+    // One document-wide read of the running animations for a run of
+    // decisions (fastContrast, Session 14): each dark text element walked
+    // up to 8 ancestors calling getAnimations() on each, the same ones card
+    // after card, most of the cost of deciding a page of result cards
+    // (LT-1). Animations of pseudo-elements are left out, as
+    // Element.getAnimations() leaves them out.
+    let animatedIndex = null;
+    const NO_ANIMATIONS = [];
+    function withAnimatedIndex(fn) {
+        let anims = NO_ANIMATIONS;
+        try { anims = document.getAnimations ? document.getAnimations() : NO_ANIMATIONS; } catch (e) {}
+        const index = new Map();
+        for (let i = 0; i < anims.length; i++) {
+            const a = anims[i];
+            const fx = a.effect;
+            if (a.playState !== 'running' || !fx || !fx.target || fx.pseudoElement) continue;
+            let list = index.get(fx.target);
+            if (!list) index.set(fx.target, list = []);
+            list.push(a);
+        }
+        animatedIndex = index;
+        try { return fn(); } finally { animatedIndex = null; }
+    }
+
     function runningBackgroundTransitionMs(el, prop) {
         const re = prop || BACKGROUND_TRANSITION;
         let longest = 0;
         for (let n = el, d = 0; n && n.nodeType === 1 && d < 8; n = n.parentElement, d++) {
             let anims;
-            try { anims = n.getAnimations ? n.getAnimations() : []; } catch (e) { continue; }
+            if (animatedIndex) anims = animatedIndex.get(n) || NO_ANIMATIONS;
+            else try { anims = n.getAnimations ? n.getAnimations() : []; } catch (e) { continue; }
             for (let i = 0; i < anims.length; i++) {
                 const a = anims[i];
                 if (a.playState !== 'running') continue;
@@ -5065,12 +5232,20 @@
     // control, whose look is still a fill: tabs and options (Airbnb's
     // category chips, a[role=tab]), pressed toggles, labels that act as a
     // choice box (booking.com's 5…1 rating boxes).
+    // C12b (Session 14, SY-1): form fields. The sheet clears a field's fill
+    // and gives it the theme's text, but a light gradient on the field (old
+    // form kits: white to #f6f6f6) or a white wrapper the other steps left
+    // kept the white under that text (white on white).
     const SLAB_ROLES = { tab: 1, option: 1, menuitemradio: 1, menuitemcheckbox: 1, radio: 1 };
+    const SLAB_FIELD_TYPES = { '': 1, text: 1, search: 1, email: 1, tel: 1, url: 1, number: 1, password: 1, date: 1 };
     function isSlabControlElement(el) {
+        const tag = el.tagName;
+        if (tag === 'SELECT' || tag === 'TEXTAREA') return true;
+        if (tag === 'INPUT') return !!SLAB_FIELD_TYPES[(el.getAttribute('type') || '').toLowerCase()];
         const role = el.getAttribute('role');
         if (role && SLAB_ROLES[role]) return true;
         if (el.hasAttribute('aria-pressed')) return true;
-        return el.tagName === 'LABEL';
+        return tag === 'LABEL';
     }
 
     // C12 readability (Session 13, X-21, TG-4, AM-4, BK-2, CG-3). On a dark
@@ -7491,6 +7666,10 @@
             try { el.style.removeProperty('color'); } catch (e) {}
         });
         contrastModified.clear();
+        contrastFillWritten.forEach(el => {
+            try { el.style.removeProperty('-webkit-text-fill-color'); } catch (e) {}
+        });
+        contrastFillWritten.clear();
         shellModified.forEach(el => {
             try {
                 el.style.removeProperty('background-color');
@@ -8294,7 +8473,7 @@
                     // no DOM work.
                     DBG?.mutations(mutationsList);
                     if (layerPaints.size) repairRewrittenLayerPaints(mutationsList);
-                    contrastAddedNodes(mutationsList);
+                    safePass(() => contrastAddedNodes(mutationsList));
                     safePass(() => settleAddedButtons(mutationsList));
                     safePass(() => settleRevealedLayers(mutationsList));
                     safePass(() => settleAddedSurfaces(mutationsList));

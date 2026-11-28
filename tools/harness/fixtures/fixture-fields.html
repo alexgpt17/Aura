@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Form fields fixture</title>
+<!--
+  C12b (Session 14): form fields and button-shaped links that keep a light
+  fill on a dark theme with the theme's text or link color on it.
+    - SY-1 (account.sony.com recovery, IMG_0849/0850, Nov 25): the
+      date-of-birth dropdowns stay white with pale mint text (the theme's
+      link color). The page is behind the user's reset email, so it isn't
+      read; these are the generic shapes a white dropdown takes:
+        f1  native <select> with an authored white fill and gray text
+        f2  <select> appearance:none, `background: #fff url(arrow) …`
+        f3  a transparent <select> in a white rounded wrapper (+ ::after ▼)
+        f4  <select> whose white comes from a gradient (old form kits)
+        f5  a custom dropdown: a link styled as a field (white, bordered)
+        f6  text <input> and <textarea> filled white, with placeholders
+      plus Sony's page parts to compare with Aura off: the skip link
+      ("Go to Content") and the disabled "Continue".
+    - AM-5 (Amazon search, "See options", IMG_0861/0862): AmazonUI's
+      secondary button, `span.a-button` (white via a token, #888c8c
+      border, rounded) > `span.a-button-inner` > `a.a-button-text`. The
+      sheet gives the link the theme's link color, the white span stays.
+      Rules are AmazonUI's mobile CSS (Nov 27).
+  Checks (dark themes): field and button text under 4.5:1 against the fill
+  it shows on; light neutral fills left on fields and button wrappers.
+-->
+<style>
+  :root { --__dChw-LwPaMXsPxT: #fff; }
+  html, body { margin: 0; background: #fff; color: #333; font: 16px -apple-system, system-ui, sans-serif; }
+  main { padding: 16px; display: grid; gap: 14px; }
+  .skip { position: absolute; top: 8px; left: 8px; padding: 6px 12px; border: 1px solid #333; background: transparent; color: #333; }
+  h1 { font-size: 22px; text-align: center; margin: 48px 0 8px; }
+  label { display: block; margin-bottom: 4px; color: #333; }
+  .row { display: flex; gap: 8px; }
+  select, input, textarea { font: inherit; }
+  select.f1 { background-color: #fff; color: #555; border: 1px solid #ccc; height: 44px; padding: 0 8px; flex: 1; }
+  select.f2 { -webkit-appearance: none; appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23222'/%3E%3C/svg%3E") no-repeat right 10px center; color: #555; border: 1px solid #ccc; height: 44px; padding: 0 28px 0 8px; flex: 1; }
+  .wrap3 { position: relative; flex: 1; background: #fff; border-radius: 2px; border: 1px solid #ccc; }
+  .wrap3::after { content: "\25BC"; position: absolute; right: 10px; top: 12px; font-size: 12px; color: #222; pointer-events: none; }
+  select.f3 { -webkit-appearance: none; appearance: none; background: transparent; border: 0; width: 100%; height: 44px; padding: 0 28px 0 8px; color: #555; }
+  select.f4 { -webkit-appearance: none; appearance: none; background-image: linear-gradient(#fff, #f6f6f6); color: #555; border: 1px solid #bbb; height: 44px; padding: 0 8px; flex: 1; }
+  a.f5 { display: flex; justify-content: space-between; align-items: center; height: 42px; padding: 0 10px; background: #fff; border: 1px solid #ccc; border-radius: 3px; color: #555; text-decoration: none; flex: 1; }
+  input.f6, textarea.f6 { background: #fff; color: #222; border: 1px solid #ccc; padding: 10px; box-sizing: border-box; width: 100%; }
+  input.f6::placeholder, textarea.f6::placeholder { color: #999; }
+  .continue { height: 44px; border: 0; background: #4a5fd0; color: #fff; font-weight: 700; }
+  .continue:disabled { opacity: .45; }
+  /* AmazonUI (mobile) */
+  .a-button { border-radius: .3rem; border-width: .1rem; background-color: var(--__dChw-LwPaMXsPxT, #fff); border-color: var(--__dChw-LwPaMXsTxp, #888c8c); display: block; padding: 0; text-align: center; text-decoration: none !important; vertical-align: middle; cursor: pointer; border-style: solid; }
+  .a-button-inner { position: relative; display: block; height: 100%; overflow: hidden; border-radius: .2rem; }
+  .a-button-text { display: block; padding: 11px 15px; margin: 0; font-size: 16px; line-height: 20px; text-align: center; background-color: transparent; border: 0; outline: 0; }
+  a.a-button-text { width: 100%; height: 100%; box-sizing: border-box; }
+  .a-button .a-button-text { color: #0f1111; }
+  .card { display: flex; gap: 12px; border: 1px solid #f5f5f5; padding: 8px; }
+  .card .img { width: 120px; height: 120px; background: #ddd; }
+  .card .info { flex: 1; display: grid; gap: 6px; align-content: start; }
+  .card .t { color: #0f1111; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Go to Content</a>
+<h1>Recover Your Account</h1>
+<main id="main">
+  <div><label for="m1">What is your date of birth?</label>
+    <div class="row">
+      <select id="m1" class="f1"><option>Month</option><option>January</option></select>
+      <select class="f2"><option>Day</option><option>1</option></select>
+      <div class="wrap3"><select class="f3"><option>Year</option><option>1990</option></select></div>
+    </div>
+  </div>
+  <div class="row">
+    <select class="f4"><option>Date of Birth</option><option>Email</option></select>
+    <a class="f5" href="#method"><span>Select a method</span><span aria-hidden="true">&#9662;</span></a>
+  </div>
+  <input class="f6" type="text" placeholder="Sign-in ID (email address)" value="">
+  <textarea class="f6" rows="2" placeholder="Notes"></textarea>
+  <button class="continue" disabled>Continue</button>
+  <div class="card">
+    <div class="img"></div>
+    <div class="info">
+      <span class="t">WELLlife Covid-19/Flu A&amp;B Home Test</span>
+      <span class="a-button a-button-base" id="a-autoid-6"><span class="a-button-inner"><a href="#p1" class="a-button-text" role="link">See options</a></span></span>
+    </div>
+  </div>
+</main>
+<script>
+  window.__rgb = function (s) { var c = document.createElement('canvas'); c.width = c.height = 1; var x = c.getContext('2d'); x.fillStyle = s; x.fillRect(0, 0, 1, 1); var d = x.getImageData(0, 0, 1, 1).data; return d[3] ? [d[0], d[1], d[2], d[3] / 255] : null; };
+  window.__light = function (s) { var c = window.__rgb(s); return !!c && c[3] >= .5 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) <= 40 && (c[0] + c[1] + c[2]) / 3 > 190; };
+  window.__lightStops = function (img) { return (img.match(/rgba?\([^)]*\)|oklch\([^)]*\)/g) || []).filter(function (s) { return !/,\s*0(\.0+)?\)$/.test(s) && window.__light(s); }).length; };
+  window.__lum = function (s) { var c = window.__rgb(s) || [0, 0, 0]; var f = function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  window.__cr = function (a, b) { var x = window.__lum(a), y = window.__lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  // What a field shows its text on: its own fill (or its gradient's first
+  // stop), else the nearest ancestor's, else the page's.
+  window.__fill = function (el) {
+    for (var e = el; e; e = e.parentElement) {
+      var cs = getComputedStyle(e), c = window.__rgb(cs.backgroundColor);
+      var stop = (cs.backgroundImage.match(/rgba?\([^)]*\)/) || [])[0];
+      if (stop && window.__rgb(stop) && window.__rgb(stop)[3] >= .5) return stop;
+      if (c && c[3] >= .5) return cs.backgroundColor;
+    }
+    return getComputedStyle(document.documentElement).backgroundColor;
+  };
+</script>
+</body>
+</html>

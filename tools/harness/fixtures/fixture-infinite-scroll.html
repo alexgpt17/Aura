@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infinite scroll fixture</title>
+<!--
+  LT-1 (Session 14), from phone-shaped reads of amazon.com search and
+  airbnb.com (iPhone 15 Pro, dark scheme, P3, Nov 27) and IMG_0861/0862:
+  result cards that load while scrolling show the site's dark text
+  (#0F1111, #222) on the theme for 1-2 s. The added-text fast path gave
+  up on any batch over 300 elements, so a page of cards waited for the
+  debounced pass; on Amazon a pass already running had collected its
+  elements before the insert, so the cards waited for the one after it.
+  Live batches: Amazon 375, 448 and 3217 elements; Airbnb rows of
+  520-534 (12 cards) and 1989.
+  Here, as the page scrolls near its end, batches in turn:
+    A  16 Amazon cards in one wrapper set with innerHTML (~1100 elements)
+    B  a row of 12 Airbnb cards, appended one by one in one task (~450)
+    C  re-render: the last Amazon group replaced by a copy plus 4 cards
+    D  10 Amazon cards prefetched 3 screens below the viewport
+    E  2 Amazon cards (under the old cap; themed in frame 1 on S13 too)
+  Checks: per batch, rendered text under 3:1 against the fill behind it:
+  on screen in each of the first 6 frames (batch-frames: what the insert
+  paints); anywhere from frame 3 on (text below the fold must be done
+  before it can be scrolled to); and anywhere at 1 s. AM-5 (Session 14):
+  each Amazon card has AmazonUI's white "See options" button; on a dark
+  page, a white one on screen in the first 6 frames counts (slab-frames).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #0f1111; font: 14px "Amazon Ember", -apple-system, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 10; background: #232f3e; color: #fff; padding: 10px 12px; }
+  header input { width: 100%; box-sizing: border-box; border: 0; border-radius: 8px; padding: 8px; background: #fff; color: #0f1111; }
+  .s-result-item { padding: 4px; }
+  .puis-card-container { position: relative; display: flex; border: 1px solid #f5f5f5; border-radius: 8px; overflow: hidden; }
+  .s-product-image-container { position: relative; width: 152px; min-height: 260px; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .s-product-image-container .img { width: 136px; height: 120px; background: #ddd; }
+  .puis-status-badge-container { position: absolute; top: 0; left: 0; background: #f8f8f8; padding: 2px 4px; }
+  .rio-badge-label { background: #d14900; color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 12px; }
+  .s-info { flex: 1; padding: 8px; }
+  .a-link-normal { color: #2162a1; text-decoration: none; display: block; }
+  .a-text-normal { color: #0f1111; }
+  .a-color-secondary { color: #565959; }
+  .a-size-mini { font-size: 12px; }
+  .a-price { font-size: 22px; color: #0f1111; }
+  .a-price sup { font-size: 12px; }
+  .deal { display: inline-block; background: #cc0c39; color: #fff; padding: 2px 6px; border-radius: 2px; font-size: 12px; }
+  .save { display: inline-block; background: #7fda69; color: #0f1111; padding: 1px 4px; font-size: 12px; }
+  .a-text-strike { text-decoration: line-through; color: #565959; }
+  .a-color-base { color: #0f1111; }
+  .prime-link { color: #2162a1; }
+  .a-text-bold { font-weight: 700; }
+  .a-color-success { color: #007600; }
+  .row { display: flex; gap: 12px; overflow-x: auto; padding: 12px; }
+  .abnb-card { position: relative; flex: 0 0 167px; border-radius: 20px; color: #222; }
+  .abnb-img { position: relative; height: 158px; border-radius: 20px; background: #ddd; overflow: hidden; }
+  .abnb-pill { position: absolute; top: 12px; left: 12px; background: rgba(255,255,255,.8); backdrop-filter: blur(32px); border-radius: 14px; padding: 4px 8px; font-size: 12px; color: #222; }
+  .abnb-title { margin-top: 8px; font-weight: 600; color: #222; }
+  .abnb-sub { color: #6c6c6c; font-size: 13px; }
+  .abnb-price { color: #6c6c6c; font-size: 13px; display: flex; gap: 4px; }
+  .abnb-price .p { color: #222; text-decoration: underline; }
+  h2 { padding: 12px 12px 0; margin: 0; font-size: 18px; color: #222; }
+  #end { height: 40px; }
+  /* AmazonUI (mobile): AM-5's "See options" */
+  .a-button { border-radius: .3rem; border: .1rem solid #888c8c; background-color: var(--__dChw-LwPaMXsPxT, #fff); display: block; text-align: center; }
+  .a-button-inner { position: relative; display: block; height: 100%; overflow: hidden; border-radius: .2rem; }
+  a.a-button-text { display: block; padding: 6px 11px; color: #0f1111; text-decoration: none; }
+</style>
+</head>
+<body>
+<header><input id="q" value="covid test" aria-label="Search Amazon"></header>
+<main id="list"></main>
+<div id="end"></div>
+<script>
+  var n = 0;
+  function amzCard() {
+    var i = ++n;
+    return '<div class="s-result-item s-asin" data-asin="B0' + i + '"><div class="puis-card-container s-card-container">'
+      + '<div class="s-product-image-container"><div class="puis-status-badge-container"><span class="rio-badge-label">Best Seller</span></div>'
+      + '<a class="a-link-normal s-faceout-link" href="#p' + i + '"><div class="img"></div></a></div>'
+      + '<div class="s-info"><div class="a-row a-spacing-micro"><span class="a-color-secondary a-size-mini">Sponsored</span></div>'
+      + '<h2 class="a-size-base"><a class="a-link-normal a-text-normal" href="#p' + i + '"><span>WELLlife Covid-19/Flu A&amp;B Home Test ' + i + ', 3-in-1 Antigen Rapid Test</span></a></h2>'
+      + '<div class="a-row"><span class="a-size-mini a-color-base">4.8</span> <i class="a-icon a-icon-star-mini"><span class="a-icon-alt">4.8 out of 5 stars</span></i> <span class="a-size-mini a-color-secondary">(25)</span></div>'
+      + '<div class="a-row"><span class="a-size-mini a-color-secondary">3K+ bought in past month</span></div>'
+      + '<div class="a-row"><span class="deal">Black Friday Deal</span></div>'
+      + '<div class="a-row"><a class="a-link-normal" href="#p' + i + '"><span class="a-price"><span class="a-price-symbol">$</span><span class="a-price-whole">12</span><sup class="a-price-fraction">61</sup></span></a> <span class="a-color-secondary">($6.31/count)</span></div>'
+      + '<div class="a-row"><span class="a-color-secondary">Typical price: <span class="a-text-strike">$14.84</span></span></div>'
+      + '<div class="a-row"><span class="save">Save 10%</span> <span class="a-color-base">with coupon</span></div>'
+      + '<div class="a-row"><a class="prime-link" href="#prime">Join Prime</a> <span class="a-color-base">to get FREE delivery</span> <span class="a-text-bold">Tomorrow, Nov 28</span></div>'
+      + '<div class="a-row"><span class="a-color-base">Or Non-members get FREE delivery</span> <span class="a-text-bold">Wed, Dec 2</span></div>'
+      + '<div class="a-row"><span class="a-color-success a-size-mini">FSA or HSA eligible</span></div>'
+      + '<div class="a-row"><span class="a-button a-button-base"><span class="a-button-inner"><a href="#p' + i + '" class="a-button-text" role="link">See options</a></span></span></div>'
+      + '</div></div></div>';
+  }
+  function abnbCard() {
+    var i = ++n;
+    var c = document.createElement('div');
+    c.className = 'abnb-card';
+    c.setAttribute('role', 'group');
+    c.innerHTML = '<a href="#r' + i + '" aria-label="Listing ' + i + '"></a><div class="abnb-img"><div class="abnb-pill"><span>Guest favorite</span></div></div>'
+      + '<div class="abnb-title">Apartment in Downtown San Diego ' + i + '</div><div class="abnb-sub"><span>2 beds</span> · <span>Jan 29 - 31</span></div>'
+      + '<div class="abnb-price"><span class="p">$412</span><span>for 2 nights</span> <span>· ★ 4.92</span></div>';
+    return c;
+  }
+  var list = document.getElementById('list');
+  function group(cards) { var g = document.createElement('section'); g.className = 'group'; g.innerHTML = cards; return g; }
+  var first = '';
+  for (var k = 0; k < 5; k++) first += amzCard();
+  list.appendChild(group(first));
+
+  // Per batch, the rendered text in it that reads under 3:1 against the
+  // first opaque fill behind it, in each of the first 6 frames.
+  function rgb(s) { var m = String(s).match(/[\d.]+/g); return m ? m.map(Number) : null; }
+  function lum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
+  function fill(el) {
+    for (var e = el; e; e = e.parentElement) { var b = rgb(getComputedStyle(e).backgroundColor); if (b && (b.length < 4 || b[3] >= 0.5)) return b; }
+    return [255, 255, 255];
+  }
+  function lowIn(roots, onScreen) {
+    var low = 0;
+    roots.forEach(function (r) {
+      if (!r.isConnected) return;
+      [r].concat([].slice.call(r.querySelectorAll('*'))).forEach(function (e) {
+        var own = [].some.call(e.childNodes, function (t) { return t.nodeType === 3 && /\S/.test(t.data); });
+        if (!own || !e.getClientRects().length) return;
+        if (onScreen) { var r = e.getBoundingClientRect(); if (r.bottom <= 0 || r.top >= innerHeight) return; }
+        var cs = getComputedStyle(e), fg = rgb(cs.color);
+        if (!fg || (fg.length > 3 && fg[3] < 0.3) || cs.visibility === 'hidden') return;
+        var a = lum(fg), b = lum(fill(e));
+        if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3) low++;
+      });
+    });
+    return low;
+  }
+  window.__ltFrames = 0;
+  window.__ltLate = 0;
+  window.__ltOffFrames = 0;
+  window.__ltSlabFrames = 0;
+  function slabsIn(roots) {
+    var n = 0;
+    roots.forEach(function (r) {
+      if (!r.isConnected) return;
+      [].forEach.call(r.querySelectorAll('.a-button'), function (b) {
+        var rr = b.getBoundingClientRect();
+        if (!rr.height || rr.bottom <= 0 || rr.top >= innerHeight) return;
+        var c = rgb(getComputedStyle(b).backgroundColor);
+        if (c && (c.length < 4 || c[3] >= 0.5) && lum(c) > 0.6) n++;
+      });
+    });
+    return n;
+  }
+  window.__ltBatches = [];
+  function follow(name, roots) {
+    var rec = { name: name, els: roots.reduce(function (a, r) { return a + 1 + r.getElementsByTagName('*').length; }, 0), frames: [], seen: [] };
+    window.__ltBatches.push(rec);
+    var f = 0, t0 = performance.now();
+    rec.at = Math.round(t0);
+    // Registered after the observers' callbacks (one microtask later), so
+    // the sample comes after Aura's own frame callback: the frame paints
+    // after all of them.
+    queueMicrotask(function () { requestAnimationFrame(function tick() {
+      var low = lowIn(roots), vis = lowIn(roots, true), slab = slabsIn(roots);
+      rec.frames.push(low);
+      rec.seen.push(vis);
+      (rec.slabs = rec.slabs || []).push(slab);
+      if (slab && document.documentElement && lum(rgb(getComputedStyle(document.body).backgroundColor)) < 0.2) window.__ltSlabFrames++;
+      if (vis) window.__ltFrames++;
+      if (low && f >= 2) window.__ltOffFrames++;
+      if (++f < 6) requestAnimationFrame(tick);
+    }); });
+    setTimeout(function () { var low = lowIn(roots); rec.late = low; window.__ltLate += low ? 1 : 0; }, 1000);
+  }
+  var step = 0, busy = false;
+  var batches = [
+    function A() { var cards = ''; for (var i = 0; i < 16; i++) cards += amzCard(); var g = group(cards); list.appendChild(g); follow('A innerHTML x16', [g]); },
+    function B() {
+      var h = document.createElement('h2'); h.textContent = 'Popular homes in San Diego'; list.appendChild(h);
+      var row = document.createElement('div'); row.className = 'row'; list.appendChild(row);
+      var roots = [h];
+      for (var i = 0; i < 12; i++) { var c = abnbCard(); row.appendChild(c); roots.push(c); }
+      follow('B row x12', roots);
+    },
+    function C() {
+      var gs = list.querySelectorAll('section.group'), last = gs[gs.length - 1];
+      var more = ''; for (var i = 0; i < 4; i++) more += amzCard();
+      var g = group(last.innerHTML + more);
+      list.replaceChild(g, last);
+      follow('C re-render', [g]);
+    },
+    function D() {
+      var spacer = document.createElement('div'); spacer.style.height = (innerHeight * 3) + 'px'; list.appendChild(spacer);
+      var cards = ''; for (var i = 0; i < 10; i++) cards += amzCard(); var g = group(cards); list.appendChild(g); follow('D prefetch x10', [g]);
+    },
+    function E() { var g = group(amzCard() + amzCard()); list.appendChild(g); follow('E small x2', [g]); },
+  ];
+  function maybeLoad() {
+    if (busy || step >= batches.length) return;
+    if (scrollY + innerHeight < document.documentElement.scrollHeight - innerHeight * 1.2) return;
+    busy = true;
+    batches[step++]();
+    setTimeout(function () { busy = false; maybeLoad(); }, 400);
+  }
+  addEventListener('scroll', maybeLoad, { passive: true });
+  window.__ltNext = function () { if (step < batches.length) { busy = true; batches[step++](); setTimeout(function () { busy = false; }, 400); } };
+</script>
+</body>
+</html>
