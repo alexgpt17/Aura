@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Amazon.com : nike hat</title>
+<!--
+  amazon.com mobile ☰ menu (AM-6, Nov 28 phone check, IMG_0868-0870), read
+  live in Playwright (iPhone 15 Pro, Chromium 1243, dark scheme, P3), Aura
+  off vs S13 vs S14, Session 15:
+    - #hmenu-container: fixed, z-index 100000, visibility hidden until
+      .hmenu-visible. Inside: #hmenu-canvas-background (absolute, full
+      screen, rgba(0,0,0,.8), opacity via .hmenu-opaque / .hmenu-transparent,
+      `transition: opacity`) and #hmenu-canvas (fixed, 314 px, white,
+      translateX(-100%) until .hmenu-translateX, `transition: transform`
+      while .hmenu-transition). The close X sits right of the canvas,
+      inside it, so it slides with it.
+    - Open: one task adds .hmenu-visible + the transition and open classes;
+      the content rows arrive ~80 ms later. When the slide ends
+      (transitionend) Amazon drops .hmenu-transition.
+    - Close (X): .hmenu-translateX-left + .hmenu-transparent; on
+      transitionend Amazon drops .hmenu-visible (Aura off: 280 ms later).
+    - Aura on (S13 and S14): the close's class flip re-probes the tracked
+      root; the probe's data-aura-notrans (`transition: none`) cancelled the
+      running slide, so transitionend never fired, .hmenu-visible stayed,
+      and the transparent backdrop (opacity 0, still hit-testable) sat over
+      the ☰ with the X at its left edge: IMG_0870, menu can't reopen.
+    - Tapped soon after load at 4× CPU, the canvas and backdrop stayed
+      transparent (sheet-stripped, no pass yet) for the whole open: 0868.
+  Here the menu is built on the first open (the phone's "takes a few
+  seconds to load in"), after the first pass. The page drives itself:
+  open at 1.6 s, close at 3.4 s, reopen at 5.0 s by a tap at the ☰ (whatever
+  is on top gets it), close again at 6.6 s. Samplers register one
+  microtask after each action, after Aura's observer.
+-->
+<style>
+  body { margin: 0; font: 15px "Amazon Ember", Arial, sans-serif; background: #fff; color: #0f1111; }
+  #nav-main { position: relative; background: #232f3e; color: #fff; padding: 8px 12px 10px; }
+  .logobar { display: flex; align-items: center; gap: 12px; height: 48px; }
+  #nav-hamburger-menu { display: block; width: 48px; height: 48px; font-size: 28px; line-height: 48px; text-align: center; color: #fff; text-decoration: none; }
+  .logo { font-size: 26px; font-weight: 700; }
+  .search { height: 44px; margin-top: 6px; border-radius: 8px; background: #fff; color: #0f1111; display: flex; align-items: center; padding: 0 12px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+  .card { border: 1px solid #d5d9d9; border-radius: 8px; padding: 8px; background: #fff; }
+  .card .img { height: 160px; background: #f7f7f7; }
+  .card .t { display: block; margin-top: 6px; color: #0f1111; }
+  #hmenu-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 100000; visibility: hidden; }
+  #hmenu-container.hmenu-visible { visibility: visible; }
+  #hmenu-canvas-background { position: absolute; inset: 0; display: flex; background-color: rgba(0, 0, 0, .8); opacity: 0; }
+  #hmenu-canvas-background.hmenu-opaque { opacity: 1; }
+  #hmenu-canvas-background.hmenu-transparent { opacity: 0; }
+  #hmenu-canvas-background.hmenu-transition { transition: opacity .25s ease; }
+  #hmenu-canvas { position: fixed; top: 0; left: 0; width: 80%; max-width: 314px; height: 100%; display: flex; background: #fff; box-shadow: 4px 0 10px rgba(0, 0, 0, .4); transform: translateX(-100%); }
+  #hmenu-canvas.hmenu-translateX { transform: translateX(0); }
+  #hmenu-canvas.hmenu-translateX-left { transform: translateX(-100%); }
+  #hmenu-canvas.hmenu-transition { transition: transform .25s ease; }
+  #hmenu-content { position: relative; display: flex; flex-direction: column; width: 100%; overflow-y: scroll; }
+  #hmenu-header { display: flex; flex-direction: column; justify-content: flex-end; height: 128px; padding: 0 20px 12px; background: #232f3e; color: #fff; }
+  #hmenu-header b { font-size: 20px; }
+  .hmenu-item { display: block; padding: 14px 20px; color: #111; text-decoration: none; }
+  .hmenu-title { padding: 14px 20px 6px; font-weight: 700; font-size: 18px; color: #111; }
+  .hmenu-separator { height: 5px; background: #d5dbdb; }
+  .hmenu-close-icon { position: absolute; top: 40px; left: calc(100% + 28px); width: 20px; height: 20px; color: #fff; font-size: 20px; line-height: 20px; text-align: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<header id="nav-main">
+  <div class="logobar"><a id="nav-hamburger-menu" href="#" aria-label="Open Menu" role="button">☰</a><span class="logo">amazon</span></div>
+  <div class="search">nike hat</div>
+</header>
+<main class="cards" id="cards"></main>
+<script>
+  (function () {
+    var cards = document.getElementById('cards');
+    for (var i = 0; i < 8; i++) cards.insertAdjacentHTML('beforeend', '<div class="card"><div class="img"></div><span class="t">Nike Unisex Club Cap ' + (i + 1) + '</span></div>');
+  })();
+  window.__rgb = function (s) { var c = document.createElement('canvas'); c.width = c.height = 1; var x = c.getContext('2d'); x.fillStyle = s; x.fillRect(0, 0, 1, 1); var d = x.getImageData(0, 0, 1, 1).data; return d[3] ? [d[0], d[1], d[2], d[3] / 255] : null; };
+  window.__am = { openFrames: 0, reopenFrames: 0, opens: 0, blocked: -1, xLeft: -1, reopened: -1, log: [] };
+  var built = false, state = 'closed';
+  function el(id) { return document.getElementById(id); }
+  function build() {
+    var c = document.createElement('div');
+    c.id = 'hmenu-container';
+    c.innerHTML = '<div id="hmenu-canvas-background" class="hmenu-dark-bkg-color"></div>' +
+      '<div id="hmenu-canvas" class="nav-ignore-pinning"><div id="hmenu-content"></div><div id="hmenu-close-icon" class="hmenu-close-icon" role="button" aria-label="Close menu">✕</div></div>';
+    document.body.appendChild(c);
+    el('hmenu-close-icon').addEventListener('click', close);
+    el('hmenu-canvas-background').addEventListener('click', close);
+    // The rows arrive a moment later (Amazon fetches them on the first open).
+    setTimeout(function () {
+      var h = '<div id="hmenu-header"><span>Browse</span><b>Amazon</b></div><a class="hmenu-item" href="#h"><b>Amazon Home</b></a><div class="hmenu-separator"></div><div class="hmenu-title">Trending</div>';
+      ['Best Sellers', 'New Releases'].forEach(function (t) { h += '<a class="hmenu-item" href="#t">' + t + '</a>'; });
+      h += '<div class="hmenu-separator"></div><div class="hmenu-title">Top Departments</div>';
+      ['Home', 'Health & Household', 'Books', 'PC'].forEach(function (t) { h += '<a class="hmenu-item" href="#d">' + t + '</a>'; });
+      el('hmenu-content').innerHTML = h;
+    }, 80);
+    built = true;
+  }
+  // Frames (up to 12) where the drawer shows on screen without an opaque fill.
+  function sample(key) {
+    var n = 0;
+    queueMicrotask(function () {
+      requestAnimationFrame(function tick() {
+        var cv = el('hmenu-canvas'), cs = getComputedStyle(cv), r = cv.getBoundingClientRect();
+        var fill = window.__rgb(cs.backgroundColor);
+        if (getComputedStyle(el('hmenu-container')).visibility === 'visible' && r.right > 8 && !(fill && fill[3] >= .9)) window.__am[key]++;
+        if (++n < 12) requestAnimationFrame(tick);
+      });
+    });
+  }
+  function open() {
+    if (state !== 'closed') return;
+    state = 'opening';
+    if (!built) build();
+    window.__am.opens++;
+    var c = el('hmenu-container'), cv = el('hmenu-canvas'), bg = el('hmenu-canvas-background');
+    c.className = 'celwidget nav-sprite-v3 hmenu-visible';
+    cv.className = 'nav-ignore-pinning hmenu-transition hmenu-translateX';
+    bg.className = 'hmenu-dark-bkg-color hmenu-transition hmenu-opaque';
+    sample(window.__am.opens === 1 ? 'openFrames' : 'reopenFrames');
+    cv.addEventListener('transitionend', function done(e) {
+      if (e.target !== cv) return;
+      cv.removeEventListener('transitionend', done);
+      cv.className = 'nav-ignore-pinning hmenu-translateX';
+      bg.className = 'hmenu-dark-bkg-color hmenu-opaque';
+      state = 'open';
+    });
+  }
+  function close() {
+    if (state === 'closed' || state === 'closing') return;
+    state = 'closing';
+    var c = el('hmenu-container'), cv = el('hmenu-canvas'), bg = el('hmenu-canvas-background');
+    cv.className = 'nav-ignore-pinning hmenu-transition hmenu-translateX-left';
+    bg.className = 'hmenu-dark-bkg-color hmenu-transition hmenu-transparent';
+    cv.addEventListener('transitionend', function done(e) {
+      if (e.target !== cv) return;
+      cv.removeEventListener('transitionend', done);
+      c.className = 'celwidget nav-sprite-v3';
+      cv.className = 'nav-ignore-pinning hmenu-translateX-left';
+      bg.className = 'hmenu-dark-bkg-color hmenu-transparent';
+      state = 'closed';
+    });
+  }
+  el('nav-hamburger-menu').addEventListener('click', function (e) { e.preventDefault(); open(); });
+  // A tap at the ☰ goes to whatever is on top there.
+  function tapMenuButton() {
+    var b = el('nav-hamburger-menu').getBoundingClientRect();
+    var hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    if (hit) hit.click();
+    return hit;
+  }
+  function afterClose() {
+    var b = el('nav-hamburger-menu').getBoundingClientRect();
+    var hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    var x = el('hmenu-close-icon');
+    var xs = getComputedStyle(x), xr = x.getBoundingClientRect();
+    return { blocked: hit && el('nav-hamburger-menu').contains(hit) ? 0 : 1, xShown: xs.visibility === 'visible' && xr.right > 0 ? 1 : 0 };
+  }
+  setTimeout(tapMenuButton, 1600);
+  setTimeout(close, 3400);
+  setTimeout(function () {
+    var a = afterClose();
+    window.__am.blocked = a.blocked;
+    window.__am.xLeft = a.xShown;
+    tapMenuButton();
+    setTimeout(function () { window.__am.reopened = state === 'opening' || state === 'open' ? 1 : 0; }, 100);
+  }, 4300);
+  setTimeout(close, 6000);
+  setTimeout(function () { var a = afterClose(); window.__am.blocked2 = a.blocked; }, 6900);
+</script>
+</body>
+</html>

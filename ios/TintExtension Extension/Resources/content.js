@@ -1077,8 +1077,15 @@
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
             }
+            /* Zero duration, not transition: none (Session 15, AM-6). A
+               transition already running when the mark goes on is kept
+               (its property is still listed), so the site's transitionend
+               still fires: \`none\` cancelled Amazon's closing slide, its
+               menu never finished closing and covered the ☰. Aura's own
+               write starts no transition either way. */
             [data-aura-notrans] {
-                transition: none !important;
+                transition-duration: 0s !important;
+                transition-delay: 0s !important;
             }
 
             /* thead is swept into the transparent rule above like every other
@@ -1708,6 +1715,29 @@
         }
     }
 
+    // A probe mid-fade reads where the site's transition is going, not
+    // where it is (Session 15): the zero-duration notrans mark no longer
+    // cuts a running transition short (AM-6), so Urban Plates' focused
+    // label read rgba(247,248,244,0) at the start of its .3 s fade, went
+    // unpainted, and faded the site's near-white in under white text.
+    // Read only; the transition runs on.
+    const FADE_END_PROPS = { 'background-color': 'backgroundColor', opacity: 'opacity' };
+    function fadeEndPaint(el, paint) {
+        let anims;
+        try { anims = el.getAnimations ? el.getAnimations() : []; } catch (e) { return; }
+        for (let i = 0; i < anims.length; i++) {
+            const a = anims[i];
+            const key = a.transitionProperty && FADE_END_PROPS[a.transitionProperty];
+            if (!key || a.playState !== 'running' || !a.effect || !a.effect.getKeyframes) continue;
+            let frames;
+            try { frames = a.effect.getKeyframes(); } catch (e) { continue; }
+            const end = frames.length && frames[frames.length - 1][key];
+            if (end == null || end === '') continue;
+            if (key === 'opacity') paint.opacity = String(end);
+            else paint.bg = String(end);
+        }
+    }
+
     // Authored { bg, backdrop } per element of `els` (null if unreadable).
     function readAuthoredPaint(els, force) {
         const out = new Array(els.length);
@@ -1751,6 +1781,7 @@
                     opacity: cs.opacity,
                 };
             } catch (e) {}
+            if (paint) fadeEndPaint(el, paint);
             out[todo[t]] = paint;
             authoredPaintCache.set(el, { key: probeKey(el), paint });
         }
@@ -1850,6 +1881,7 @@
         const entry = rec.root && layerRoots.get(rec.root);
         if (entry) entry.painted.delete(el);
         layerPaints.delete(el);
+        repaintDrawerSheetLeaf(el);
     }
 
     // source: only release roots registered by that path (null = any).
@@ -2657,6 +2689,9 @@
     const drawerSheets = new WeakSet();
     const drawerSheetMarks = new Map(); // el -> [[token, previous inline value], ...]
     const drawerSheetFills = new Set();
+    // Drawers themed by painting their fill's leaves (no token matched):
+    // el -> the authored fill those leaves match.
+    const drawerSheetLeafFill = new Map();
     const DRAWER_SHEET_MIN_VH = 0.6;
     const DRAWER_SHEET_MIN_WIDTH = 160;
     function isModalDrawerSheet(el, rect, wasHidden, vh, vw) {
@@ -2690,6 +2725,8 @@
     // custom properties), empty descendants filled exactly like the drawer
     // take the themed fill instead.
     function markDrawerSheet(el) {
+        // Leaves mounted since (ChatGPT's header and footer band spans) get
+        // the same paint every time the drawer is decided (visitStickyElement).
         if (drawerSheetMarks.has(el)) return;
         el.setAttribute('data-aura-sheet', '');
         const marks = [];
@@ -2708,17 +2745,42 @@
             el.style.setProperty(name, 'var(--aura-overlay)');
         }
         if (marks.length) return;
+        // No custom property listed with the drawer's fill: its leaves that
+        // paint it are painted instead. Session 15 (CG-5/CG-1b): Safari's
+        // computed style doesn't list custom properties the way Chromium's
+        // does (simulated: the phone's gray header and footer bands, IMG_0871,
+        // reproduced exactly), so on the phone this is the path, and it ran
+        // once: band spans mounted after that kept ChatGPT's #212121.
+        drawerSheetLeafFill.set(el, fill);
+        paintDrawerSheetLeaves(el, fill);
+    }
+
+    function paintDrawerSheetLeaves(el, fill) {
         let all;
         try { all = el.querySelectorAll('*'); } catch (e) { return; }
-        for (let i = 0; i < all.length && i < 400; i++) {
-            const n = all[i];
-            if (n.childElementCount || !(n instanceof HTMLElement)) continue;
-            let bg = '';
-            try { bg = getComputedStyle(n).backgroundColor; } catch (e) { continue; }
-            if (!same(H.parseCssRgb(bg))) continue;
-            n.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
-            drawerSheetFills.add(n);
-        }
+        for (let i = 0; i < all.length && i < 400; i++) paintDrawerSheetLeaf(all[i], fill);
+    }
+
+    function paintDrawerSheetLeaf(n, fill) {
+        if (n.childElementCount || !(n instanceof HTMLElement)) return;
+        // Still ours (another step's release clears the inline paint).
+        if (n.style.getPropertyValue('background-color') === 'var(--aura-overlay)') return;
+        let bg = '';
+        try { bg = getComputedStyle(n).backgroundColor; } catch (e) { return; }
+        const c = H.parseCssRgb(bg);
+        if (!c || c.a < 0.99 || c.r !== fill.r || c.g !== fill.g || c.b !== fill.b) return;
+        n.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
+        drawerSheetFills.add(n);
+    }
+
+    // A layer paint released on a leaf of such a drawer falls back to the
+    // drawer's paint in the same step, not to the site's fill (the layer
+    // rule releases the bands whenever the sheet itself is painted).
+    function repaintDrawerSheetLeaf(n) {
+        if (!drawerSheetLeafFill.size || !n.closest) return;
+        const sheet = n.closest('[data-aura-sheet]');
+        const fill = sheet && drawerSheetLeafFill.get(sheet);
+        if (fill) paintDrawerSheetLeaf(n, fill);
     }
 
     function revertDrawerSheets() {
@@ -2731,6 +2793,7 @@
         drawerSheetMarks.clear();
         drawerSheetFills.forEach(n => { try { n.style.removeProperty('background-color'); } catch (e) {} });
         drawerSheetFills.clear();
+        drawerSheetLeafFill.clear();
     }
 
     function visitStickyElement(el, vh, vw, modalCardCache) {
@@ -2773,6 +2836,10 @@
         if (isModalDrawerSheet(el, rect, wasHidden, vh, vw)) {
             markDrawerSheet(el);
             evaluateAuthoredLayer(el, 'overlay', 'sticky');
+            // After the layer rule: once the sheet itself is painted it
+            // releases what it painted below it, and spans aren't stripped,
+            // so the bands showed the site's gray again on the reopen.
+            if (drawerSheetLeafFill.has(el)) paintDrawerSheetLeaves(el, drawerSheetLeafFill.get(el));
             return;
         }
         const covering = style.position === 'fixed' && isOverlayCoveringSheet(rect, vh, vw);
@@ -3522,21 +3589,31 @@
             }
         });
 
+        // The outermost top bar at or above each node, memoized for this
+        // call (Session 15, C8): the seeds share most of their ancestors,
+        // and each ancestor was judged again for every seed under it
+        // (Amazon: up to 220 ms a call at phone speed). Each node is judged
+        // once now; the answer is the same.
+        const outermostAt = new Map();
         function outermost(el) {
-            let best = null;
+            const chain = [];
             let node = el;
+            let above = null;
             while (
                 node &&
                 node.nodeType === 1 &&
                 node !== document.body &&
                 node !== document.documentElement
             ) {
-                if (H.isTopChromeBar(node, getComputedStyle, { vh, vw })) {
-                    best = node;
-                }
+                if (outermostAt.has(node)) { above = outermostAt.get(node); break; }
+                chain.push(node);
                 node = node.parentElement;
             }
-            return best;
+            for (let i = chain.length - 1; i >= 0; i--) {
+                if (!above && H.isTopChromeBar(chain[i], getComputedStyle, { vh, vw })) above = chain[i];
+                outermostAt.set(chain[i], above);
+            }
+            return above;
         }
 
         // Fixed/sticky bars and everything inside them belong to the
@@ -4039,6 +4116,7 @@
         const onScreen = [];
         const bottom = vh * FIRST_SCREEN_VH;
         const bgCache = new WeakMap();
+        const imageCands = [];
         return [
             {
                 items: elements,
@@ -4048,6 +4126,14 @@
                     if (r.bottom > 0 && r.top < bottom && r.width > 0 && r.height > 0) onScreen.push(el);
                 },
             },
+            // The first screen's photo backgrounds start sampling here, not
+            // after the element walk (Session 15, PS-1: PlayStation's bright
+            // hero kept its image without the theme scrim for ~9 s while
+            // the walk ran). The walk finds them already decided.
+            () => [{
+                items: onScreen,
+                visit(el) { visitBackgroundImageElement(el, vh, passViewport().vw, imageCands); },
+            }, () => settleBackgroundImages(imageCands)],
             () => [{
                 items: onScreen,
                 visit(el) {
@@ -4055,6 +4141,7 @@
                     if (picked == null) return;
                     const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
                     if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) return;
+                    if (!readsOnTranslucent(el, picked)) return;
                     writeContrastColor(el, picked);
                     // Its descendants inherit the new color: cached
                     // backgrounds stay valid, but their own decisions
@@ -4340,6 +4427,77 @@
         discardOwnMutationRecords();
     }
 
+    // A fixed or sticky layer that isn't tracked yet, inserted or revealed
+    // by a class or state flip, is decided here too, before its first frame
+    // (Session 15, AM-6). The sheet strips its fill the moment it exists, and
+    // only the pass's element walk finds fixed layers: on a busy page that
+    // took seconds, so Amazon's ☰ drawer, built on the first open, slid in
+    // with no fill and no scrim. The node and two levels below it are
+    // checked (a drawer's container, its canvas and backdrop), bounded per
+    // batch; never while typing.
+    const FAST_FIXED_SCAN_MAX = 32;
+    const FAST_FIXED_MAX_ROOTS = 4;
+    // Collected in the callback without a style read; decided in the next
+    // animation frame, before it paints. A read in the callback forced the
+    // style of everything the site had just changed inside the site's task
+    // (Amazon at phone speed: up to 760 ms); in the frame it's the frame's
+    // own style work.
+    let fixedRevealStarts = [];
+    let fixedRevealFrame = 0;
+    // A fixed layer the rule declined (not a layer root) is decided again
+    // only when its own classes or state change (Amazon flips classes near
+    // its sticky bars all the time).
+    const fixedRevealDecided = new WeakMap();
+    function settleRevealedFixedLayers(records) {
+        if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
+        for (let r = 0; r < records.length && fixedRevealStarts.length < FAST_FIXED_SCAN_MAX; r++) {
+            const rec = records[r];
+            if (rec.type === 'attributes') {
+                if (FAST_REVEAL_ATTRS[rec.attributeName] && rec.target.nodeType === 1 && !isOwnNode(rec.target)) fixedRevealStarts.push(rec.target);
+                continue;
+            }
+            if (rec.type !== 'childList') continue;
+            for (let n = 0; n < rec.addedNodes.length && fixedRevealStarts.length < FAST_FIXED_SCAN_MAX; n++) {
+                const node = rec.addedNodes[n];
+                if (node.nodeType === 1 && !isOwnNode(node)) fixedRevealStarts.push(node);
+            }
+        }
+        if (fixedRevealStarts.length && !fixedRevealFrame) fixedRevealFrame = requestAnimationFrame(() => safePass(decideRevealedFixedLayers));
+    }
+
+    function decideRevealedFixedLayers() {
+        fixedRevealFrame = 0;
+        const starts = fixedRevealStarts;
+        fixedRevealStarts = [];
+        if (!currentTheme || isUserTyping()) return;
+        const seen = new Set();
+        const found = [];
+        let level = starts;
+        for (let depth = 0; depth <= 2 && level.length && seen.size < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; depth++) {
+            const next = [];
+            for (let i = 0; i < level.length && seen.size < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; i++) {
+                const el = level[i];
+                if (seen.has(el) || !el.isConnected) continue;
+                seen.add(el);
+                if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) continue;
+                if (!layerRoots.has(el) && fixedRevealDecided.get(el) !== probeKey(el)) {
+                    let pos = '';
+                    try { pos = getComputedStyle(el).position; } catch (e) { continue; }
+                    if (pos === 'fixed' || pos === 'sticky') found.push(el);
+                }
+                if (depth < 2) for (let k = 0; k < el.children.length; k++) next.push(el.children[k]);
+            }
+            level = next;
+        }
+        if (!found.length) return;
+        const { vh, vw } = passViewport();
+        for (let i = 0; i < found.length; i++) {
+            safeVisit(el => visitStickyElement(el, vh, vw), found[i]);
+            fixedRevealDecided.set(found[i], probeKey(found[i]));
+        }
+        discardOwnMutationRecords();
+    }
+
     // C5b (Session 13): fades and masks that appear late are decided in the
     // observer callback, before the next frame, like settleRevealedLayers.
     // A-6: Airbnb's carousel inserts its left arrow (a button whose
@@ -4464,6 +4622,10 @@
         if (!inner.length || inner.length + 1 > FAST_CONTRAST_MAX_ELEMENTS) return;
         const els = [root];
         for (let k = 0; k < inner.length; k++) els.push(inner[k]);
+        // Its buttons first (Session 15, PS-1): a card's fill and its text
+        // change in the same task, as for added nodes (settleAddedButtons).
+        const buttons = els.filter(isButtonLikeElement);
+        if (buttons.length && buttons.length <= FAST_BUTTON_MAX) settleButtons(buttons);
         fastContrast(els);
     }
     const animatedContrastAt = new WeakMap();
@@ -4488,6 +4650,7 @@
                 if (picked == null) continue;
                 const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
                 if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) continue;
+                if (!readsOnTranslucent(el, picked)) continue;
                 out.push(el, picked);
             }
         });
@@ -4497,6 +4660,17 @@
         // Our writes must not come back as the next batch.
         if (out.length) discardOwnMutationRecords();
         return i;
+    }
+
+    // The fast text paths write only on the bare theme. A see-through light
+    // card (a white gradient under 0.5 alpha over a blur, PlayStation's
+    // support tiles) isn't a fill to effectiveBackground, so it looked bare
+    // and its text took the pale theme color seconds before the card was
+    // themed (Session 15, PS-1). Text that wouldn't read on that paint
+    // keeps the site's color until the card is decided: text never changes
+    // before the fill it sits on.
+    function readsOnTranslucent(el, picked) {
+        return !H.readsOnTranslucentPaint || H.readsOnTranslucentPaint(picked, el, getComputedStyle, currentTheme.background);
     }
 
     function isOwnNode(node) {
@@ -6406,6 +6580,11 @@
         if (!el || el.nodeType !== 1 || !H || !H.shouldClearShellBackground) return;
         if (el === document.documentElement || el === document.body) return;
         if (overlayModified.has(el) || layerPaints.has(el)) return;
+        // A fill Aura painted itself (a button's theme shade, a themed fade)
+        // isn't the site's shell: clearing it undid the decision a pass
+        // later (Session 15, PS-1: PlayStation's tiles went theme shade ->
+        // see-through -> themed fade).
+        if (auraWroteInlineBg(el) || buttonPaints.has(el) || stateControlModified.has(el)) return;
         // shellModified is never reverted per-element anywhere (only wiped
         // entirely by removeTheme()) — this pass runs twice per safety-pass
         // invocation (once via the explicit rethemeOpaqueShells pre-pass,
@@ -8476,6 +8655,7 @@
                     safePass(() => contrastAddedNodes(mutationsList));
                     safePass(() => settleAddedButtons(mutationsList));
                     safePass(() => settleRevealedLayers(mutationsList));
+                    safePass(() => settleRevealedFixedLayers(mutationsList));
                     safePass(() => settleAddedSurfaces(mutationsList));
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);

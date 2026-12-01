@@ -121,7 +121,9 @@ const SITES = [
     {
         id: 'fixture-urbanplates', rows: ['F-2', 'F-3', 'U-1'], fixture: true, origin: 'https://urbanplates.com',
         actions: [
-            { click: '#zip' }, { wait: 700 }, { shot: 'focus', contrast: true },
+            { eval: "(() => { const L = document.querySelector('.listboxLabelVisualLabel'); window.__upLight = 0; const t1 = performance.now(); const tick = () => { if (/rgba?\\(247, 248, 244/.test(getComputedStyle(L).backgroundColor)) window.__upLight++; if (performance.now() - t1 < 1500) requestAnimationFrame(tick); }; queueMicrotask(() => requestAnimationFrame(tick)); })()" },
+            { click: '#zip' }, { wait: 700 }, { check: { label: 'U-1 frames with the site\'s near-white label fill after focus (fade read mid-way)', js: 'window.__upLight' } },
+            { shot: 'focus', contrast: true },
             { type: 'qqq' }, { wait: 800 }, { shot: 'dropdown', contrast: true },
             { click: '#plates' }, { wait: 500 }, { eval: "document.getElementById('page').scrollTop = 160" }, { wait: 800 }, { shot: 'category', contrast: true },
         ],
@@ -247,6 +249,41 @@ const SITES = [
             { check: { label: 'SY-1 light fills left on fields and field wrappers', js: "[document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor)) ? 0 : [...document.querySelectorAll('select, .wrap3, a.f5, input.f6, textarea.f6')].filter(e => { const cs = getComputedStyle(e); return window.__light(cs.backgroundColor) || window.__lightStops(cs.backgroundImage); }).length" } },
             { check: { label: 'AM-5 See options: light wrapper or text under 4.5:1', js: "(() => { if ([document.documentElement, document.body].some(e => window.__light(getComputedStyle(e).backgroundColor))) return 0; const a = document.querySelector('.a-button-text'); const slab = [a, a.parentElement, a.parentElement.parentElement].some(e => window.__light(getComputedStyle(e).backgroundColor)); return (slab ? 1 : 0) + (window.__cr(getComputedStyle(a).color, window.__fill(a)) < 4.5 ? 1 : 0); })()" } },
             { shot: 'settled', contrast: true }],
+    },
+    // Session 15: AM-6 Amazon ☰ (built on first open, closed by class flip +
+    // transitionend, reopened by a tap at the ☰). The page drives itself.
+    {
+        id: 'fixture-amazon-menu', rows: ['AM-6'], fixture: true, origin: 'https://www.amazon.com',
+        actions: [{ wait: 7200 },
+            { check: { label: 'AM-6 first open: frames with the drawer on screen and no opaque fill (of 12)', js: 'window.__am.openFrames' } },
+            { check: { label: 'AM-6 after the close: the menu still covers the ☰', js: 'window.__am.blocked' } },
+            { check: { label: 'AM-6 after the close: the X still on the page', js: 'window.__am.xLeft' } },
+            { check: { label: 'AM-6 a tap at the ☰ does not reopen the menu', js: '1 - window.__am.reopened' } },
+            { check: { label: 'AM-6 reopen: frames with the drawer on screen and no opaque fill (of 12)', js: 'window.__am.reopened ? window.__am.reopenFrames : 12' } },
+            { check: { label: 'AM-6 after the second close: the menu still covers the ☰', js: 'window.__am.blocked2' } },
+            { shot: 'closed', contrast: true }],
+    },
+    // Session 15: PS-1 PlayStation Support cards (translucent white gradient
+    // tiles at load, faded in, inserted) and the bright photo hero.
+    {
+        id: 'fixture-playstation-support', rows: ['PS-1'], fixture: true, origin: 'https://www.playstation.com',
+        actions: [{ wait: 500 },
+            { check: { label: 'PS-1 light text on a light card, frames (first 12 + 0.5/1/2 s): cards at load (A)', js: 'window.__ps.lowA' } },
+            { check: { label: 'PS-1 same, cards faded in (B)', js: 'window.__ps.lowB' } },
+            { check: { label: 'PS-1 same, cards inserted (C)', js: 'window.__ps.lowC' } },
+            { check: { label: 'PS-1 card fill changes after its themed one (self-undo)', js: 'window.__flipsAfter()' } },
+            { check: { label: 'PS-1 hero bright image without the scrim (at 1.5 s, at 3 s; of 2)', js: 'window.__ps.hero1500 + window.__ps.hero3000' } },
+            { eval: 'JSON.stringify(window.__ps.fills[0].seq) + JSON.stringify(window.__ps.fills[2].seq) + JSON.stringify(window.__ps.fills[4].seq)' },
+            { shot: 'settled', contrast: true }],
+    },
+    // Session 15: CG-5/CG-1b/CG-4, the drawer bands with Safari's computed
+    // style (custom properties not listed), bands mounted per open.
+    {
+        id: 'fixture-chatgpt-bands', rows: ['CG-5', 'CG-1b', 'CG-4'], fixture: true, origin: 'https://chatgpt.com',
+        actions: [{ wait: 2500 },
+            { check: { label: 'CG-1b frames with a band in ChatGPT gray while the drawer is open: first open', js: "document.getElementById('aura-core-engine') ? window.__cg.open1 : 0" } },
+            { check: { label: 'CG-5 same, reopen (bands mounted again)', js: "!document.getElementById('aura-core-engine') ? 0 : window.__cg.opens < 2 ? 99 : window.__cg.open2" } },
+            { shot: 'open', contrast: true }],
     },
     {
         id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',
