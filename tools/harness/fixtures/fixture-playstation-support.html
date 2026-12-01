@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account &amp; Security | PlayStation Support</title>
+<!--
+  playstation.com support "Account & Security" (PS-1, Nov 28 phone check,
+  IMG_0873 -> 0874 -> 0875), read live in Playwright (iPhone 15 Pro,
+  Chromium 1243, dark scheme, P3), Aura off vs S14, Session 15:
+    - The hero is a url() photo on div.cmp-container (bright blue to
+      white) with white text, and the category section's ::before is a
+      white fade, `linear-gradient(to top, #fff 0%, transparent 25%)`.
+    - Each category card is div.tile__btn[role=button]: `linear-gradient(0deg,
+      rgba(255,255,255,.88) 0%, rgba(255,255,255,.4) 100%)`, backdrop blur,
+      title span.tile__title in black. The card nav fades in (opacity
+      animation) while the page loads; 3,600 elements on the page.
+    - S14: at the nav's animationstart, contrastAnimatedSubtree wrote the
+      pale theme text on the titles (the gradient's stops include 0.4
+      alpha, so it wasn't a fill and the text looked to sit on the bare
+      theme), while the card itself was decided by settleButtons ~10 s
+      later in the pass (pale text on a white card: 0873), then cleared to
+      see-through by the next pass's shell step (0874), then a themed fade
+      (0875). The hero kept its bright image without the scrim for ~9 s.
+  Cards here: A on the first screen at load; B revealed by a fade-in
+  animation at 600 ms; C inserted at 1200 ms, with `transition: background
+  .3s`. 3,000 filler elements below the fold keep the pass long.
+  Samplers register one microtask after each reveal, after Aura's observer.
+-->
+<style>
+  body { margin: 0; font: 16px "SST", Arial, sans-serif; background: #fff; color: #1f1f1f; }
+  .nav { height: 64px; display: flex; align-items: center; padding: 0 16px; background: #fff; color: #000; }
+  .cmp-container { background: url(img/hero-blue.svg) center top / cover no-repeat; color: #fff; }
+  .hero { padding: 40px 20px 24px; text-align: center; }
+  .hero h1 { margin: 0 0 16px; font-size: 40px; font-weight: 300; }
+  .hero p { margin: 8px 0; font-size: 20px; }
+  .cx-category { position: relative; z-index: 1; padding: 8px 28px 40px; color: #000; }
+  .cx-category::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(to top, #fff 0%, rgba(0, 0, 0, 0) 25%); }
+  .tiles { display: grid; gap: 14px; margin-bottom: 14px; }
+  .tile { border-radius: 9px; }
+  .tile__btn { display: flex; align-items: center; gap: 20px; height: 54px; padding: 0 16px; border-radius: 11px; background-image: linear-gradient(0deg, rgba(255, 255, 255, .88) 0%, rgba(255, 255, 255, .4) 100%); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: 0 0 4px rgba(16, 88, 226, .2), inset 0 2px 2px rgba(255, 255, 255, .32); cursor: pointer; }
+  .tile__btn i { width: 26px; height: 20px; border-radius: 3px; background: #2161c8; }
+  .tile__title { color: #000; }
+  #b { opacity: 0; }
+  #b.is-ready { animation: tiles-in .5s ease forwards; }
+  @keyframes tiles-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  #c .tile__btn { transition: background .3s ease; }
+  .filler p { margin: 6px 16px; color: #333; }
+</style>
+</head>
+<body>
+<div class="nav">PlayStation</div>
+<div class="cmp-container">
+  <section class="hero">
+    <div>PlayStation Support</div>
+    <h1>Account &amp; Security</h1>
+    <p>What do you need help with?</p>
+    <p>Select a category from below:</p>
+  </section>
+  <section class="cx-category" id="cat">
+    <nav class="tiles" id="a">
+      <div class="tile"><div class="tile__btn" role="button"><i></i><span class="tile__title">Account Recovery</span></div></div>
+      <div class="tile"><div class="tile__btn" role="button"><i></i><span class="tile__title">Login and password</span></div></div>
+    </nav>
+    <nav class="tiles" id="b">
+      <div class="tile"><div class="tile__btn" role="button"><i></i><span class="tile__title">Account management</span></div></div>
+      <div class="tile"><div class="tile__btn" role="button"><i></i><span class="tile__title">Family management</span></div></div>
+    </nav>
+  </section>
+</div>
+<div class="filler" id="filler"></div>
+<script>
+  (function () {
+    var f = document.getElementById('filler'), h = '';
+    for (var i = 0; i < 1000; i++) h += '<div><p>Support article ' + i + ' <span>details</span></p></div>';
+    f.innerHTML = h;
+  })();
+  window.__rgb = function (s) { var c = document.createElement('canvas'); c.width = c.height = 1; var x = c.getContext('2d'); x.fillStyle = '#000'; x.fillStyle = s; x.fillRect(0, 0, 1, 1); var d = x.getImageData(0, 0, 1, 1).data; return d[3] ? [d[0], d[1], d[2], d[3] / 255] : null; };
+  window.__lum = function (c) { var f = function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+  // What a card title shows on: the layers under it (fills and each
+  // gradient's most opaque stop) blended from the page up.
+  function under(el) {
+    var layers = [];
+    for (var e = el; e && e !== document.documentElement; e = e.parentElement) {
+      var cs = getComputedStyle(e), best = null;
+      var bg = window.__rgb(cs.backgroundColor);
+      if (bg && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') best = bg;
+      (cs.backgroundImage.match(/(rgba?|color)\([^)]*\)/g) || []).forEach(function (s) { var c = window.__rgb(s); if (c && (!best || c[3] > best[3])) best = c; });
+      if (best && best[3] > .01) layers.push(best);
+      if (best && best[3] >= .99) break;
+    }
+    var base = window.__rgb(getComputedStyle(document.documentElement).backgroundColor) || [255, 255, 255, 1];
+    var r = base.slice(0, 3);
+    for (var k = layers.length - 1; k >= 0; k--) { var a = layers[k][3]; r = [0, 1, 2].map(function (i) { return layers[k][i] * a + r[i] * (1 - a); }); }
+    return r;
+  }
+  function textColor(el) { var cs = getComputedStyle(el); var f = cs.webkitTextFillColor; return window.__rgb(f && f !== cs.color ? f : cs.color) || [0, 0, 0, 1]; }
+  window.__ps = { low: 0, lowA: 0, lowB: 0, lowC: 0, flips: 0, fills: {} };
+  function lowNow(sel) {
+    var n = 0;
+    document.querySelectorAll(sel + ' .tile__title').forEach(function (t) {
+      var a = window.__lum(textColor(t)), b = window.__lum(under(t));
+      if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < 3) n++;
+    });
+    return n;
+  }
+  // Frames 1-12 after a reveal, then 0.5, 1 and 2 s.
+  function sample(key, sel) {
+    var n = 0;
+    queueMicrotask(function () {
+      requestAnimationFrame(function tick() {
+        if (lowNow(sel)) { window.__ps[key]++; window.__ps.low++; }
+        if (++n < 12) requestAnimationFrame(tick);
+      });
+    });
+    [500, 1000, 2000].forEach(function (ms) { setTimeout(function () { requestAnimationFrame(function () { if (lowNow(sel)) { window.__ps[key]++; window.__ps.low++; } }); }, ms); });
+  }
+  // A card that changes its shown fill more than once after Aura themed it
+  // is two decisions where there should be one (0873 -> 0874 -> 0875).
+  function watchFlips() {
+    setInterval(function () {
+      if (getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)') return;
+      document.querySelectorAll('.tile__btn').forEach(function (b, i) {
+        // Not while a transition or animation runs on it or its nav: the
+        // frames between are the site's own animation, not a decision.
+        if (b.getAnimations().length || b.closest('nav').getAnimations().length) return;
+        var cs = getComputedStyle(b), key = cs.backgroundColor + '|' + cs.backgroundImage.slice(0, 60);
+        var rec = window.__ps.fills[i] || (window.__ps.fills[i] = { key: null, n: 0, seq: [] });
+        if (rec.key !== key) { if (rec.key !== null) rec.n++; rec.key = key; if (rec.seq.length < 6) rec.seq.push(Math.round(performance.now()) + ' ' + key); }
+      });
+    }, 50);
+  }
+  sample('lowA', '#a');
+  watchFlips();
+  setTimeout(function () { document.getElementById('b').classList.add('is-ready'); sample('lowB', '#b'); }, 600);
+  setTimeout(function () {
+    var c = document.createElement('nav'); c.className = 'tiles'; c.id = 'c';
+    c.innerHTML = '<div class="tile"><div class="tile__btn" role="button"><i></i><span class="tile__title">Security and privacy</span></div></div><div class="tile"><div class="tile__btn" role="button"><i></i><span class="tile__title">Two-step verification</span></div></div>';
+    document.getElementById('cat').appendChild(c);
+    sample('lowC', '#c');
+  }, 1200);
+  // The hero still shows its own bright image, without Aura's scrim.
+  [1500, 3000].forEach(function (ms) { setTimeout(function () { window.__ps['hero' + ms] = /^url\(/.test(getComputedStyle(document.querySelector('.cmp-container')).backgroundImage) && getComputedStyle(document.documentElement).backgroundColor !== 'rgba(0, 0, 0, 0)' ? 1 : 0; }, ms); });
+  // Fill changes after the first themed one, counted from 3 s (the
+  // site-to-theme change itself is one).
+  window.__flipsAfter = function () { var n = 0; for (var k in window.__ps.fills) n += Math.max(0, window.__ps.fills[k].n - 1); return n; };
+</script>
+</body>
+</html>

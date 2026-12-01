@@ -2411,6 +2411,71 @@
     }
 
     /**
+     * Session 15 (PS-1): the see-through paint between `el` and the fill
+     * effectiveBackground settles on, blended over `fallbackHex`; null when
+     * there is none. effectiveBackground skips a gradient with a stop under
+     * 0.5 alpha and any translucent fill, so a card painted `linear-gradient(
+     * rgba(255,255,255,.88), rgba(255,255,255,.4))` over a blur read as the
+     * bare theme, and pale theme text was written on a white card. Each
+     * layer counts with its most opaque stop (the worst place the text can
+     * sit); layers stack from the bottom up, over the first opaque fill on
+     * the way (else the theme). Paint under 0.15 alpha is a tint, not a fill.
+     */
+    var TRANSLUCENT_MIN_ALPHA = 0.15;
+    var TRANSLUCENT_MAX_DEPTH = 12;
+    function translucentPaintUnder(el, getStyle, fallbackHex) {
+        var styleFn = resolveStyleFn(getStyle);
+        var base = parseHexColor(fallbackHex);
+        if (!styleFn || !base) return null;
+        var layers = [];
+        for (var node = el, d = 0; node && node.nodeType === 1 && d < TRANSLUCENT_MAX_DEPTH; d++) {
+            var style;
+            try { style = styleFn(node); } catch (e) { style = null; }
+            if (style) {
+                var opaque = opaqueFillOf(style);
+                if (opaque) { base = opaque; break; }
+                var best = null;
+                var fill = parseCssRgb(style.backgroundColor);
+                if (fill && fill.a >= TRANSLUCENT_MIN_ALPHA) best = fill;
+                if (style.backgroundImage && style.backgroundImage !== 'none' && !/url\(/i.test(style.backgroundImage)) {
+                    var m = String(style.backgroundImage).match(CSS_COLOR_RE) || [];
+                    for (var i = 0; i < m.length; i++) {
+                        var c = parseCssRgb(m[i]);
+                        if (c && c.a >= TRANSLUCENT_MIN_ALPHA && (!best || c.a > best.a)) best = c;
+                    }
+                }
+                if (best) layers.push(best);
+            }
+            if (typeof document !== 'undefined' && (node === document.documentElement || node === document.body)) break;
+            node = node.parentElement || (node.parentNode && node.parentNode.host) || null;
+        }
+        if (!layers.length) return null;
+        var r = base.r, g = base.g, b = base.b;
+        for (var k = layers.length - 1; k >= 0; k--) {
+            var a = Math.min(1, layers[k].a);
+            r = layers[k].r * a + r * (1 - a);
+            g = layers[k].g * a + g * (1 - a);
+            b = layers[k].b * a + b * (1 - a);
+        }
+        return { r: Math.round(r), g: Math.round(g), b: Math.round(b), a: 1 };
+    }
+
+    /**
+     * Whether text in `color` reads (minRatio, default 3) on the see-through
+     * paint under `el` (translucentPaintUnder). True when there is none: the
+     * fast text paths write only on the bare theme, and this keeps them off
+     * a light card whose fill isn't decided yet (text waits for it).
+     */
+    function readsOnTranslucentPaint(color, el, getStyle, fallbackHex, minRatio) {
+        var under = translucentPaintUnder(el, getStyle, fallbackHex);
+        if (!under) return true;
+        var c = parseHexColor(color) || parseCssRgb(color);
+        if (!c) return true;
+        var ratio = contrastRatio(relativeLuminance(c.r, c.g, c.b), relativeLuminance(under.r, under.g, under.b));
+        return ratio >= (minRatio == null ? 3 : minRatio);
+    }
+
+    /**
      * Pick a text color readable on `bgParsed`.
      * Keeps `preferredHex` when it already meets minRatio; else black/white.
      */
@@ -3097,6 +3162,8 @@
         findInnerDialogPanel: findInnerDialogPanel,
         isLikelyDialogPanelInfo: isLikelyDialogPanelInfo,
         effectiveBackground: effectiveBackground,
+        translucentPaintUnder: translucentPaintUnder,
+        readsOnTranslucentPaint: readsOnTranslucentPaint,
         shouldSkipBrightElement: shouldSkipBrightElement,
         shouldSkipStickyElement: shouldSkipStickyElement,
         stickySkipReason: stickySkipReason,

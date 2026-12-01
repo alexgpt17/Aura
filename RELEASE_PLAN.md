@@ -129,6 +129,18 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   7. Before 8b, gray theme: white scroll-edge fades on a table (registrar.ucdavis.edu, IMG_0710) [X-14]; light-yellow header bars with white text (appointments.ucdavis.edu, IMG_0711/0712) [X-13]; see-through header (sky.shiiyu.moe, IMG_0717/0718) [X-15].
 - **Asked for:** fix G-6 and both label shapes; then a self-directed audit of the whole engine with the emphasis on lag and delay.
 
+## Dec 1 phone findings (S15 build; screenshots IMG_0882–0889 in ~/Downloads, a dark gray preset unless noted)
+- **Most of the Session 15 phone checklist looked good** (user, Dec 1; rows not itemized).
+- **CG-5 ChatGPT ☰, still failing at the bottom** (IMG_0889, a navy dark preset): the header band is themed now, but the lower part of the drawer is not. From under "Log in" down through the "Chat" / gear row, a fade runs from the theme into ChatGPT's gray, and the bottom band stays gray. The emulated fixture (`fixture-chatgpt-bands`) passes, so it is missing whatever paints that fade and band on the phone. Lead, unverified: the fade is a gradient built from the drawer's color token, and the S15 fallback only repaints leaves whose flat `background-color` equals the drawer fill.
+- **New: see-through popups, sheets and dialogs** (found paying rent; user: "issues like these really shouldn't be popping up on any website"):
+  - **SW-1 solatwestvillage.com, "Get on the VIP List" popup on load (IMG_0882).** The popup has no fill. Its heading, email field, SUBMIT / NO THANKS and consent text are drawn straight over the hero photo; its own photo panel (the pool) sits on top of the page; its orange logo overlaps the announcement banner. No scrim. Before the popup (IMG_0883) the home page looks right.
+  - **SW-2 same site, bottom bar (IMG_0883):** the CALL cell is see-through (the hero photo shows through it, blue "CALL" on the photo) while the APPLY NOW cell next to it is themed.
+  - **SW-3 same site, ☰ menu (IMG_0884):** mostly right. The close X is dark navy on the dark menu, and the RESOURCES / RESIDENTS icons are dark on dark. The announcement banner stays the site's light-blue gradient with blue text (readable, but the site's own colors on a dark theme).
+  - **LH-1 landmark.homebody.com (the resident services portal, signed in), "Local Services" (IMG_0886):** an address form (name, phone, address and unit fields, "Please enter a valid address", "Done") has no fill and is drawn over the page under it (greeting, savings and wallet line, a card-linking promo, a service provider card). Three layers of text blend together; nothing is readable.
+  - **LH-2 same page, then "Thank you" / "Welcome!" dialogs (IMG_0885):** two dialogs, both without a fill, drawn over the address form and the page. A dim backdrop is there, but it covers only the middle of the screen (not the header). The dialog's "I agree" and "OK" are the only controls you can make out.
+  - Not known yet: whether these look normal with theming off, and whether the content blocker matters (see the BB-1 lesson). Leads, unverified: the portal's bottom tab bar and "Done" header look like an Ionic app: `ion-modal` / `ion-alert` paint their panels inside shadow roots through `--background` / `--ion-background-color` custom properties. That would be both the shadow-root gap (deferred pseudo masks in shadow roots are the same family) and the Safari custom-property behavior found in CG-1b. The Sol popup may be a light panel cleared as a light surface without being recognized as a layer (late-inserted, positioned inside a fixed wrapper).
+- **Personal data:** these screenshots show the user's name and account details. Docs and fixtures describe structure only.
+
 ## Nov 28 phone findings (S14 build; screenshots IMG_0868–0876 in ~/Downloads, a green dark preset unless noted)
 - **LT-1 better.** "Loading/scrolling felt a lot better/good"; Airbnb looked good; "the late content thing seems like a win". No regressions noticed. The user will test it more.
 - **AM-6 Amazon ☰ menu (new; it breaks the site, so it's a release blocker).**
@@ -1129,9 +1141,164 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
   3. **CG-5 / CG-1b / CG-4 from the Nov 28 screenshots:** the drawer's header and footer bands on the phone, and Safari's toolbar tint.
   4. **C8 perf for LT-1 at phone speed:** slice `reopaqueTopChrome` (up to 220 ms/call on Amazon), back-to-back scoped passes.
   5. Then the Session 14 carry list: field arrows, Airbnb "All" tab, G-9/G-11, KR-1, C9 icons, TG-3, X-19, AM-3, the blocker list audit, the curtain detector.
-- **Session 16 (was 15): regression pass + release.**
+  - **Done in Session 15:** 1 (AM-6), 2 (PS-1), 3 (CG-5/CG-1b; CG-4 by the phone), 4 (`reopaqueTopChrome` memoized; slicing not needed), plus U-1 (a fade read mid-way, found by the A/B and fixed). **Carried:** CG-6 (proposed, your call), the long sliced full pass on Amazon at phone speed, and all of 5.
+- **Session 16 (re-planned Dec 1 after the S15 phone check): see-through layers (SW-1, LH-1, LH-2), then the ChatGPT bottom fade (CG-5), then the Sol leftovers.** Baseline: S15, committed at the start (worktree `../Aura-s15`). Prompt below ("Session 16 prompt").
+  1. **See-through popups, sheets and dialogs (release blocker class).** Find out why each one has no fill (Sol live is public; the portal is signed in, so only from the user's own tab, styles only). Fix generally: any layer that covers content is opaque and readable from its first frame. A detector for text drawn over other text with no opaque fill between, run on every snapshot and fixture and a live popup sweep. Fixtures of each shape, failing on S15.
+  2. **CG-5 bottom fade and band on the phone.** Extend the emulation until it reproduces IMG_0889, then fix. If it can't, ask about reading the phone directly with Safari's Web Inspector.
+  3. **Sol leftovers:** SW-2 CALL cell, SW-3 dark icons and X, the light announcement banner.
+  4. Then CG-6 if decided, the C8 remainder, the S14 carry list.
+- **Session 17 (was 16): regression pass + release.**
   - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail included.
   - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Release likely mid-December.
+
+### Session 16 prompt (written Dec 1)
+```
+Session 16 of Aura (~/Developer/Aura). Same rule as always: nothing I
+see on a page should show the site's own colors first, and theming must
+never break a site. New this time: a popup, sheet or dialog must never be
+see-through. If a layer covers the page, I should only ever see that
+layer's text, on a fill it reads on.
+
+Read first: RELEASE_PLAN.md (the "Dec 1 phone findings", the Session 15
+section and the Session 16 list), TEST_SITES.md and the memory notes. The
+engine is ios/TintExtension Extension/Resources/content.js +
+themeHeuristics.js. The harness is tools/harness/ (run.js, probe.js,
+sites.js, phone-dump.js, fixtures).
+
+Where the code stands:
+- main is at e4ef888 (Session 14). Session 15 is uncommitted in the
+  working tree, and it's what my phone runs.
+- First, commit it as the baseline: one commit, message "Session 15: ...",
+  summarizing RELEASE_PLAN's Session 15 section. Leave
+  ios/TintApp.xcodeproj/project.pbxproj out of it. Then make a worktree
+  ../Aura-s15 of that commit for A/B. ../Aura-s14 can be removed.
+- Don't commit anything after that until I say so.
+
+Phone results on S15 (Dec 1): most of the Session 15 checklist looked
+good. Still failing and new, below. Screenshots are in ~/Downloads. They
+show my name and account details: describe structure only, in docs and
+fixtures alike.
+
+1. See-through popups, sheets and dialogs (release blocker class). I hit
+   these paying rent. Issues like these shouldn't show up on any website.
+   - SW-1 solatwestvillage.com (public), "Get on the VIP List" popup that
+     appears on load (IMG_0882): no fill at all. Its heading, email field,
+     SUBMIT / NO THANKS and consent text are drawn over the hero photo, its
+     photo panel sits on the page, its logo overlaps the banner, no scrim.
+     IMG_0883 is the same page before the popup, looking right.
+   - LH-1 landmark.homebody.com (the resident services portal, signed
+     in), "Local Services" (IMG_0886): an address form with no fill, drawn
+     over the page under it. Three layers of text, unreadable.
+   - LH-2 same page, then "Thank you" / "Welcome!" dialogs (IMG_0885): two
+     dialogs, no fill, over the form and the page. The dim backdrop covers
+     only the middle of the screen.
+   - First find out whether it's Aura: if you can't tell from reads, ask
+     me for a screenshot with theming off (and with the content blocker
+     off; see the BB-1 lesson).
+   - Then why each layer has no fill. Leads, unverified:
+     - The portal looks like an Ionic app (bottom tab bar, "Done" header).
+       ion-modal / ion-alert paint their panels inside shadow roots through
+       --background / --ion-background-color custom properties. That's the
+       shadow-root gap (pseudo masks in shadow roots are deferred, same
+       family) and Safari's custom-property behavior from CG-1b.
+     - The Sol popup may be a light panel cleared as a light surface
+       without being recognized as a layer (inserted late, positioned
+       inside a fixed wrapper).
+   - Fix it generally: any layer that covers content (modal, popup,
+     sheet, dialog, drawer) is opaque and readable from its first frame,
+     in or out of a shadow root. Never clear the fill of something that
+     sits over other content without giving it a themed one.
+   - Add a harness detector for text drawn over other text with no opaque
+     fill between them. Run it on every snapshot and fixture, then on a
+     live sweep of public sites known for load-time popups and cookie
+     sheets (view only; report what it finds before fixing more than the
+     shapes above).
+   - Fixtures of each shape (a late marketing modal with an image panel
+     and a form; an Ionic-style modal sheet plus an alert in shadow roots
+     with custom-property fills; with Safari's computed-style behavior
+     emulated as in fixture-chatgpt-bands). First-frame checks. They must
+     fail on S15 and pass after.
+
+2. CG-5 ChatGPT ☰, still failing at the bottom (IMG_0889, a navy
+   preset): the header band is themed now, but from under "Log in" down
+   through the Chat / gear row a fade runs from the theme into ChatGPT's
+   gray, and the bottom band stays gray.
+   - fixture-chatgpt-bands passes, so the fixture is missing whatever
+     paints that fade and band on the phone. Re-read the live drawer's
+     bottom (gradients, masks, ::before / ::after, the token chain), then
+     extend the Safari emulation until it reproduces IMG_0889 on S15.
+   - Lead, unverified: the fade is a gradient built from the drawer's
+     token, and the S15 fallback only repaints leaves whose flat
+     background-color equals the drawer fill.
+   - If you still can't reproduce it, stop and ask me. I can connect the
+     phone to the Mac and turn on Safari's Web Inspector, so you could read
+     the real computed styles.
+
+3. Sol leftovers (IMG_0883, 0884): SW-2 the bottom bar's CALL cell is
+   see-through (the photo shows through) while APPLY NOW is themed; SW-3
+   the menu's close X and the RESOURCES / RESIDENTS icons are dark on the
+   dark menu; the announcement banner stays the site's light-blue
+   gradient. Fix generally if it's cheap; otherwise note and carry.
+
+4. CG-6 (the see-through "Log in" button on the light theme): leave it
+   for after release unless I've said otherwise.
+
+5. Then, as time allows: the C8 remainder (Amazon's long sliced pass at
+   phone speed) and the Session 14 carry list in RELEASE_PLAN order.
+
+How:
+- Phone-shaped reads first (Playwright iPhone, Chromium 1243, dark scheme,
+  P3). Where Playwright gets a bot wall, use my Chrome with the device
+  toolbar (I turn it on). You may load the engine into that tab from
+  127.0.0.1 as in Session 13b, view only.
+- Sol is public: read it live. The VIP popup appears on its own; read it
+  while it's up, but never type into it, submit it or dismiss it.
+- The rent portal (landmark.homebody.com) needs my login. Never sign in.
+  If you need it, ask me and I'll open it signed in, in my Chrome, at the
+  state you need. Read structure and computed styles only. Never read or
+  record names, addresses, phone numbers, amounts, wallet or payment
+  details. Never tap anything that pays, books, links a card, agrees,
+  submits or dismisses.
+- Opening and closing a site's own menu or drawer to read it is fine.
+  Accepting or dismissing popups is not.
+- Fixtures must fail where the phone fails and pass after, with
+  first-frame checks.
+- A/B vs ../Aura-s15:
+  - dark and light schemes, at least 2 alternating rounds, load-gated, no
+    engine edits during it;
+  - layout delta 0; every paint difference explained; readability
+    detectors (the new one included) not up; late-insert numbers not
+    worse; typing p95 and load not worse (confirm any regression with
+    short interleaved runs and subPasses);
+  - compare runs of the same engine too, for noise;
+  - npm run test:engine passes, with new unit tests;
+  - fixture-gmail-mobile stays green under the dark theme.
+- Docs: a RELEASE_PLAN Session 16 section; TEST_SITES rows updated; a
+  plain-language phone checklist (the Sol popup and the portal first, then
+  ChatGPT's bottom, then the Sol leftovers, then what's still untested).
+- End each step with a short status, and end the session with what's left
+  and what to check on the phone.
+
+Rules (as before):
+- Live capture (Playwright iPhone, Claude in Chrome) is approved for this
+  session, view only. Never sign in, never submit forms, never accept or
+  dismiss site popups to reach a state; ask me. The Gmail tab is mine: read
+  styles only.
+- Never change system settings. Don't touch App Store Connect or uploads.
+  Don't build for the Simulator.
+- Disk is nearly full (~3.5 GB free). Don't download browsers. Delete your
+  own harness output folders when done (UTC-dated; leave older sessions'
+  folders alone).
+- No new features, no per-site rules, no layout change. If a fix is risky,
+  propose deferring it and ask me.
+- Still deferred to v1.0.1: G-8. Pseudo masks in shadow roots stay
+  deferred unless item 1 shows they're the same fix; if so, tell me first.
+- Gmail: structure and computed styles only; never read or record message
+  content; never send, archive, delete, change settings or submit anything.
+  Games are view only.
+- ios/TintApp.xcodeproj/project.pbxproj shows as modified, but it's only
+  Xcode reordering lines. Leave it alone.
+```
 
 ### Session 15 prompt (written Nov 28)
 ```
@@ -1499,6 +1666,87 @@ Rules (as before):
 - **Lessons:**
   - The harness checks the settled state, so timing bugs (AM-1, R-5, A-6) pass it. Fixtures for "shown late" bugs must check the first frames after the reveal or insert.
   - CG-1b and G-9 passed phone-shaped Chromium fixtures and still fail in Safari. Their fixtures have a gap: re-read with the drawer open and the composer mounted, and compare against the screenshots frame by frame.
+
+### Session 15 (Nov 28): AM-6 Amazon ☰, PS-1 PlayStation first frames, CG-5/CG-1b ChatGPT bands, C8 `reopaqueTopChrome`. Not committed. Baseline `e4ef888` (S14, committed at the start; worktree `../Aura-s14`)
+**Reads (phone-shaped: Playwright iPhone 15 Pro, Chromium 1243, dark scheme, P3 emulated, Forest theme like the screenshots, view only):** IMG_0868–0876 first. Amazon "nike hat" results: open ☰, ~3 s, X, reopen, per-frame timeline of `#hmenu-container` / canvas / backdrop / close icon and `elementFromPoint` at the ☰, Aura off vs S13 vs S14, also tapped right after DOMContentLoaded at 4× CPU. PlayStation `/en-us/support/account/`: per-frame card and hero paint from the first frame, a style-write hook with stacks on the cards, the pass timeline. ChatGPT: CDP matched rules for the drawer bands, both stylesheets grepped for Safari-only branches, the 21 `@supports (-webkit-touch-callout: none)` rules forced in Chromium, then Safari's computed-style behavior emulated. Scratch scripts (amcap.js, pscap.js, pspt.js, cgread.js, cgcap.js, cgchk.js, lt1cap.js) stayed in the session scratchpad.
+
+**AM-6 Amazon ☰ (release blocker): not caused by S14; S13 does the same.**
+- **The stuck X (0870).** With Aura off, Amazon slides the drawer out with a CSS transition and drops `.hmenu-visible` on `transitionend` (280 ms). With Aura on, the close's class flip re-probes the tracked menu root, and the probe's `data-aura-notrans` was `transition: none`: that *cancels* a running transition, so `transitionend` never fired. `.hmenu-visible` stayed, the backdrop (opacity 0 but hit-testable) covered the ☰, and the close X sat at its left edge. `elementFromPoint` at the ☰ after the close: `#hmenu-canvas-background`; a tap there can't reopen. The open's `transitionend` was cancelled too.
+- **The transparent first open (0868).** The sheet strips a late fixed layer's fill the moment it exists, and only the pass's element walk found fixed layers. Tapped right after load at 4× CPU, the canvas and backdrop stayed `rgba(0,0,0,0)` for the whole 2.5 s open: drawer text straight over the page, no scrim.
+- **Fixes (general):**
+  - `[data-aura-notrans]` is `transition-duration: 0s; transition-delay: 0s`, not `transition: none`. Aura's own writes still start no transition; a transition the site is running keeps its property listed, so it finishes and its `transitionend` fires (CSS Transitions spec; Chromium verified, WebKit by the phone check).
+  - `settleRevealedFixedLayers`: a fixed or sticky layer that isn't a layer root yet, inserted or revealed by a class/state flip (the node and two levels below, ≤ 32 style reads, ≤ 4 layers), is decided in the next animation frame, before it paints. Candidates are collected in the observer callback with no style read (a read there cost up to 760 ms on live Amazon at 4×: it forced the style of everything the site had just changed); each one is decided once per class state.
+- Live after: closes (container hidden, ☰ reachable), reopens, canvas opaque in every sampled frame, early tap at 4× included.
+
+**PS-1 PlayStation Support: three steps, all in S14 too.**
+- The cards are `div.tile__btn[role=button]`: `linear-gradient(0deg, rgba(255,255,255,.88), rgba(255,255,255,.4))` plus a backdrop blur. `effectiveBackground` counts a gradient as a fill only when every stop is ≥ 0.5 alpha, so to the fast text paths the titles sat on the bare theme: at the nav's fade-in `animationstart`, `contrastAnimatedSubtree → fastContrast` wrote the pale theme text at 1.5 s. The card was decided by the pass's `settleButtons` ~10 s later (a 3,600-element page; the full pass ran 6.8–8.9 s sliced): 0873.
+- The next pass's `visitShellElement` then cleared Aura's own card fill (it skipped overlay and layer paints, not button, fade or light-surface paints): the see-through gray of 0874. Then `settleFades` gave the gradient a themed fade: 0875.
+- The hero is a `url()` photo on `div.cmp-container`; its scrim came from `settleBackgroundImages` at the end of the walk (> 9 s).
+- **Fixes (general):**
+  - *Text waits:* `H.translucentPaintUnder` blends the see-through paint under the text (translucent fills and each gradient's most opaque stop, ≥ 0.15 alpha, over the first opaque fill or the theme), and the fast text paths (`fastContrast`, the first-screen step) skip a write that wouldn't reach 3:1 on it. The text keeps the site's color until its fill is decided.
+  - *Fill and text together:* `contrastAnimatedSubtree` settles the subtree's buttons (≤ 24) before its text, as the added-node path does.
+  - *No self-undo:* `visitShellElement` never clears a fill Aura painted (`auraWroteInlineBg`, button paints, state controls).
+  - *First-screen photos:* the first screen's `url()` backgrounds start sampling at the start of the pass (`firstScreenContrastSteps`), not after the walk.
+- Live after: cards themed together with their text at 1.4 s (one change, no flip); no frame with light text on a light fill; hero scrim at 2.6 s (was ~9 s; the image has to be sampled, so not frame 1).
+
+**CG-5 / CG-1b / CG-4 ChatGPT bands: not a CSS branch; how the engine finds the drawer's token.**
+- The header and footer bands are absolute spans whose only paint is `.xkwynen { background-color: var(--x38ouj3) }` (→ `--x17e9krr`, light-dark via lightningcss, `oklch(24.7759% 0 none)` in the P3 branch). ChatGPT has 21 `@supports (-webkit-touch-callout: none)` rules (the "swipable layout"); forcing them in Chromium (stylesheets rewritten in flight, `CSS.supports` patched) applied them but changed nothing in the drawer: the swipable layout is chosen by script.
+- `markDrawerSheet` overrides the drawer's color token by listing the drawer's custom properties with `getComputedStyle` (`cs.length` / `cs[i]`). Emulating a computed style that doesn't list custom properties (values still readable by name) reproduced IMG_0871 and 0876 exactly on S14: gray bands and fade, the gear dark on dark on the light theme. So Safari's computed style evidently doesn't list them the way Chromium's does, and on the phone the fallback is the path: paint the drawer's leaves that match its fill.
+- That fallback ran once, at mark time; and when the drawer itself is painted, the layer rule releases what it painted below it (`releaseLayerPaint`), and spans aren't stripped by the sheet, so the bands went back to #212121 (the "theme, then revert" of CG-5).
+- **Fix:** the leaf paint runs after every layer decision of the drawer (`visitStickyElement`), skips a leaf only while its inline paint is still ours, and a released layer paint on such a leaf falls back to the drawer paint in the same step (`repaintDrawerSheetLeaf`). Emulated: both opens themed in every frame over 7 s; normal Chromium unchanged. CG-4 (Safari's toolbar follows the bottom-most paint) can only be checked on the phone.
+- **Not fixed, proposed (CG-6):** the drawer's "Log in" on the light theme is `oklch(37.5% 0 0 / .5)` over the light sheet, mid-gray, with white text (~2.8:1). The contrast model treats any fill ≥ 0.5 alpha as opaque. The general fix is to blend translucent fills over what's under them in `effectiveBackground`; it changes contrast decisions on every page with translucent fills, so it needs its own A/B. Asked.
+
+**C8 perf (LT-1 at phone speed).**
+- `reopaqueTopChrome`: every seed (header, nav, form, input, textarea) walked its ancestors to `<body>`, judging each with `isTopChromeBar`; seeds share most ancestors. The outermost bar at or above each node is memoized per call (same answers; nodes under a found bar aren't judged). Live Amazon at 4×: 438–571 ms per read (single calls up to 475 ms) → below the top-14 steps. No slicing needed.
+- Back-to-back passes on Amazon at 4×: what's there is one full pass that runs in slices for 36–42 s (both engines), with the LT-1 queue competing. Its cost is mostly the style recalc the first read of each slice forces after Amazon's mutations (attributed to `visitShellElement` ≈ 2 s). Not changed (bigger than this session); carried with this analysis.
+
+| Live Amazon "covid test", 4× CPU, 30 flicks (2 alternating rounds) | S14 | S15 |
+|---|---|---|
+| Aura ms per read | 11.3 / 10.4 s | 9.4 / 9.1 s |
+| Max Aura task | 634 / 475 ms | 510 / 392 ms |
+| Aura tasks ≥ 50 ms | 43 / 39 | 32 / 31 |
+| `reopaqueTopChrome` total / max | 438 / 438, 571 / 475 ms | < top 14 |
+| Low text on screen after inserts (batch-frames) | 18 / 21 | 19 / 62 (25 inserts: a different page; noisy) |
+
+| `fixture-infinite-scroll`, 4× CPU, dark theme (3 alternating rounds, load < 6) | S14 | S15 |
+|---|---|---|
+| Low text on screen, first 6 frames (batch-frames) | 5, 4, 5 | 5, 5, 5 |
+| Below the fold, frame 3+ | 12, 12, 12 | 12, 12, 12 |
+| White "See options", first 6 frames | 3, 3, 4 | 3, 3, 3 |
+| Aura ms (load) | 285, 280, 270 | 315, 244, 346 |
+
+**Fixtures (new; each fails on S14 and passes on S15, first-frame checks):**
+- `fixture-amazon-menu`: a menu built on the first open, closed by class flip + `transitionend`, reopened by a tap at the ☰ (whatever is on top gets it). S14: first open 12/12 frames without a fill, ☰ covered, X left, no reopen, reopen 12/12, ☰ covered again. S15: 0 everywhere, 1× and 4×, dark and light.
+- `fixture-playstation-support`: a bright photo hero with the white section fade, translucent white-gradient cards at load (A), faded in (B), inserted with `transition: background` (C), 3,000 filler elements. S14 dark: A 8, B 12 light-text frames, 2 self-undo flips, hero unscrimmed at 1.5 and 3 s at 4×. S15: 0 / 0 / 0, hero 1/2 at 4× (sampled by 3 s).
+- `fixture-chatgpt-bands`: fixture-chatgpt-phone's drawer with Safari's computed style emulated in the page, bands mounted per open. S14: 11 / 10 gray-band frames (purple and light themes). S15: 0 / 0.
+- `fixture-urbanplates` gained a U-1 check (frames with the site's near-white label fill after focus; see the A/B). Frozen S15 before the fix: 7–8 dark, 42 light; S14 and S15 after: 0, 1× and 4×.
+- Unit tests: `translucentPaintUnder` / `readsOnTranslucentPaint` (3), a source check that the notrans rule is zero duration, never `transition: none`, and one that the authored-paint probe reads a running fade at its end. `npm run test:engine`: 321 passed.
+
+**A/B vs `e4ef888` (ab15):** 59 offline pages (fixtures + snapshots), Aura dark and light themes, visual + typing, `--no-shots`; per page scheme (dark, then light) S14, S15, S15, S14, each run load-gated (< 6); engines frozen (S15 = scratch copy `eng-s15`, S14 = `../Aura-s14`).
+
+| per run (dark theme / light theme) | S14 | S15 |
+|---|---|---|
+| Layout Δ | 0 (all 8 runs) | 0 |
+| Readability `low` (dark theme) | 6 | 2 (PS-1 cards 4 → 0) |
+| Readability `lowControl` (light theme) | 169–170 | 175–176 (amazon-menu +6: the menu is now open and opaque at the read, so controls under its scrim count; the S14 menu was see-through) |
+| Late inserts low / off (dark theme) | 21 / 13 | 20–21 / 13 |
+| Late inserts low / off (light theme) | 12 / 10 | 12 / 10 |
+| Typing p95, median of 3 pages | 23.5–30.7 ms | 21.8–33.7 ms |
+| Aura ms, sum of 59 loads | 18.2–22.5 s | 19.2–27.0 s (same-engine spread up to 6 s) |
+
+- **Same-engine noise:** paint diffs S14 vs S14 and S15 vs S15 show only GitHub's carousel pagination button (`snapshot-github-home`, which slide is active at the read). Aura ms differs by up to 6 s between two runs of the same engine. Typing had two machine stalls on S15 runs (one page 192 ms; all four google-aimode pages ~453 ms in one run, identical across pages and themes) and invalid key pairing on one S14 run.
+- **Typing confirmed with short interleaved runs** (typing pages only, light scheme, 3 pairs, then fixture-hydration's light theme, 4 more pairs): google-aimode and google-aimode-deep level (S14 21.8–25.4, S15 20.6–24.8 ms); hydration light S14 29.3–35.6 (median 32.4), S15 30.7–37.8 (median 32.8). `subPasses` the same steps at the same cost (`settleButtons` 141–183 vs 124–177 ms).
+- **Max task:** the outliers were `fixture-chatgpt-bands` (S15 779 and 1376 ms in two dark-scheme runs vs ~450). Interleaved, 4 pairs: S15 445–465, S14 446–482 ms. S15 runs 7 passes on that page vs 4 (+~60 ms Aura time): the drawer decided on each open, which is what keeps the bands themed.
+- **Paint differences, all explained:**
+  - `fixture-playstation-support` (dark theme): 4 `div.tile__btn` get the theme card fill under their white titles (PS-1, intended).
+  - `snapshot-github-home`: carousel pagination, also between same-engine runs (noise).
+  - **`fixture-urbanplates` / `snapshot-urbanplates`, the focused search label (U-1): a regression, fixed.** The label gets `background: #f7f8f4` on focus with `transition: all .3s`. S14's `transition: none` probe mark cut that fade short, so `settleMasks` read the final fill on focus and painted the slab. With AM-6's zero-duration mark the fade runs on, `settleMasks` read `rgba(247,248,244,0)` at its first frame and left it, the site's near-white faded in under white text for ~150 ms until a pass's `visitBrightElement` cleared it, and when the pass was late (one dark-scheme run) it stayed: white on near-white. **Fix (general, read only):** `readAuthoredPaint` takes a running background-color or opacity transition's end keyframe (`fadeEndPaint`, `getKeyframes()`); nothing is cancelled. Traced after: slab painted in the focus frame (91 ms), as on S14, no near-white frame.
+- `fixture-gmail-mobile` dark theme green in every run; the light-theme GM-1/GM-3 failures are S14's too.
+- **Confirmation round (ab15b: the fixed engine frozen as `eng-s15b`, vs S14, one round per scheme, load-gated, no edits during it):** layout Δ 0; readability the same as ab15 (dark theme `low` 2 vs 6; light theme `lowControl` 175–176 vs 169–170, the amazon-menu scrim); late inserts 20–21 / 13–14 vs 21–22 / 14; typing p95 medians 26.7–29.9 vs 28.6–29.5 ms; Aura ms 19.2–23.1 vs 20.8–23.2 s; max task 441–511 vs 494–515 ms. Paint vs S14: only the PlayStation cards (intended) and GitHub's carousel (noise); **Urban Plates' label now paints as on S14** (S15 → S15b: transparent / #f7f8f4 → the slab, both themes). One more: `snapshot-youtube`, light scheme, dark theme, `html` text 241 ↔ 255 (both readable on the dark fill). Interleaved S15 vs S15b runs flip it the other way (S15 255, S15b 241, twice), so it's run timing, not the engine.
+
+**Not done / carried:**
+- CG-6 (proposed, waiting for your call), the long sliced full pass on Amazon at phone speed (C8 remainder), the Amazon drawer's light-gray section bars (C12, minor) and X-20's blue square while open.
+- From the Session 14 carry list, not reached: field arrows (C9), Airbnb's re-mounted "All" tab, G-9/G-11, KR-1, C9 icons, TG-3, X-19, AM-3, the blocker list audit, the curtain detector.
 
 ### Session 14 (Nov 27): LT-1 late content, C12b form fields, AM-5, CG-3 on light themes. CG-5/CG-1b/CG-4 waiting for a screen recording. Not committed. Baseline `562296a` (S13 + 13b, committed at the start; worktree `../Aura-s13`)
 **Reads (phone-shaped: Playwright iPhone 15 Pro, Chromium 1243, dark scheme, P3 emulated, Aura on, view only):**
@@ -2165,6 +2413,8 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Nov 27 phone check (S13 + 13b build):** Airbnb fine. New LT-1 (late content on scroll, Amazon/Airbnb; user: #1 priority), CG-5 (ChatGPT drawer flash + revert; CG-1b still failing), CG-4 (toolbar darker with the drawer open), AM-5 ("See options" slab). Session 14 re-ordered (LT-1 first); Session 14 prompt written.
 - **Session 14 (Nov 27):** committed S13 + 13b (`562296a`). LT-1 fixed (big added batches decided in the frame they first paint, the rest in an 8 ms-slice queue before they scroll in; light surfaces in added nodes first, which covers AM-5). C12b fields (SY-1 shapes), CG-3 on light themes (text fill). Harness: `fixture-infinite-scroll`, `fixture-fields`, late-insert sampler and compare rows, field detectors. A/B ab14 clean (layout Δ 0, diffs explained, typing and load flat; hydration fixture +~200 ms Aura time, no long tasks). CG-5/CG-1b/CG-4 waiting for a recording. Not committed.
 - **Nov 28 phone check (S14 build, IMG_0868–0876):** LT-1 much better, Airbnb good, CG-3 passes, no regressions noticed. New AM-6 (Amazon ☰: transparent first open; after closing, an X stays over the ☰ and the menu can't be reopened; release blocker) and PS-1 (PlayStation Support: pale theme text on still-white cards and a bright hero for the first moments, then a gray step). CG-5/CG-4 settled state captured from screenshots (header and footer bands stay ChatGPT's gray on both themes). Session 15 re-planned around AM-6, PS-1, the ChatGPT bands, C8 perf; release pass moves to Session 16. Session 15 prompt written.
+- **Session 15 (Nov 28):** committed S14 (`e4ef888`). AM-6 fixed (the probe mark cancelled Amazon's close transition, so `transitionend` never fired; zero duration now; late fixed layers decided in the next frame). PS-1 fixed (text waits for a see-through fill; buttons settle before their text; no self-undo; first-screen photos sampled at the start). CG-5/CG-1b reproduced by emulating Safari's computed style and fixed (the drawer leaf paint holds through every layer decision). C8: `reopaqueTopChrome` memoized (Amazon 4×: Aura time −1.3 to −1.9 s, max task −120 ms). A/B ab15 found U-1 (a probe read mid-fade, from the AM-6 change), fixed; ab15b clean. 3 fixtures + a U-1 check; 321 unit tests. CG-6 proposed. Not committed.
+- **Dec 1 phone check (S15 build, IMG_0882–0889):** most of the S15 checklist looked good. CG-5 still fails at the bottom of the ChatGPT drawer (a gray fade and band; the header is themed). New, found paying rent: see-through popups, sheets and dialogs on solatwestvillage.com (SW-1 VIP popup, SW-2 CALL cell) and landmark.homebody.com (LH-1 address form, LH-2 dialogs), plus SW-3 dark icons. Session 16 re-planned around see-through layers; release pass moves to Session 17. Session 16 prompt written.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

@@ -2790,3 +2790,80 @@ describe('LT-1 late content: collectAddedElements / splitAddedByViewport (jsdom)
     expect(out.laterText).toBe(1);
   });
 });
+
+// Session 15 (PS-1): PlayStation's support tiles are a white gradient with a
+// 0.4-alpha stop over a blur. effectiveBackground doesn't count that as a
+// fill, so the fast text paths saw the bare theme and wrote pale text on a
+// white card. The see-through paint is blended over the theme instead.
+describe('translucentPaintUnder / readsOnTranslucentPaint (jsdom)', () => {
+  const base = { backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', position: 'static', visibility: 'visible', opacity: '1' };
+  function setup(styles) {
+    document.body.innerHTML = `
+      <div id="card"><span id="title">Account Recovery</span></div>
+      <div id="tint"><span id="onTint">x</span></div>
+      <div id="opaque"><div id="glass"><span id="onGlass">x</span></div></div>
+      <div id="photo"><span id="onPhoto">x</span></div>
+      <div id="plain"><span id="onPlain">x</span></div>
+    `;
+    return el => ({ ...base, ...(styles[el.id] || {}) });
+  }
+  const styles = {
+    card: { backgroundImage: 'linear-gradient(0deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.4) 100%)' },
+    tint: { backgroundColor: 'rgba(255, 255, 255, 0.1)' },
+    opaque: { backgroundColor: 'rgb(20, 20, 20)' },
+    glass: { backgroundColor: 'rgba(255, 255, 255, 0.3)' },
+    photo: { backgroundImage: 'url("hero.jpg")' },
+  };
+  test('blends the most opaque stop over the theme; nothing for tints, photos or bare text', () => {
+    const getStyle = setup(styles);
+    const under = id => H.translucentPaintUnder(document.getElementById(id), getStyle, '#1A3D1A');
+    // 0.88 white over #1A3D1A.
+    expect(under('title')).toEqual({ r: 228, g: 232, b: 228, a: 1 });
+    expect(under('onTint')).toBeNull();
+    expect(under('onPhoto')).toBeNull();
+    expect(under('onPlain')).toBeNull();
+    // Over the first opaque fill on the way: 0.3 white over rgb(20, 20, 20).
+    expect(under('onGlass')).toEqual({ r: 91, g: 91, b: 91, a: 1 });
+  });
+  test('pale theme text does not read on the white card; dark text does; bare text always does', () => {
+    const getStyle = setup(styles);
+    const reads = (c, id) => H.readsOnTranslucentPaint(c, document.getElementById(id), getStyle, '#1A3D1A');
+    expect(reads('#C8E6C9', 'title')).toBe(false);
+    expect(reads('#000000', 'title')).toBe(true);
+    expect(reads('#C8E6C9', 'onPlain')).toBe(true);
+    expect(reads('rgb(200, 230, 201)', 'onTint')).toBe(true);
+  });
+  test('a themed (dark) translucent card reads', () => {
+    const getStyle = setup({ card: { backgroundImage: 'linear-gradient(0deg, color(srgb 0.101961 0.239216 0.101961 / 0.88) 0%, color(srgb 0.101961 0.239216 0.101961 / 0.4) 100%)' } });
+    expect(H.readsOnTranslucentPaint('#C8E6C9', document.getElementById('title'), getStyle, '#1A3D1A')).toBe(true);
+  });
+});
+
+// Session 15 (AM-6): Aura's notrans mark must not cancel a transition the
+// site is running. `transition: none` cancelled Amazon's closing slide, so
+// its transitionend never fired and the closed menu kept covering the ☰.
+// content.js isn't loaded by jest; the sheet rule is checked in the source.
+describe('notrans sheet rule (content.js source)', () => {
+  test('zero duration and delay, never transition: none', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    const rule = src.match(/\[data-aura-notrans\]\s*\{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/transition-duration:\s*0s\s*!important/);
+    expect(rule[1]).toMatch(/transition-delay:\s*0s\s*!important/);
+    expect(rule[1]).not.toMatch(/transition\s*:\s*none/);
+  });
+
+  // With zero duration a probe can land mid-fade (Urban Plates' focused
+  // label, U-1): readAuthoredPaint must take the transition's end value.
+  test('the authored-paint probe reads a running fade at its end', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    const probe = src.slice(src.indexOf('function readAuthoredPaint('), src.indexOf('function readAuthoredPaint(') + 4000);
+    expect(probe).toMatch(/fadeEndPaint\(el, paint\)/);
+    const helper = src.slice(src.indexOf('const FADE_END_PROPS'), src.indexOf('function readAuthoredPaint('));
+    expect(helper).toMatch(/getKeyframes\(\)/);
+    expect(helper).toMatch(/'background-color'/);
+    expect(helper).not.toMatch(/\.(cancel|finish)\(\)/);
+  });
+});
