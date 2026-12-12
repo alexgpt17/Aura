@@ -1912,9 +1912,16 @@
         const nodes = [root];
         const parent = [-1];
         let rootWidth = 0;
-        try { rootWidth = root.getBoundingClientRect().width; } catch (e) {}
+        let rootHeight = 0;
+        try { const rr = root.getBoundingClientRect(); rootWidth = rr.width; rootHeight = rr.height; } catch (e) {}
         // Over a photo, a pill is a small part of the layer (C11).
         const minWidth = overMedia ? MEDIA_PANEL_MIN_WIDTH : Math.max(1, rootWidth * LAYER_MIN_WIDTH_FRAC[mode]);
+        // A cell as tall as the bar is part of its surface, however narrow
+        // (Session 16, SW-2: Sol's bottom bar is a transparent row of an
+        // 80 px white CALL cell and a wide APPLY NOW cell; the sheet
+        // stripped CALL and the walk never judged it, so the hero photo
+        // showed through it).
+        const cellHeight = rootHeight * 0.9;
         let level = [0];
         for (let depth = 1; depth <= LAYER_MAX_DEPTH[mode] && level.length; depth++) {
             const next = [];
@@ -1930,7 +1937,8 @@
                     if (!(rec && rec.root === root)) {
                         let r;
                         try { r = kid.getBoundingClientRect(); } catch (e) { continue; }
-                        if (r.width < minWidth || r.height < 1) continue;
+                        if (r.height < 1) continue;
+                        if (r.width < minWidth && !(depth === 1 && r.width >= MEDIA_PANEL_MIN_WIDTH && r.height >= cellHeight)) continue;
                         let pos = '';
                         try { pos = getComputedStyle(kid).position; } catch (e) { continue; }
                         if (pos === 'fixed' || pos === 'sticky') continue;
@@ -2644,6 +2652,24 @@
     // what the engine saw. Only identity/visibility facts: whether a layer
     // gets painted is the authored-paint rule's call (section 3c-bis), not
     // its size, z-index or how much of it its children cover.
+    // A fixed layer inside an overlay is the overlay's (its static paint
+    // covers it) only while the overlay root's box holds it. Session 16,
+    // SW-1: Sol's "VIP List" popup is a fixed, authored-white panel inside
+    // a 0 px tall role="dialog" wrapper; the dialog's paint covered
+    // nothing, the sheet stripped the panel, and no path painted it (every
+    // one skipped it as overlay chrome): the form drew over the hero photo.
+    const OVERLAY_HOLD_SLOP = 2;
+    function isCoveredOverlayChrome(el, style, rect) {
+        if (!H.isOverlayChrome(el)) return false;
+        if (style.position !== 'fixed' || H.isOverlayRoot(el) || !rect) return true;
+        const host = el.parentElement && el.parentElement.closest && el.parentElement.closest(H.OVERLAY_SELECTOR);
+        if (!host) return true;
+        let hr;
+        try { hr = host.getBoundingClientRect(); } catch (e) { return true; }
+        return hr.left <= rect.left + OVERLAY_HOLD_SLOP && hr.top <= rect.top + OVERLAY_HOLD_SLOP
+            && hr.right >= rect.right - OVERLAY_HOLD_SLOP && hr.bottom >= rect.bottom - OVERLAY_HOLD_SLOP;
+    }
+
     function stickyInfoFor(el, style, rect, vh, vw) {
         const mask = style.webkitMaskImage || style.maskImage;
         return {
@@ -2656,7 +2682,7 @@
             // <dialog>, U-1): the overlay's paint doesn't cover it, so it's
             // judged as a layer. Only the overlay root itself is the static
             // overlay rule's.
-            overlayChrome: style.position === 'sticky' && H.isOverlayRoot ? H.isOverlayRoot(el) : H.isOverlayChrome(el),
+            overlayChrome: style.position === 'sticky' && H.isOverlayRoot ? H.isOverlayRoot(el) : isCoveredOverlayChrome(el, style, rect),
             tag: el.tagName,
             id: el.id,
             className: typeof el.className === 'string' ? el.className : '',
@@ -2689,6 +2715,7 @@
     const drawerSheets = new WeakSet();
     const drawerSheetMarks = new Map(); // el -> [[token, previous inline value], ...]
     const drawerSheetFills = new Set();
+    const drawerSheetFades = new Set();
     // Drawers themed by painting their fill's leaves (no token matched):
     // el -> the authored fill those leaves match.
     const drawerSheetLeafFill = new Map();
@@ -2765,12 +2792,22 @@
         if (n.childElementCount || !(n instanceof HTMLElement)) return;
         // Still ours (another step's release clears the inline paint).
         if (n.style.getPropertyValue('background-color') === 'var(--aura-overlay)') return;
-        let bg = '';
-        try { bg = getComputedStyle(n).backgroundColor; } catch (e) { return; }
-        const c = H.parseCssRgb(bg);
-        if (!c || c.a < 0.99 || c.r !== fill.r || c.g !== fill.g || c.b !== fill.b) return;
-        n.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
-        drawerSheetFills.add(n);
+        let cs;
+        try { cs = getComputedStyle(n); } catch (e) { return; }
+        // Session 16 (CG-5, the phone's gray fade and bottom band, IMG_0889,
+        // not reproduced off the phone): a fill a rounding step apart, and a
+        // fade drawn as a gradient of the drawer's color, are the drawer's
+        // paint too.
+        if (H.sameDrawerFill(H.parseCssRgb(cs.backgroundColor), fill)) {
+            n.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
+            drawerSheetFills.add(n);
+        }
+        const img = cs.backgroundImage && cs.backgroundImage !== 'none' && !n.style.getPropertyValue('background-image')
+            ? H.drawerFillGradient(cs.backgroundImage, fill, 'var(--aura-overlay)') : null;
+        if (img) {
+            n.style.setProperty('background-image', img, 'important');
+            drawerSheetFades.add(n);
+        }
     }
 
     // A layer paint released on a leaf of such a drawer falls back to the
@@ -2793,6 +2830,8 @@
         drawerSheetMarks.clear();
         drawerSheetFills.forEach(n => { try { n.style.removeProperty('background-color'); } catch (e) {} });
         drawerSheetFills.clear();
+        drawerSheetFades.forEach(n => { try { n.style.removeProperty('background-image'); } catch (e) {} });
+        drawerSheetFades.clear();
         drawerSheetLeafFill.clear();
     }
 
@@ -2951,7 +2990,8 @@
             // suggestions then "covered" it, and the next pass released
             // the paint (opaque for a moment, then see-through).
             nominated = !!rect && rect.width >= POPOVER_MIN_WIDTH && rect.height >= POPOVER_MIN_HEIGHT
-                && (!!entry || !isOverlayCoveringSheet(rect, window.innerHeight || vh, window.innerWidth || vw));
+                && (!!entry || !isOverlayCoveringSheet(rect, window.innerHeight || vh, window.innerWidth || vw)
+                    || isCoveringAbsoluteSheet(style, rect));
         }
         // Search chrome is the bar itself. A dropdown hung out of it is a
         // floating layer like any other (Session 11, AM-1: Amazon's mobile
@@ -2976,6 +3016,17 @@
         if (nominated && !mediaLayers.has(el) && laidOverMedia(el, rect)) mediaLayers.add(el);
         if (nominated) out.push(el);
         else if (entry) releaseLayerRoot(el, 'popover');
+    }
+
+    // An absolute layer stacked over the content (a positive z-index) that
+    // covers the screen is a sheet, not a page wrapper (Session 16, LH-2:
+    // a portal's "Thank you" sheet, absolute inset-0 in the content area
+    // with the site's card color; no path claimed a covering absolute
+    // layer, the sheet stripped its fill and its text drew over the page).
+    // Its own paint decides, as for any popover: a clear one stays clear.
+    function isCoveringAbsoluteSheet(style, rect) {
+        if (style.position !== 'absolute' || style.zIndex === 'auto' || !(parseInt(style.zIndex, 10) > 0)) return false;
+        return isOverlayCoveringSheet(rect, window.innerHeight, window.innerWidth);
     }
 
     // Hung-off popups are often a transparent positioning wrapper around
@@ -3015,18 +3066,17 @@
 
     // Steps that settle what the walk nominated: one batched probe for all
     // of them (one style recalc), then the rule per element, sliced.
+    function decidePopover(el) {
+        const v = H.classifyAuthoredPaint(readAuthoredPaint([el])[0], 'overlay');
+        if (v === 'clear' && !hangingPopovers.has(el)) releaseLayerRoot(el, 'popover');
+        else evaluateAuthoredLayer(el, 'overlay', 'popover');
+    }
+
     function smallSurfaceSteps(icons, popovers) {
         return [
             () => { if (icons.length || popovers.length) readAuthoredPaint(icons.concat(popovers)); },
             { items: icons, visit: el => evaluateAuthoredLayer(el, 'overlay', 'icon') },
-            {
-                items: popovers,
-                visit: function (el) {
-                    const v = H.classifyAuthoredPaint(readAuthoredPaint([el])[0], 'overlay');
-                    if (v === 'clear' && !hangingPopovers.has(el)) releaseLayerRoot(el, 'popover');
-                    else evaluateAuthoredLayer(el, 'overlay', 'popover');
-                },
-            },
+            { items: popovers, visit: decidePopover },
             () => syncOverlayBorderImages(),
         ];
     }
@@ -4436,7 +4486,9 @@
     // checked (a drawer's container, its canvas and backdrop), bounded per
     // batch; never while typing.
     const FAST_FIXED_SCAN_MAX = 32;
-    const FAST_FIXED_MAX_ROOTS = 4;
+    // 8 (Session 16): a portal opened a sheet, a dialog and an alert in one
+    // batch (five layers); the fifth waited for the pass.
+    const FAST_FIXED_MAX_ROOTS = 8;
     // Collected in the callback without a style read; decided in the next
     // animation frame, before it paints. A read in the callback forced the
     // style of everything the site had just changed inside the site's task
@@ -4481,9 +4533,15 @@
                 seen.add(el);
                 if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) continue;
                 if (!layerRoots.has(el) && fixedRevealDecided.get(el) !== probeKey(el)) {
-                    let pos = '';
-                    try { pos = getComputedStyle(el).position; } catch (e) { continue; }
-                    if (pos === 'fixed' || pos === 'sticky') found.push(el);
+                    let cs;
+                    try { cs = getComputedStyle(el); } catch (e) { continue; }
+                    if (cs.position === 'fixed' || cs.position === 'sticky') found.push(el);
+                    // A covering absolute sheet too (Session 16, LH-2).
+                    else if (cs.position === 'absolute' && cs.zIndex !== 'auto') {
+                        let r = null;
+                        try { r = el.getBoundingClientRect(); } catch (e) {}
+                        if (r && isCoveringAbsoluteSheet(cs, r)) found.push(el);
+                    }
                 }
                 if (depth < 2) for (let k = 0; k < el.children.length; k++) next.push(el.children[k]);
             }
@@ -4492,7 +4550,12 @@
         if (!found.length) return;
         const { vh, vw } = passViewport();
         for (let i = 0; i < found.length; i++) {
-            safeVisit(el => visitStickyElement(el, vh, vw), found[i]);
+            safeVisit(el => {
+                if (getComputedStyle(el).position !== 'absolute') { visitStickyElement(el, vh, vw); return; }
+                const pops = [];
+                visitPopoverElement(el, vh, vw, pops);
+                pops.forEach(decidePopover);
+            }, found[i]);
             fixedRevealDecided.set(found[i], probeKey(found[i]));
         }
         discardOwnMutationRecords();

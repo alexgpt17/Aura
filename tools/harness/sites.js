@@ -285,6 +285,26 @@ const SITES = [
             { check: { label: 'CG-5 same, reopen (bands mounted again)', js: "!document.getElementById('aura-core-engine') ? 0 : window.__cg.opens < 2 ? 99 : window.__cg.open2" } },
             { shot: 'open', contrast: true }],
     },
+    // Session 16: SW-1, a late marketing popup whose fixed panel sits in a
+    // 0 px role="dialog" wrapper (the dialog's paint covers nothing).
+    {
+        id: 'fixture-vip-popup', rows: ['SW-1'], fixture: true,
+        actions: [{ wait: 4000 },
+            { check: { label: 'SW-1 popup frames with no opaque fill, first 12 after the insert', js: 'window.__vip.inserted ? window.__vip.frames : 99' } },
+            { check: { label: 'SW-1 popup with no opaque fill at 0.5 / 1 / 2 s (of 3)', js: 'window.__vip.at500 + window.__vip.at1000 + window.__vip.at2000' } },
+            { shot: 'popup', contrast: true }],
+    },
+    // Session 16: LH-1/LH-2, a portal's late sheet and dialogs (markup
+    // guessed from the screenshots; Safari computed style emulated).
+    {
+        id: 'fixture-portal-dialogs', rows: ['LH-1', 'LH-2'], fixture: true,
+        actions: [{ wait: 5000 },
+            { check: { label: 'LH-1 A address sheet (role root with no box): bare-text frames, first 12 + 0.5/1/2 s', js: "window.__lh.A == null ? 99 : window.__lh.A + window.__lh.ALate" } },
+            { check: { label: 'LH-2 B welcome dialog (same shape): bare-text frames', js: "window.__lh.B == null ? 99 : window.__lh.B + window.__lh.BLate" } },
+            { check: { label: 'LH-2 C thank-you sheet (absolute, no role): bare-text frames', js: "window.__lh.C == null ? 99 : window.__lh.C + window.__lh.CLate" } },
+            { check: { label: 'LH-2 D alert (fixed, role=alertdialog): bare-text frames', js: "window.__lh.D == null ? 99 : window.__lh.D + window.__lh.DLate" } },
+            { shot: 'dialogs', contrast: true }],
+    },
     {
         id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',
         firstInteraction: { open: [{ click: '#toggle' }], close: [{ click: '#toggle' }], early: 60, late: 1000 },

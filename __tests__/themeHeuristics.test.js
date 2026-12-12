@@ -2867,3 +2867,60 @@ describe('notrans sheet rule (content.js source)', () => {
     expect(helper).not.toMatch(/\.(cancel|finish)\(\)/);
   });
 });
+
+// Session 16 (CG-5, not reproduced off the phone): the drawer's fallback
+// leaf paint takes a fill a rounding step apart, and a fade drawn only in
+// the drawer's color, as the drawer's paint.
+describe('sameDrawerFill / drawerFillGradient', () => {
+  const fill = { r: 33, g: 33, b: 33, a: 1 };
+  test('a fill within 2 per channel is the drawer fill; further off or translucent is not', () => {
+    expect(H.sameDrawerFill({ r: 34, g: 32, b: 33, a: 1 }, fill)).toBe(true);
+    expect(H.sameDrawerFill({ r: 36, g: 33, b: 33, a: 1 }, fill)).toBe(false);
+    expect(H.sameDrawerFill({ r: 33, g: 33, b: 33, a: 0.5 }, fill)).toBe(false);
+  });
+  test('a fade into the drawer color is re-tinted; a fade into another color is not', () => {
+    expect(H.drawerFillGradient('linear-gradient(rgba(0, 0, 0, 0), oklch(0.247759 0 none))', fill, 'var(--aura-overlay)'))
+      .toBe('linear-gradient(transparent, var(--aura-overlay))');
+    expect(H.drawerFillGradient('linear-gradient(rgba(0, 0, 0, 0), rgb(255, 0, 0))', fill, 'var(--aura-overlay)')).toBeNull();
+    expect(H.drawerFillGradient('none', fill, 'var(--aura-overlay)')).toBeNull();
+  });
+});
+
+// Session 16 (SW-1, LH-1, LH-2): see-through layers. content.js isn't
+// loaded by jest; the two decisions are pulled from the source and run
+// against stubs.
+describe('see-through layer decisions (content.js source)', () => {
+  const fs = require('fs');
+  const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+  const fn = name => { const i = src.indexOf('function ' + name + '('); return src.slice(i, src.indexOf('\n    }\n', i) + 6); };
+  const rect = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+
+  test('a fixed layer inside a dialog whose box does not hold it is its own layer', () => {
+    const host = { getBoundingClientRect: () => rect(0, 6750, 393, 0) };
+    const el = { parentElement: { closest: () => host } };
+    const Hs = { isOverlayChrome: () => true, isOverlayRoot: e => e === host, OVERLAY_SELECTOR: '[role="dialog"]' };
+    const f = new Function('H', 'OVERLAY_HOLD_SLOP', fn('isCoveredOverlayChrome') + '\nreturn isCoveredOverlayChrome;')(Hs, 2);
+    expect(f(el, { position: 'fixed' }, rect(20, 30, 354, 600))).toBe(false);
+    // Held by a full-screen dialog: the dialog's paint covers it.
+    host.getBoundingClientRect = () => rect(0, 0, 393, 659);
+    expect(f(el, { position: 'fixed' }, rect(20, 30, 354, 600))).toBe(true);
+    // Not fixed: the dialog's.
+    host.getBoundingClientRect = () => rect(0, 6750, 393, 0);
+    expect(f(el, { position: 'static' }, rect(20, 30, 354, 600))).toBe(true);
+  });
+
+  test('a covering absolute layer with a positive z-index is a sheet', () => {
+    const f = new Function('isOverlayCoveringSheet', 'window', fn('isCoveringAbsoluteSheet') + '\nreturn isCoveringAbsoluteSheet;')(
+      r => r.width >= 300 && r.height >= 400, { innerHeight: 852, innerWidth: 393 });
+    expect(f({ position: 'absolute', zIndex: '40' }, rect(0, 120, 393, 640))).toBe(true);
+    expect(f({ position: 'absolute', zIndex: 'auto' }, rect(0, 120, 393, 640))).toBe(false);
+    expect(f({ position: 'absolute', zIndex: '-1' }, rect(0, 120, 393, 640))).toBe(false);
+    expect(f({ position: 'absolute', zIndex: '40' }, rect(0, 120, 200, 100))).toBe(false);
+  });
+
+  test('a bar cell as tall as the bar is a layer candidate however narrow (SW-2)', () => {
+    const c = fn('collectLayerCandidates');
+    expect(c).toMatch(/cellHeight = rootHeight \* 0\.9/);
+    expect(c).toMatch(/depth === 1 && r\.width >= MEDIA_PANEL_MIN_WIDTH && r\.height >= cellHeight/);
+  });
+});

@@ -2183,6 +2183,34 @@
         });
     }
     /**
+     * A drawer leaf painted in the drawer's own fill (Session 16, CG-5):
+     * the same color within 2 per channel (a P3 token converted to sRGB
+     * can round a step apart between two elements), opaque.
+     */
+    function sameDrawerFill(c, fill) {
+        if (!c || !fill || c.a < 0.99) return false;
+        return Math.abs(c.r - fill.r) <= 2 && Math.abs(c.g - fill.g) <= 2 && Math.abs(c.b - fill.b) <= 2;
+    }
+    /**
+     * A gradient drawn only in the drawer's fill and transparency (a fade
+     * into the drawer's color, built from its token): every stop is either
+     * clear or the fill at some alpha. Its stops re-tinted with `token`
+     * (themeGradient), else null.
+     */
+    function drawerFillGradient(value, fill, token) {
+        if (!fill || !gradientStopAlphas(value)) return null;
+        var m = String(value).match(CSS_COLOR_RE);
+        var seen = false;
+        for (var i = 0; m && i < m.length; i++) {
+            var c = parseCssRgb(m[i]);
+            if (!c) return null;
+            if (c.a <= 0) continue;
+            if (!sameDrawerFill({ r: c.r, g: c.g, b: c.b, a: 1 }, fill)) return null;
+            seen = true;
+        }
+        return seen ? themeGradient(value, token) : null;
+    }
+    /**
      * The color a fade fades into: its most opaque stop (null unless the
      * value is a pure gradient with a stop at >= 0.5 alpha).
      */
@@ -3169,6 +3197,8 @@
         stickySkipReason: stickySkipReason,
         classifyAuthoredPaint: classifyAuthoredPaint,
         themeGradient: themeGradient,
+        sameDrawerFill: sameDrawerFill,
+        drawerFillGradient: drawerFillGradient,
         gradientFadeColor: gradientFadeColor,
         selfCoverFadeFill: selfCoverFadeFill,
         isMaskShape: isMaskShape,
