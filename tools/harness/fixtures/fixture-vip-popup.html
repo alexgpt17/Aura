@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apartments - home</title>
+<!--
+  Session 16, SW-1 (Dec 1 phone check, IMG_0882; 0883 is the page before
+  it). A marketing popup inserted late, read live on solatwestvillage.com
+  (Playwright iPhone 15 Pro, Chromium 1243, dark scheme, P3; termly.io
+  blocked as Aura's annoyances list does on the phone, which is why the
+  popup's script runs there):
+    - The vendor (Evergage) appends, at the end of body, a wrapper with
+      role="dialog" aria-modal="true": position relative, z-index
+      10000000, 0 px tall. Inside: a fixed full-screen overlay
+      (transparent, opacity .3: no scrim, Aura off too) and #popup, fixed,
+      centered by transform, authored white (#fff), 354×600. #popup holds
+      a photo panel (inline `background: url()`) and a column with a logo
+      image, a heading, a promo line, an email field, SUBMIT / NO THANKS
+      and a consent paragraph.
+    - S15: the static overlay rule painted the 0 px dialog wrapper, the
+      sheet stripped #popup's white (a div inside a dialog), and no path
+      painted it: every layer path skipped a fixed node inside a dialog
+      as overlay chrome. The form and text drew straight over the hero
+      photo; the photo panel sat on the page.
+  Here the popup is inserted at 1.5 s. Checks count frames from the
+  insert (the first 12, then at 0.5, 1 and 2 s) where #popup has no
+  opaque fill. Never a real person's data: placeholder copy only.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #063d5a; font: 16px -apple-system, system-ui, sans-serif; }
+  .banner { padding: 12px 16px; text-align: center; font-weight: 700; color: #1e90ff; background: linear-gradient(90deg, #cfe8ff, #9fd0ff); border-bottom: 1px solid #000; }
+  .hero { position: relative; height: 620px; background: url(img/photo.png) center / cover no-repeat; }
+  .hero .brand { position: absolute; top: 24px; left: 24px; font-size: 40px; font-weight: 800; color: #fff; }
+  .hero .ring { position: absolute; bottom: 90px; left: 40%; color: #fff; letter-spacing: 6px; }
+  .mobile-buttons { position: fixed; left: 0; right: 0; bottom: 0; height: 48px; display: flex; z-index: 2; }
+  .mobile-buttons a { display: flex; align-items: center; justify-content: center; text-decoration: none; font-weight: 700; }
+  .mobile-buttons .call { width: 80px; color: #2a7de1; }
+  .mobile-buttons .apply { flex: 1; background: #063d5a; color: #fff; }
+  section.copy { padding: 24px; line-height: 1.6; }
+  /* The vendor's sheet. */
+  #evg-popup-root .evg-overlay { position: fixed; inset: 0; opacity: .3; }
+  #evg-popup-root .evg-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 354px; height: 600px; background-color: #fff; }
+  .evg-main-panel { display: flex; height: 100%; }
+  .evg-photo { flex: 1; height: 100%; background: url(img/photo.png) center / cover no-repeat; }
+  .evg-col { flex: 1; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
+  .evg-logo { width: 100%; height: 60px; background: url(img/hero-blue.svg) center / contain no-repeat; }
+  .evg-col h2 { margin: 0; font-size: 24px; }
+  .evg-email { width: 120px; padding: 8px; border: 3px solid #000; }
+  .evg-btn { border: 0; border-radius: 35px; padding: 6px 18px; background-color: #215ca0; color: #fff; font-weight: 700; }
+  .evg-link { background: transparent; border: 0; color: #215ca0; font-weight: 700; }
+  .evg-legal { font-size: 7px; }
+</style>
+</head>
+<body>
+<div class="banner">Tour now and be entered to win weekly prizes. Check out our Specials page.</div>
+<div class="hero"><span class="brand">Placeholder</span><span class="ring">DISCOVER THE DIFFERENCE</span></div>
+<section class="copy"><h2>Student living</h2><p>Placeholder paragraph about floor plans, amenities and the neighborhood, long enough to sit under the popup on a phone screen.</p></section>
+<div class="mobile-buttons"><a class="call" href="#">CALL</a><a class="apply" href="#">APPLY NOW ›</a></div>
+<script>
+  window.__vip = { frames: 0, at500: 0, at1000: 0, at2000: 0, inserted: 0 };
+  function alpha(el) {
+    var c = getComputedStyle(el).backgroundColor;
+    var m = c.match(/rgba?\(([^)]+)\)/);
+    if (!m) return 1;
+    var p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return p.length > 3 ? p[3] : 1;
+  }
+  function insert() {
+    var root = document.createElement('div');
+    root.id = 'evg-popup-root';
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Popup');
+    root.style.cssText = 'position:relative;z-index:10000000';
+    root.innerHTML = '<div class="evg-overlay"></div>'
+      + '<div id="popup" class="evg-popup"><div class="evg-main-panel">'
+      + '<div class="evg-photo"></div>'
+      + '<div class="evg-col"><div class="evg-logo"></div><h2>Get on the List</h2>'
+      + '<span>Sign up to hear about specials and availability.</span>'
+      + '<form class="evg-form" role="form" onsubmit="return false"><input class="evg-email" type="email" placeholder="EMAIL ADDRESS"></form>'
+      + '<button class="evg-btn" type="button">SUBMIT</button><button class="evg-link" type="button">NO THANKS</button>'
+      + '<span class="evg-legal">Placeholder consent text. By providing an address you agree to placeholder terms. Message and data rates may apply. Consent is not a condition of purchase.</span>'
+      + '</div></div></div>';
+    document.body.appendChild(root);
+    window.__vip.inserted = 1;
+    var popup = root.querySelector('#popup');
+    var t0 = performance.now();
+    var n = 0;
+    queueMicrotask(function () {
+      requestAnimationFrame(function tick() {
+        if (alpha(popup) < 0.5) window.__vip.frames++;
+        if (++n < 12) requestAnimationFrame(tick);
+      });
+    });
+    [500, 1000, 2000].forEach(function (ms) { setTimeout(function () { if (alpha(popup) < 0.5) window.__vip['at' + ms] = 1; }, ms); });
+  }
+  setTimeout(insert, 1500);
+</script>
+</body>
+</html>

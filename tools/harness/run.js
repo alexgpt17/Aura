@@ -651,7 +651,124 @@ async function lowContrastInPage() {
             }
         }
     }
+    // See-through layers (Session 16: SW-1, LH-1, LH-2): text drawn over
+    // other text with no opaque fill between them. Each on-screen text's
+    // first line is hit-tested at three points (shadow roots entered); a
+    // text lower in the stack whose own glyphs are under the point, with
+    // nothing opaque between the two (a fill ≥ 0.85 alpha, a photo, a
+    // frosted fill, a covering ::before/::after, a replaced element), is a
+    // see-through layer. Hit testing skips `pointer-events: none` boxes.
+    const overlapItems = [];
+    {
+        const opCache = new Map();
+        const opacityOf = e => {
+            if (opCache.has(e)) return opCache.get(e);
+            const p = parentOf(e);
+            const cs = getComputedStyle(e);
+            const v = (cs.visibility === 'visible' ? parseFloat(cs.opacity) : 0) * (p ? opacityOf(p) : 1);
+            opCache.set(e, v);
+            return v;
+        };
+        const glyphCache = new Map();
+        const glyphAt = (e, x, y) => {
+            let rects = glyphCache.get(e);
+            if (!rects) {
+                rects = [];
+                for (const t of e.childNodes) {
+                    if (t.nodeType !== 3 || !t.data.trim()) continue;
+                    const rg = document.createRange();
+                    rg.selectNodeContents(t);
+                    for (const r of rg.getClientRects()) rects.push(r);
+                }
+                glyphCache.set(e, rects);
+            }
+            return rects.some(r => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1);
+        };
+        const inkOf = e => { const cs = getComputedStyle(e); const c = parse(cs.webkitTextFillColor) || parse(cs.color); return c ? c.a * opacityOf(e) : 0; };
+        const opaqueCache = new Map();
+        const opaqueAt = async (e, x, y) => {
+            const key = e;
+            if (opaqueCache.has(key)) return opaqueCache.get(key);
+            let v = false;
+            if (/^(IMG|VIDEO|CANVAS|IFRAME|PICTURE|EMBED|OBJECT)$/.test(e.tagName)) v = true;
+            else {
+                const cs = getComputedStyle(e);
+                const op = opacityOf(e);
+                const blur = cs.backdropFilter && cs.backdropFilter !== 'none' || cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none';
+                const layers = (await layersOf(cs, op)).concat(await pseudoLayers(e, '::before', x, y), await pseudoLayers(e, '::after', x, y));
+                let top = { r: 0, g: 0, b: 0, a: 0 };
+                for (const L of layers) { if (L.via === 'image' && L.c.a > 0.5) { top = { ...L.c, a: 1 }; break; } top = over(L.c, top); }
+                v = top.a >= 0.85 || (blur && top.a >= 0.3);
+            }
+            opaqueCache.set(key, v);
+            return v;
+        };
+        const stackAt = (x, y) => {
+            const out = [];
+            const expand = list => {
+                for (const e of list) {
+                    if (e.shadowRoot && e.shadowRoot.elementsFromPoint) expand(e.shadowRoot.elementsFromPoint(x, y).filter(n => n.getRootNode() === e.shadowRoot));
+                    out.push(e);
+                }
+            };
+            expand(document.elementsFromPoint(x, y));
+            return out;
+        };
+        // The layer a text belongs to: a dialog (ARIA or <dialog>) or a
+        // fixed box covering half the screen, through shadow hosts. Its text
+        // over the page's photo is see-through too (SW-1: the popup's form
+        // over the hero photo).
+        const layerCache = new Map();
+        const layerOf = e => {
+            if (layerCache.has(e)) return layerCache.get(e);
+            let L = null;
+            for (let p = e; p && !L; p = parentOf(p)) {
+                if (p === document.body || p === document.documentElement) break;
+                if (p.matches('dialog, [popover], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')) { const pr = p.getBoundingClientRect(); if (pr.width * pr.height > 0) L = p; }
+                else if (getComputedStyle(p).position === 'fixed') { const pr = p.getBoundingClientRect(); if (pr.width * pr.height >= vw * vh * 0.5) L = p; }
+            }
+            layerCache.set(e, L);
+            return L;
+        };
+        const composedContains = (a, b) => { for (let p = b; p; p = parentOf(p)) if (p === a) return true; return false; };
+        const isPhoto = (e) => /^(IMG|VIDEO|CANVAS|PICTURE)$/.test(e.tagName) || /url\(/.test(getComputedStyle(e).backgroundImage);
+        const flagged = new Set();
+        let n = 0;
+        for (const [el, t] of els) {
+            if (n >= 800 || overlapItems.length >= 200) break;
+            if (flagged.has(el) || inkOf(el) < 0.2) continue;
+            const rg = document.createRange();
+            rg.selectNodeContents(t);
+            const r = Array.from(rg.getClientRects()).find(q => q.width >= 4 && q.height >= 4 && q.bottom > 0 && q.top < vh && q.right > 0 && q.left < vw);
+            if (!r) continue;
+            n++;
+            const y = Math.min(vh - 1, Math.max(0, r.top + r.height / 2));
+            for (const fx of [0.2, 0.5, 0.8]) {
+                const x = Math.min(vw - 1, Math.max(0, r.left + r.width * fx));
+                const stack = stackAt(x, y);
+                const i = stack.indexOf(el);
+                if (i < 0) continue;
+                let hit = null;
+                const layer = layerOf(el);
+                for (let j = i + 1; j < stack.length && !hit; j++) {
+                    const u = stack[j];
+                    if (layer && !composedContains(layer, u) && !composedContains(u, layer) && isPhoto(u)) { hit = u; break; }
+                    if (await opaqueAt(u, x, y)) break;
+                    // An ancestor's fill counts; its own text is part of
+                    // the same block, not a layer under it.
+                    if (u.contains(el) || (el.getRootNode().host && u.contains(el.getRootNode().host))) continue;
+                    if (glyphAt(u, x, y) && inkOf(u) >= 0.2) hit = u;
+                }
+                if (hit) {
+                    flagged.add(el);
+                    overlapItems.push({ el: (el.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(el), under: (hit.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(hit) });
+                    break;
+                }
+            }
+        }
+    }
     return {
+        overlap: overlapItems.length, overlapItems: overlapItems.slice(0, 20),
         checked, low: items.length, items: items.slice(0, 40),
         lowControl: controlItems.length, controlItems: controlItems.slice(0, 20),
         iconsChecked, lowIcon: iconItems.length, iconItems: iconItems.slice(0, 20),
@@ -1203,11 +1320,11 @@ function report(results, meta) {
     }
     const lc = results.filter(r => r.lowContrast && !r.lowContrast.error);
     if (lc.length) {
-        L.push('## Readability (C12): low-contrast text < 3:1, control text < 4.5:1, icons < 3:1, bright slabs (dark pages); viewport at +5 s and each action shot');
-        L.push('| Site | Theme | Shot | Text checked | Text < 3:1 | Control text < 4.5:1 | Icons checked | Icons < 3:1 | Bright slabs |');
-        L.push('|---|---|---|---|---|---|---|---|---|');
+        L.push('## Readability (C12): low-contrast text < 3:1, control text < 4.5:1, icons < 3:1, bright slabs (dark pages), text over text with no opaque fill between (see-through layers, Session 16); viewport at +5 s and each action shot');
+        L.push('| Site | Theme | Shot | Text checked | Text < 3:1 | Control text < 4.5:1 | Icons checked | Icons < 3:1 | Bright slabs | Text over text |');
+        L.push('|---|---|---|---|---|---|---|---|---|---|');
         const shotsOf = r => Object.keys(r).filter(k => k === 'lowContrast' || k.startsWith('lowContrast_')).filter(k => r[k] && !r[k].error);
-        for (const r of lc) for (const k of shotsOf(r)) { const c = r[k]; L.push(`| ${r.site} | ${r.theme} | ${k === 'lowContrast' ? '5s' : k.slice(12)} | ${c.checked} | ${c.low} | ${c.lowControl || 0} | ${c.iconsChecked || 0} | ${c.lowIcon || 0} | ${c.slab || 0} |`); }
+        for (const r of lc) for (const k of shotsOf(r)) { const c = r[k]; L.push(`| ${r.site} | ${r.theme} | ${k === 'lowContrast' ? '5s' : k.slice(12)} | ${c.checked} | ${c.low} | ${c.lowControl || 0} | ${c.iconsChecked || 0} | ${c.lowIcon || 0} | ${c.slab || 0} | ${c.overlap || 0} |`); }
         for (const r of lc) for (const k of shotsOf(r)) {
             const c = r[k];
             const tag = `**${r.site} / ${r.theme} / ${k === 'lowContrast' ? '5s' : k.slice(12)}**`;
@@ -1215,6 +1332,7 @@ function report(results, meta) {
             if (c.lowControl) L.push(`- ${tag} control text: ` + c.controlItems.slice(0, 8).map(i => `\`${i.el}\` "${i.text}" ${i.color} on ${i.fill} ${i.ratio}:1`).join('; '));
             if (c.lowIcon) L.push(`- ${tag} icons: ` + c.iconItems.slice(0, 8).map(i => `\`${i.el}\` ${i.color} on ${i.fill} ${i.ratio}:1`).join('; '));
             if (c.slab) L.push(`- ${tag} slabs: ` + c.slabItems.slice(0, 8).map(i => `\`${i.el}\` ${i.fill} ${i.size}`).join('; '));
+            if (c.overlap) L.push(`- ${tag} text over text: ` + c.overlapItems.slice(0, 8).map(i => `\`${i.el}\` over \`${i.under}\``).join('; '));
         }
         L.push('');
     }
@@ -1258,6 +1376,7 @@ function compare(dirA, dirB) {
                 ['Control text < 4.5:1', a.lowContrast && a.lowContrast.lowControl, b.lowContrast && b.lowContrast.lowControl],
                 ['Icons < 3:1', a.lowContrast && a.lowContrast.lowIcon, b.lowContrast && b.lowContrast.lowIcon],
                 ['Bright slabs', a.lowContrast && a.lowContrast.slab, b.lowContrast && b.lowContrast.slab],
+                ['Text over text', a.lowContrast && a.lowContrast.overlap, b.lowContrast && b.lowContrast.overlap],
                 ['Late inserts: low frames', a.insertText && a.insertText.lowFrames, b.insertText && b.insertText.lowFrames],
                 ['Late inserts: low el×frames', a.insertText && a.insertText.lowElFrames, b.insertText && b.insertText.lowElFrames],
                 ['Late inserts: below the fold frame 3+', a.insertText && a.insertText.offFrames, b.insertText && b.insertText.offFrames],

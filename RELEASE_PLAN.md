@@ -129,6 +129,61 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   7. Before 8b, gray theme: white scroll-edge fades on a table (registrar.ucdavis.edu, IMG_0710) [X-14]; light-yellow header bars with white text (appointments.ucdavis.edu, IMG_0711/0712) [X-13]; see-through header (sky.shiiyu.moe, IMG_0717/0718) [X-15].
 - **Asked for:** fix G-6 and both label shapes; then a self-directed audit of the whole engine with the emphasis on lag and delay.
 
+## Dec 11 phone findings (S15 or S16 build, the user isn't sure which; screenshots IMG_0880–0881 and IMG_0891–0894 in ~/Downloads, a dark preset)
+- **Deadline moved one week, to Dec 18** (user, Dec 11: finals). The user can't build until they're off the airport hotspot.
+- **WD-1 nytimes.com Wordle: the guessed rows lose their colors (IMG_0880; 0881 is the expected look, probably with theming off: confirm).** On the dark gray preset, the three guessed rows show bare letters on the page background with no tile fills. The gray "absent", yellow "present" and green "correct" are gone, so the game can't be played. The on-screen keyboard keeps its colors (keys are `<button>`s, which take the button path). User: "a more unique issue which should be treated as an engine-wide fix and not specific to wordle".
+  - Lead from the code (Dec 11 read, unverified live): tiles are `<div>`s, so the static sheet strips their fill (`layoutTags` → `background-color: transparent !important`). The path that wins an authored fill back, `H.isLikelyAuthoredSurfaceInfo`, refuses any element with a sibling of the same class (`hasSiblingWithSameClass`, themeHeuristics.js ~1389). Every tile in a row shares its class, so none is restored. The tiles' state also arrives late: `data-state` flips mid flip-animation after each guess, and from localStorage at load.
+  - The class: **color that carries information** is erased. That covers game tiles, status and score badges, calendar or heatmap cells, carousel dots, chart legends, tags and rating bars. These are often repeated siblings, often small, often chromatic, and often switched by state attributes.
+- **WD-2 same page, header (IMG_0880):** the ☰ box and the hint / stats / help / settings group show as near-black rectangles (Wordle's own fill) on the theme header. That's the site's own colors on a themed bar. "Subscribe" turned theme-link blue with no pill. Minor next to WD-1.
+- **RMP-1 ratemyprofessors.com home: the school / professor search dropdown is see-through (IMG_0891, 0892).** While typing, the suggestion list ("University of California Davis · Davis, CA · Go to school page", …) is drawn with no fill over the hero photo and the page under it. It overlaps "I'd like to look up a professor by name", "I want to find a professor at a different school" and "Advertisement". Text over text, unreadable. It's the S16 rule ("a layer that covers content is never see-through"), in a dropdown that appears **while typing**.
+  - Leads (code read, unverified): passes and the LT-1 queue wait while typing (`TYPING_WINDOW_MS` 600 ms). The C5b field-popup path (`preDecideFieldPopups`) scans the field's `form` / `role=search` / `combobox` wrapper and its `aria-controls` / `aria-owns` once per focus, ≤ 200 nodes. It nominates only `absolute` / `fixed` boxes with a z-index whose authored paint is opaque at focus. A list mounted after focus, outside that wrapper, with `z-index: auto`, or painted on an inner element is missed.
+- **RMP-2 same site, "Add Rating" (IMG_0893): the course dropdown is see-through.** The options are drawn over the "This is an online course" checkbox and the rating cards below. Also the field's box runs off the right edge: check with theming off whether that's the site's own (a layout change by Aura would be a blocker).
+- **RMP-3 same site, "Join the RMP family" sign-up modal (IMG_0894):**
+  - The close X and the password eye are dark on the dark modal (C9 icon contrast; the third site after SW-3).
+  - The carousel's next arrow is dark on a gray column (the arrow button's area painted as a lighter slab).
+  - The carousel's dots show as one gray square under "Rate anonymously" (the indicator lost its dots: WD-1's class).
+  - The modal itself is opaque (S16 class OK here).
+- **The user's ask:** RMP/Wordle-style surprises shouldn't happen in front of users. Cover a much wider range of sites, and audit the engine, architecture and app for holes. No code changes this pass (Dec 11): findings and the Session 17 prompt only.
+
+## Dec 11 audit: holes in the engine, architecture and testing (read-only; to verify in Session 17)
+1. **Fail-unsafe by design.** At `document_start` the static sheet makes every `div, main, section, article, header, nav, aside, ul, ol, li, footer, figure, figcaption, table…td, th, form, fieldset, a` background transparent (content.js ~933). Every fill a page needs must be won back by one of many shape heuristics: layer roots, popovers, field popups, sticky bars, buttons, state controls, authored surfaces, drawer sheets, light slabs. A shape no heuristic recognizes is see-through (SW-1, LH-1/2, RMP-1/2) or loses meaning (WD-1, RMP-3 dots). Every phone blocker since Session 13 is this class: AM-6, PS-1, LT-1, SW-1, LH, RMP, WD. Adding shapes one at a time won't end it.
+   - **Recommended direction:** an invariant backstop, not another shape. After each decision batch (and in the first frame for inserts), check what's on screen:
+     - (a) a text box overlapping another text box with no opaque fill between them: give the covering layer a theme fill;
+     - (b) an element whose authored fill was stripped while being chromatic, or differing from its same-class siblings: restore it (contrast-adjusted).
+   - These are the harness detectors ("text over text", readability) moved into the engine, bounded by time and element budgets. Weigh it against the cost, and A/B it.
+2. **Exclusions with collateral damage.** Each guard against over-painting quietly removes a whole class from restoration:
+   - `hasSiblingWithSameClass` (repeated items: WD-1);
+   - the minimum sizes (`AUTHORED_SURFACE_MIN_SIZE`, `POPOVER_MIN_*`, `NUB_MAX_SIZE`);
+   - `BRIGHT_SKIP_TAGS`, `isInsideControl`, `isSearchChrome`, `isOverlayChrome` (SW-1 was this);
+   - `z-index: auto`;
+   - the "covering sheet" and "decoy" size cuts.
+   Audit each one: what does it exclude, and is there a test that it doesn't exclude something meaningful?
+3. **Timing gaps.**
+   - Passes and the late-content queue wait while typing (600 ms window), and autocomplete appears exactly then (RMP-1).
+   - Hard caps silently drop work past them (`FAST_FIXED_SCAN_MAX` 32, `FAST_FIXED_MAX_ROOTS` 8, `FAST_SURFACE_MAX` 160, `FIELD_POPUP_SCAN_MAX` 200 / `FIELD_POPUP_MAX` 4, `ADDED_CONTRAST_MAX` 8,000, `LAYER_MAX_NODES` 48, `MEDIA_SCAN_MAX` 6, …). What happens to the rest: queued, or dropped until the next full pass (seconds later on a big page)?
+4. **State changes the observer can't see.**
+   - The `attributeFilter` is `style, class, hidden, open, aria-expanded, aria-hidden, data-state, aria-checked, aria-selected`.
+   - Missed: other `data-*` / `aria-*` attributes, an ancestor's change restyling descendants, `:hover` / `:focus-within` / `:checked` / `:has()` rules, stylesheet inserts or toggles (a site's own theme switch), media-query flips, and the CSS animations that set state mid-way (WD-1's flip).
+   - Does a re-decision cover the element whose paint changed, or only the mutated node?
+5. **Silent failure.** About 107 empty `catch (e) {}` blocks in content.js, and no error reporting from the phone. An exception mid-step skips the rest of that step for the page, with no trace (the debug HUD shows only what it measures).
+6. **One 9,000-line content script with many overlapping passes and caches:** `layerRoots`, `layerPaints`, `fieldPopups`, `mediaLayers`, `hangingPopovers`, drawer sheets, button paints, fades, masks. The release / repaint interplay has caused regressions: PS-1's self-undo, CG-5's release, U-1 found only by the A/B. Each new path interacts with all the others.
+7. **Testing that mostly re-checks old bugs.**
+   - 61 offline pages, most of them fixtures built after a bug was found; Chromium only, with Safari differences emulated one at a time (custom properties in computed style, P3).
+   - Detectors run at load and scroll states. They don't run in the states users reach by interacting: typing into search, opening selects and pickers, playing a game, opening carousels and accordions, logged-in app pages.
+   - The live sweeps so far were small (10 sites).
+   - Nothing measures broad coverage: which kinds of sites and components have ever been checked.
+8. **Already-dark sites get the full strip and repaint** (Wordle in its own dark mode, IMG_0881). On a dark theme the visible gain is small and the risk is full. Option for the user, not a decision: a lighter touch (retint the page background and text, strip only light fills) when the authored page is already dark and the theme is dark. Ask before building.
+9. **Content-blocker side effects.** Aura's Annoyances list blocks consent managers (`termly.io`), which changes page flows: the Sol popup appears only on the phone. The blocker list audit is still pending (S14 carry). Which rules can hide content, change script order, or break sign-in, checkout or captcha?
+10. **Frames and embeds.** The manifest runs in all frames at `document_start`. Same-origin iframes get a themed style; ad frames are skipped. Cross-origin embeds (payment, captcha, maps, video, comment widgets) are themed independently or not at all, so they can come out inconsistent. Untested.
+11. **Per-site code still exists:** `SITE_FIXES` (6 entries, e.g. google.com's `.gb_A`) and `getUniversalTransparencyExcludeNot(hostname)`. Class names change without notice. Check they're still needed and still match.
+12. **App and extension side, never audited:**
+    - background.js (307 lines);
+    - theme storage and cache (old theme shown after a change, Load-3 / Load-4);
+    - the theme resolver and split theme;
+    - the Swift app (FocusFilter extension, content blocker reloads, App Group storage);
+    - failure modes when storage is empty or corrupt, or the extension is disabled mid-page;
+    - Private Browsing; pages restored from the back/forward cache (pageshow); prerendered pages (Preload Top Hit).
+
 ## Dec 1 phone findings (S15 build; screenshots IMG_0882–0889 in ~/Downloads, a dark gray preset unless noted)
 - **Most of the Session 15 phone checklist looked good** (user, Dec 1; rows not itemized).
 - **CG-5 ChatGPT ☰, still failing at the bottom** (IMG_0889, a navy dark preset): the header band is themed now, but the lower part of the drawer is not. From under "Log in" down through the "Chat" / gear row, a fade runs from the theme into ChatGPT's gray, and the bottom band stays gray. The emulated fixture (`fixture-chatgpt-bands`) passes, so it is missing whatever paints that fade and band on the phone. Lead, unverified: the fade is a gradient built from the drawer's color token, and the S15 fallback only repaints leaves whose flat `background-color` equals the drawer fill.
@@ -194,7 +249,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   - Cuts: niche passes, time-based rule, Native Dark Mode (only if no shipping UI exposes it).
   - Split themes are kept.
 
-## Schedule (re-dated Nov 13: deadline moved to Nov 23)
+## Schedule (re-dated Nov 13: deadline moved to Nov 23; since re-dated: Dec 18, see "Dec 11 phone findings" and the Session 17/18 list)
 | Session | Date | Scope |
 |---|---|---|
 | 2 | Oct 23 ✓ | Debug HUD + inspect + quick wins (committed Nov 4 as `57b516a`) |
@@ -1147,9 +1202,242 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
   2. **CG-5 bottom fade and band on the phone.** Extend the emulation until it reproduces IMG_0889, then fix. If it can't, ask about reading the phone directly with Safari's Web Inspector.
   3. **Sol leftovers:** SW-2 CALL cell, SW-3 dark icons and X, the light announcement banner.
   4. Then CG-6 if decided, the C8 remainder, the S14 carry list.
-- **Session 17 (was 16): regression pass + release.**
-  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail included.
-  - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Release likely mid-December.
+  - **Done in Session 16:** 1 (SW-1 and LH-1/LH-2's guessed shapes; text-over-text detector, popup sweep, two fixtures), 2 (one last guess, unverified, then stopped), 3 in part (SW-2 fixed; SW-3 icons and the banner carried with C9). **Carried:** CG-6 (after release), the C8 remainder, the S14 carry list.
+- **Session 17 (re-planned Dec 11 after the Dec 11 phone findings; deadline Dec 18): information-carrying colors (WD-1), see-through dropdowns while typing (RMP-1/2), an engine-side invariant backstop, wide self-testing and a code audit.** Baseline: S16, committed at the start (worktree `../Aura-s16`). Prompt below ("Session 17 prompt").
+  1. **WD-1 / RMP-3 dots: colors that carry information are never erased** (engine-wide: repeated siblings, small chromatic fills, state-attribute fills, late state flips).
+  2. **RMP-1 / RMP-2: dropdowns and suggestion lists that appear while typing** are opaque from their first frame.
+  3. **The invariant backstop** (audit item 1): text over text and stripped meaningful fills, checked and repaired by the engine itself, within a budget. Prototype it, A/B it, and propose shipping it or not.
+  4. **C9 icon contrast** (SW-3, RMP-3 X / eye: three sites now) if it fits; WD-2 header boxes.
+  5. **Wide self-testing:**
+     - a live corpus of ~100 public sites by category, each with interaction scripts (focus and type into search, open a select or picker, open a menu, open a carousel or accordion, scroll);
+     - every detector run in every state;
+     - the findings triaged.
+  6. **Code audit** (audit items 2–12): a findings list ranked by user impact; fix what's small and safe, carry the rest with reasons.
+  7. Not in scope: CG-6, G-8, the C8 remainder (unless the audit makes them blockers).
+- **Session 18 (Dec 15–17): fixes from the Session 17 phone check, regression pass + release.**
+  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail, Wordle and RMP included.
+  - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Deadline Dec 18.
+
+### Session 17 prompt (written Dec 11)
+```
+Session 17 of Aura (~/Developer/Aura). Same rules as always: nothing I
+see on a page should show the site's own colors first, and theming must
+never break a site. A layer that covers content is never see-through.
+New this time: color that carries meaning (game tiles, status badges,
+carousel dots, calendar and chart cells, tags) is never erased. And I
+shouldn't run into random breakage on sites nobody has tested: this
+session is as much about finding problems as fixing them.
+
+My rules are intent, not absolutes. Always make the most logical
+decision for the app, even where it bends a rule. Logos keep their
+colors, and so does anything whose color the site needs to work or to
+make sense (Wordle's tiles, status colors, charts). When you bend a rule,
+say which one and why in the status; you don't need to ask me first.
+
+The deadline moved one week, to Dec 18. This session and one more
+(regression + release) are all there is. Prioritize what users will hit.
+
+Read first: RELEASE_PLAN.md (the "Dec 11 phone findings", the "Dec 11
+audit", the Session 16 section and the Session 17 list), TEST_SITES.md
+and the memory notes. The engine is ios/TintExtension
+Extension/Resources/content.js + themeHeuristics.js. The harness is
+tools/harness/ (run.js, probe.js, sites.js, phone-dump.js, fixtures).
+
+Where the code stands:
+- main is at 322cbd8 (Session 15). Session 16 is uncommitted in the
+  working tree. The Dec 11 screenshots may be from S15 or S16; S16 is
+  what my phone will run next.
+- First, commit it as the baseline: one commit, message "Session 16: ...",
+  summarizing RELEASE_PLAN's Session 16 section (the Dec 11 findings and
+  audit sections and this prompt go in the same commit). Leave
+  ios/TintApp.xcodeproj/project.pbxproj out of it. Then make a worktree
+  ../Aura-s16 of that commit for A/B. ../Aura-s15 can be removed.
+- Don't commit anything after that until I say so.
+
+1. WD-1 Wordle (nytimes.com/games/wordle, IMG_0880 Aura on, 0881 the
+   expected look): the guessed rows lose their tile colors (gray / yellow
+   / green), so the game can't be played; the keyboard keeps its colors.
+   Treat this as an engine-wide fix, not a Wordle fix: color that
+   carries information must survive.
+   - Lead (code read, unverified): tiles are divs, stripped by the static
+     sheet, and the authored-surface restore refuses elements with a
+     same-class sibling (hasSiblingWithSameClass). Tile state also flips
+     late (data-state mid flip-animation, and restored from localStorage
+     at load). Confirm live before fixing.
+   - Fix generally: an element whose authored fill is chromatic, or
+     differs from its same-class siblings (state, category, rank), keeps a
+     fill that carries the same meaning: the site's own fill, or the same
+     hue at a readable contrast, with text readable on it. Re-decide it
+     when its state changes, in the frame it changes.
+   - The same class elsewhere: RMP-3's carousel dots (one gray square),
+     status pills, calendars, heatmaps, rating bars, tags. Find more in
+     the sweep (item 4).
+   - Fixtures: a Wordle-shaped board (rows of same-class tiles whose
+     data-state flips mid flip-animation, plus a board restored at load),
+     a carousel with dots, a row of colored status pills and a calendar or
+     heatmap grid. Each must fail on S16 and pass after, with first-frame
+     checks after a state flip.
+   - Live Wordle: in Playwright's fresh signed-out browser you may type
+     guesses (approved; it doesn't touch my account). In my Chrome, view
+     only.
+   - WD-2 (minor): the header's ☰ box and the icon group stay Wordle's own
+     near-black on the theme header; "Subscribe" lost its pill.
+
+2. RMP see-through dropdowns (ratemyprofessors.com, public):
+   - RMP-1 home page (IMG_0891, 0892): the school and professor search
+     suggestions, which appear while typing, have no fill. They're drawn
+     over the hero photo and the page's own text.
+   - RMP-2 "Add Rating" page (IMG_0893): the course dropdown's options
+     are drawn over the form below. The field also runs off the right
+     edge: check with theming off whether that's the site's own (a layout
+     change by Aura would be a blocker).
+   - Leads (code read, unverified): passes and the late-content queue
+     wait while typing (600 ms window); the C5b field-popup path scans
+     only at focus, ≤ 200 nodes in the field's form / search / combobox
+     wrapper, and needs a z-index and an opaque authored paint at focus.
+   - Fix generally: a list or menu that appears or grows while typing
+     (autocomplete, combobox, custom select) is opaque from its first
+     frame, wherever it's mounted, without adding typing lag (typing p95
+     must not get worse; measure on the AI Mode and hydration pages).
+   - Fixtures: suggestions mounted on the first keystroke outside the
+     field's form (portal to body), with z-index auto, and painted on an
+     inner list; a react-select-style custom select. Must fail on S16 and
+     pass after.
+   - RMP-3 the sign-up modal (IMG_0894): the close X and password eye are
+     dark on dark (C9 icon contrast, the third site after SW-3), and the
+     carousel arrow sits on a lighter gray column. Fix C9 generally if it
+     fits in the session; otherwise carry it with the evidence.
+   - Never sign up, sign in or submit a rating. Opening a dropdown and
+     typing into a search box to read the list is fine.
+
+3. The invariant backstop (RELEASE_PLAN "Dec 11 audit", item 1). Every
+   phone blocker since Session 13 has the same root: the static sheet
+   strips every layout tag's fill at load, and anything no heuristic
+   recognizes stays see-through or loses its meaning. Prototype an engine
+   check that runs after each decision batch, and in the first frame for
+   inserts, within a time and element budget:
+   (a) text overlapping other text with no opaque fill between: the
+       covering layer gets a theme fill;
+   (b) a stripped fill that was chromatic or sibling-distinct: restored as
+       in item 1.
+   Measure its cost (Aura ms, max task, typing p95) and its catch rate on
+   the corpus (item 4). I approve building and shipping it if the
+   numbers hold up: no layout change, no readability detector up, typing
+   p95 and load not worse, and its fills on the corpus checked by eye for
+   false hits (text over a photo on purpose, carousel arrows over slides,
+   decorative overlapping type). If they don't hold up, leave it off and
+   tell me why.
+   - Rule (b) keeps more of a site's own colors on a themed page (colored
+     cards, banners, pills stay colored, adjusted for contrast). Apply it
+     only where the color carries meaning (state, category, rank,
+     sibling-distinct), not to every colored block, and list what it
+     changed on the corpus.
+   - Also approved: the lighter touch on already-dark sites (audit item
+     8). When the authored page is already dark and the theme is dark,
+     retint the page background and text and strip only light fills,
+     instead of the full strip and repaint. Build it behind the same
+     numbers, and list which corpus sites it switches on for and how they
+     look (their own panel shades will show through).
+
+4. Wide self-testing. I can't keep finding these on my phone.
+   - Build a live corpus of ~100 public sites by category: news,
+     shopping, search, social, video, games and puzzles (Wordle,
+     Connections, Spelling Bee, crosswords, chess), education (RMP,
+     college sites, LMS login pages), government, banking and insurance
+     landing pages, travel, food and recipes, docs and wikis, forums, web
+     apps with a public demo, and sites with heavy cookie and consent
+     flows. Write the list into tools/harness (sites.js or a new corpus
+     file) so it's reusable.
+   - For each site, scripted interaction states, not just load:
+     load → first scroll → focus the main search and type 3 letters →
+     open the first select / combobox / date picker → open the ☰ menu →
+     open the first accordion or carousel → any popup that appears on its
+     own (read only). Run every detector in every state: the new
+     meaning-color one from item 1, text over text, readability, bright
+     slabs, layout Δ.
+   - Phone-shaped (Playwright iPhone 15 Pro, Chromium 1243, dark scheme,
+     P3, Safari computed-style emulation on), dark and light theme, with
+     Aura's content-blocker lists emulated where it matters (the termly
+     lesson).
+   - Triage: what's Aura's fault (check S16 vs theming off), how many users
+     would hit it, which engine class it is. Fix the classes, not the
+     sites. Report the full table before fixing beyond items 1–2, and
+     again at the end with before / after counts.
+   - Bot walls: note them and move on; don't fight them.
+
+5. Code audit (RELEASE_PLAN "Dec 11 audit", items 2–12). Read content.js,
+   themeHeuristics.js, background.js, injected.js, themeResolve.js,
+   splitTheme.js, the content-blocker lists and the Swift app with fresh
+   eyes for things that could break a user's page or the app:
+   - exclusions that silently drop a class of elements;
+   - hard caps that drop work instead of queueing it;
+   - state changes the observer can't see;
+   - swallowed exceptions mid-step (~107 empty catches);
+   - release / repaint paths that undo each other;
+   - stale per-site rules (SITE_FIXES);
+   - frames, embeds, bfcache / pageshow, prerender, Private Browsing;
+   - theme storage edge cases (empty, corrupt, mid-page toggle);
+   - blocker rules that could hide content or break sign-in, checkout or
+     captcha.
+   Write a ranked findings list in RELEASE_PLAN: each with a concrete
+   failure scenario, the evidence (a fixture or live repro where you can
+   make one), and fix now / carry. Fix only what's small, general and
+   safe; propose the rest.
+
+6. Then, if time allows: WD-2, the Sol leftovers (SW-3 with C9, the
+   banner). CG-6, G-8 and the C8 remainder stay after release unless the
+   audit makes them blockers; say so if it does.
+
+How:
+- Phone-shaped reads first (Playwright iPhone, Chromium 1243, dark scheme,
+  P3). Where Playwright gets a bot wall, ask me to open my Chrome with
+  the device toolbar (iPad presets only, which is fine).
+- Fixtures must fail where the phone fails and pass after, with
+  first-frame checks.
+- A/B vs ../Aura-s16:
+  - dark and light schemes, at least 2 alternating rounds, load-gated, no
+    engine edits during it;
+  - layout delta 0; every paint difference explained; readability
+    detectors (the new ones included) not up; late-insert numbers not
+    worse; typing p95 and load not worse (confirm any regression with
+    short interleaved runs and subPasses);
+  - compare runs of the same engine too, for noise;
+  - the corpus run before and after too, by state;
+  - npm run test:engine passes, with new unit tests;
+  - fixture-gmail-mobile stays green under the dark theme.
+- Docs: a RELEASE_PLAN Session 17 section (the corpus table, the audit
+  findings, the A/B); TEST_SITES rows updated; a plain-language phone
+  checklist (Wordle and RMP first, then a short list of corpus sites
+  where Aura changed something, then what's still untested).
+- End each step with a short status, and end the session with what's
+  left, what to check on the phone, and what Session 18 (regression +
+  release) should cover.
+
+Rules (as before):
+- Live capture (Playwright iPhone, Claude in Chrome) is approved for this
+  session, view only. Never sign in or sign up, never submit forms, never
+  accept or dismiss site popups to reach a state; ask me. Typing into a
+  search box or opening a dropdown to read it is fine. The Gmail tab is
+  mine: read styles only.
+- Never change system settings. Don't touch App Store Connect or uploads.
+  Don't build for the Simulator.
+- Disk is nearly full (~2.5 GB free). Don't download browsers. Delete your
+  own harness output folders when done (UTC-dated; leave older sessions'
+  folders alone). Keep corpus runs --no-shots except for the failures
+  you need to look at.
+- No per-site rules, no layout change. Everything in items 1–6 is
+  approved, including the backstop and the lighter touch on already-dark
+  sites (item 3), as long as the A/B and corpus numbers hold. You don't
+  need to ask me before building any of it; tell me in the status what
+  you shipped and what you left off, and why.
+- Still deferred to v1.0.1: G-8, CG-6.
+- Gmail: structure and computed styles only; never read or record message
+  content; never send, archive, delete, change settings or submit
+  anything. Games: view only in my Chrome (guesses only in Playwright's
+  signed-out browser, item 1).
+- ios/TintApp.xcodeproj/project.pbxproj shows as modified, but it's only
+  Xcode reordering lines. Leave it alone.
+```
 
 ### Session 16 prompt (written Dec 1)
 ```
@@ -1666,6 +1954,60 @@ Rules (as before):
 - **Lessons:**
   - The harness checks the settled state, so timing bugs (AM-1, R-5, A-6) pass it. Fixtures for "shown late" bugs must check the first frames after the reveal or insert.
   - CG-1b and G-9 passed phone-shaped Chromium fixtures and still fail in Safari. Their fixtures have a gap: re-read with the drawer open and the composer mounted, and compare against the screenshots frame by frame.
+
+### Session 16 (Dec 1): see-through layers (SW-1, LH-1, LH-2), SW-2, CG-5 last guess. Not committed. Baseline `322cbd8` (S15, committed at the start; worktree `../Aura-s15`)
+**Reads (view only):** IMG_0882–0889 first. Sol (solatwestvillage.com) live in Playwright iPhone 15 Pro, dark scheme, P3 emulated: the VIP popup comes from Evergage (cdn.evgnet.com), which the site's Termly resource blocker holds back until consent; on the phone Aura's own Annoyances list blocks `termly.io`, so the popup shows there. Emulated by aborting termly.io in the harness. The portal (landmark.homebody.com), signed in, in the user's Chrome (Claude in Chrome, iPad preset, structure and computed styles only): React + Tailwind v4 with shadcn/Radix-style parts (`--background` / `--card` / `--popover` #fff, `bg-black/40…80` scrims via `color-mix`, a Radix toast viewport), no shadow roots, not Ionic. The address form and the two dialogs were a first-visit flow and weren't in the DOM, so their shapes are a guess from IMG_0885/0886. ChatGPT read with the Safari computed-style emulation (fixture-chatgpt-bands). Scratch scripts (cap.js, e-*.js, safari-cs.js, cg-phone.js) stayed in the scratchpad.
+
+**SW-1 Sol VIP popup (release blocker class): caused by Aura.**
+- The popup's `role=dialog` wrapper has no box (0 × 0); the panel, close button and scrim are `position: fixed` children. `reopaqueOverlays` skips 0-size ARIA roots; `stickyInfoFor` called every fixed child of an overlay "overlay chrome" (`stickySkipReason 'overlay-chrome'`); `collectLayerCandidates` skips fixed children; `visitOverlayModalWalk` needs `!isOverlayChrome`. So nothing decided the panel, the static sheet stripped its fill, and its text sat over the page (and the photo) from the first frame.
+- **Fix (general):** a fixed child of an overlay counts as overlay chrome only while its overlay host's box covers it (`isCoveredOverlayChrome`, 2 px slop). A fixed panel under a boxless or smaller host is its own layer and is decided like any fixed layer (its own fill decides; in the first frame by S15's `settleRevealedFixedLayers`).
+- Live after: popup opaque and readable from its first frame, both themes. Left: SUBMIT loses its pill (Evergage copies the page's computed colors into the button at insert time, i.e. Aura's cleared fill); unthemed, the popup has no scrim either and the tour bubble overlaps it too.
+
+**LH-1 / LH-2 portal address sheet and dialogs (guessed from the screenshots).** The dim covers only the content area under the title, so the layers sit in the content container. Two shapes no path handled:
+- A Headless UI-style `role=dialog` root with no box and fixed children (the address sheet, the Welcome dialog): Sol's shape, fixed by the same change.
+- A covering `position: absolute` sheet with no role (`absolute inset-0 z-40 bg-card`, the Thank-you screen): **fix (general):** `isCoveringAbsoluteSheet` (absolute, z-index > 0, covers the screen like an overlay sheet) is nominated by `visitPopoverElement` and collected by `decideRevealedFixedLayers`, and decided like a popover (`decidePopover`, extracted from `smallSurfaceSteps`) in the next frame.
+- `FAST_FIXED_MAX_ROOTS` 4 → 8: a sheet, a dialog, a scrim and an alert arriving in one batch (five layers) left the fifth waiting for the pass.
+- No shadow roots on the portal, so pseudo masks in shadow roots stay deferred (not the same fix).
+
+**SW-2 Sol CALL cell:** the 80 px `<a>` tile in the bottom bar was under `collectLayerCandidates`' 40 % width cut. A direct child of a layer at least `MEDIA_PANEL_MIN_WIDTH` wide and ≥ 90 % of the layer's height counts as a cell. Fixed live.
+
+**CG-5 ChatGPT drawer bottom: last guess, unverified; then stopped (your call).** With the emulation, S15 already paints the bottom fade (`span.x10l6tqk.x17y0mx6.x8knxv4`, a masked gradient) and band (`x1sz1757`) in Chromium; there are no token gradient classes in the drawer, and Chromium already matches `hover: none` / `pointer: coarse`. The guess: the drawer leaf paint also takes a fill a rounding step off the drawer's color (`H.sameDrawerFill`, ±2 per channel; P3 → sRGB rounding on the phone), and a gradient whose stops are only the drawer's color (`H.drawerFillGradient`, repainted with the theme token; reverted with the drawer). If the bottom is still gray on the phone, it's carried.
+
+**SW-3 / banner: carried.** The close X is an SVG with `stroke: rgb(6,61,90)`, the RESOURCES / RESIDENTS icons SVGs with `fill: black`: C9 (icon contrast) isn't implemented. The announcement banner is a rotating light-blue gradient: noted, carried.
+
+**Harness: text over text.** `lowContrastInPage` gained an overlap detector: each on-screen text's first line is hit-tested at 0.2 / 0.5 / 0.8 of its width (into shadow roots via `shadowRoot.elementsFromPoint`); a text with another text under it and no opaque fill between counts (ancestors' fills count as fills between, their text doesn't count as under). Text in a layer (dialog, popover, `role=dialog/alertdialog`, `aria-modal`, or a fixed box covering ≥ 50 % of the screen) drawn straight over a non-layer photo counts too. New "Text over text" column, items in the readability table, a row in `--compare`. Limit: hit-testing skips `pointer-events: none` boxes. On the S16 tree it reads 0 everywhere except the two carousel fixtures (`fixture-controls`, `fixture-readability`: arrow buttons over slides, by design, same on S15).
+- **Live popup sweep (view only, nothing dismissed):** 0 on S15 and S16 on Guardian (sheet opaque), BBC, Allrecipes, Medium, Zara, Weather.com, BuzzFeed (OneTrust opaque), Time Out, IKEA (scrim themed), NBC. Bot walls: Forbes, Apartments.com, Sephora, USA Today. No shapes beyond the two fixed above.
+
+**Fixtures (new; each fails on S15 and passes on S16, first-frame checks):**
+- `fixture-vip-popup`: an Evergage-shaped popup (boxless `role=dialog`, fixed scrim / panel / close) over a photo, inserted at 1.5 s. S15: 12/12 frames and 3/3 late reads with no opaque fill, 5 text-over-text items. S16: 0 / 0 / 0.
+- `fixture-portal-dialogs` (Safari computed style emulated): A address sheet and B welcome dialog (boxless Headless-UI root, fixed children), C absolute no-role sheet, D Radix fixed alertdialog, inserted late into a transformed content container. S15: A / B / C 15 / 15 / 15 bare-text frames, D 0, 9 text-over-text items. S16: 0 everywhere, both themes.
+- Unit tests: `sameDrawerFill` / `drawerFillGradient` (2), `isCoveredOverlayChrome` and `isCoveringAbsoluteSheet` decisions (extracted from content.js), a source check for the layer-cell condition. `npm run test:engine`: 326 passed.
+
+**A/B vs `322cbd8` (ab16):** 61 offline pages (fixtures + snapshots), Aura dark and light themes, visual + typing, `--no-shots`; per page scheme (dark, then light) S15, S16, S16, S15, each load-gated (< 6), no engine edits during it (S16 = scratch copy `eng-s16`, S15 = `../Aura-s15`).
+
+| per run (dark theme / light theme) | S15 | S16 |
+|---|---|---|
+| Layout Δ | 0 (all 8 runs) | 0 |
+| Low-contrast text | 2 / 6 | 2 / 6 |
+| Control text < 4.5:1 | 18–19 / 177–178 | 18–19 / 177–178 |
+| Icons < 3:1, bright slabs | 8 / 2, 0–1 / 0 | same |
+| **Text over text** | 18 / 18 | **4 / 4** (vip-popup 5 → 0, portal-dialogs 9 → 0; the 4 left are the carousel arrows) |
+| Late inserts low frames (dark / light) | 20–21 / 12 | 20–21 / 12 |
+| Late inserts below the fold frame 3+ | 12–15 / 10 | 13–15 / 10 |
+| Typing first-4 s p95, median of 3 pages | 17–28 / 19–31 ms | 13–28 / 12–27 ms |
+| Aura ms, sum of 61 loads | 22.4–23.7 / 21.3–21.7 s | 20.9–23.2 / 19.2–21.7 s |
+| Max Aura task | 498–505 / 494–518 ms | 448–561 / 450–518 ms |
+
+- **Same-engine noise:** paint diffs S15 vs S15 show only GitHub's carousel pagination button; S16 vs S16 only `fixture-google-aimode-deep` light (DOM differs, 119 vs 122 elements: not comparable). Aura ms differs by up to 2.5 s between two runs of the same engine; late inserts "last low ms" swing 133 ↔ 199 ms on the same engine.
+- **Paint differences, all explained:** only the two new fixtures (the popup panel, the address and welcome panels, the Thank-you sheet get the theme fill; the scrims get the themed scrim), plus GitHub's carousel and aimode-deep (noise, above). No differences on any other page.
+- **Typing confirmed with short interleaved runs** (google-aimode, google-aimode-deep, hydration; dark scheme; 3 S15 and 3 S16 runs alternating): first-4 s p95 aimode 20–22 vs 21–25 ms, aimode-deep 23–26 vs 21–25, hydration 32–43 vs 30–41; settled p95 level; **Aura ms while typing 131 vs 131.5 ms (mean)**; `subPasses` the same steps at the same cost (S16 `settleRevealedLayers` runs more often, 733 vs 439 calls over 6 sessions, +4 ms total). The p95 wobble is the browser, not Aura's work.
+- **Max task:** the 560 ms outliers were `fixture-chatgpt-bands` (dark theme, two S16 runs vs ~500). Interleaved, 3 pairs: S15 493–529, S16 503–520 ms; the drawer step `visitStickyElement` 490–524 vs 502–518 ms.
+- Fixture checks: identical on S15 and S16 except the two new fixtures. `fixture-gmail-mobile` dark theme green in every run; the light-theme GM-1/GM-3 failures, KR-1 boot-screen (2) and the LT-1 infinite-scroll count (1–4, both engines) are S15's too.
+
+**Not done / carried:**
+- SW-3 dark icons (C9), Sol's light banner, the SUBMIT pill (Evergage copies computed colors), CG-5 if the guess fails on the phone, CG-6 (after release, your call), the long sliced full pass on Amazon at phone speed (C8 remainder).
+- From the Session 14 carry list, not reached: field arrows (C9), Airbnb's re-mounted "All" tab, G-9/G-11, KR-1, TG-3, X-19, AM-3, the blocker list audit, the curtain detector.
+- LH-1 / LH-2 are fixed only for the guessed shapes; if the portal's first-visit flow shows again, the phone is the check.
 
 ### Session 15 (Nov 28): AM-6 Amazon ☰, PS-1 PlayStation first frames, CG-5/CG-1b ChatGPT bands, C8 `reopaqueTopChrome`. Not committed. Baseline `e4ef888` (S14, committed at the start; worktree `../Aura-s14`)
 **Reads (phone-shaped: Playwright iPhone 15 Pro, Chromium 1243, dark scheme, P3 emulated, Forest theme like the screenshots, view only):** IMG_0868–0876 first. Amazon "nike hat" results: open ☰, ~3 s, X, reopen, per-frame timeline of `#hmenu-container` / canvas / backdrop / close icon and `elementFromPoint` at the ☰, Aura off vs S13 vs S14, also tapped right after DOMContentLoaded at 4× CPU. PlayStation `/en-us/support/account/`: per-frame card and hero paint from the first frame, a style-write hook with stacks on the cards, the pass timeline. ChatGPT: CDP matched rules for the drawer bands, both stylesheets grepped for Safari-only branches, the 21 `@supports (-webkit-touch-callout: none)` rules forced in Chromium, then Safari's computed-style behavior emulated. Scratch scripts (amcap.js, pscap.js, pspt.js, cgread.js, cgcap.js, cgchk.js, lt1cap.js) stayed in the session scratchpad.
@@ -2415,6 +2757,8 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Nov 28 phone check (S14 build, IMG_0868–0876):** LT-1 much better, Airbnb good, CG-3 passes, no regressions noticed. New AM-6 (Amazon ☰: transparent first open; after closing, an X stays over the ☰ and the menu can't be reopened; release blocker) and PS-1 (PlayStation Support: pale theme text on still-white cards and a bright hero for the first moments, then a gray step). CG-5/CG-4 settled state captured from screenshots (header and footer bands stay ChatGPT's gray on both themes). Session 15 re-planned around AM-6, PS-1, the ChatGPT bands, C8 perf; release pass moves to Session 16. Session 15 prompt written.
 - **Session 15 (Nov 28):** committed S14 (`e4ef888`). AM-6 fixed (the probe mark cancelled Amazon's close transition, so `transitionend` never fired; zero duration now; late fixed layers decided in the next frame). PS-1 fixed (text waits for a see-through fill; buttons settle before their text; no self-undo; first-screen photos sampled at the start). CG-5/CG-1b reproduced by emulating Safari's computed style and fixed (the drawer leaf paint holds through every layer decision). C8: `reopaqueTopChrome` memoized (Amazon 4×: Aura time −1.3 to −1.9 s, max task −120 ms). A/B ab15 found U-1 (a probe read mid-fade, from the AM-6 change), fixed; ab15b clean. 3 fixtures + a U-1 check; 321 unit tests. CG-6 proposed. Not committed.
 - **Dec 1 phone check (S15 build, IMG_0882–0889):** most of the S15 checklist looked good. CG-5 still fails at the bottom of the ChatGPT drawer (a gray fade and band; the header is themed). New, found paying rent: see-through popups, sheets and dialogs on solatwestvillage.com (SW-1 VIP popup, SW-2 CALL cell) and landmark.homebody.com (LH-1 address form, LH-2 dialogs), plus SW-3 dark icons. Session 16 re-planned around see-through layers; release pass moves to Session 17. Session 16 prompt written.
+- **Session 16 (Dec 1):** committed S15 (`322cbd8`). SW-1 fixed (a boxless `role=dialog` with fixed children: the fixed panel was "overlay chrome", so nothing decided it and the sheet stripped its fill; now overlay chrome only while the host's box covers it). LH-1/LH-2 fixed for the shapes guessed from the screenshots (same boxless shape; a covering absolute sheet with no role decided like a popover in the next frame; fast-path cap 4 → 8 layers). SW-2 fixed (layer cells). CG-5 one last guess, unverified. New harness detector "text over text"; live popup sweep clean. A/B vs S15 (ab16): layout Δ 0, readability unchanged except text over text 18 → 4 (the two new fixtures), timing within noise (confirmed interleaved). Not committed.
+- **Dec 11 phone findings (S15 or S16 build, IMG_0880–0881, 0891–0894):** WD-1 Wordle guessed rows lose their tile colors (information-carrying color erased; engine-wide), WD-2 header boxes; RMP-1/RMP-2 see-through dropdowns on ratemyprofessors.com (appear while typing), RMP-3 dark icons and lost carousel dots in the sign-up modal. Deadline moved to Dec 18. Read-only audit of the engine, architecture and testing written ("Dec 11 audit"); Session 17 re-planned (meaning colors, typing-time dropdowns, an invariant backstop, a ~100-site interactive corpus, a code audit), Session 18 regression + release. Session 17 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.
