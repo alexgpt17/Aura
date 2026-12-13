@@ -898,12 +898,16 @@
         return null;
     }
 
+    function themeLinkColor(theme) {
+        const link = theme.link || '#8ab4f8';
+        return H && H.readableLinkColor ? H.readableLinkColor(link, theme.background || '#121212') : link;
+    }
+
     // 2. CORE THEME GENERATOR
     function getFullStyleSheet(theme) {
         if (!theme) return '';
         const bgColor = theme.background || '#121212';
         const textColor = theme.text || '#e0e0e0';
-        const linkColor = theme.link || '#8ab4f8';
         // Consistency: only true split when colors parse successfully.
         const wantsSplit = !!(Split && Split.isSplitTheme(theme));
         const splitColors = wantsSplit ? Split.parseSplitColors(theme.backgroundGradient || theme) : null;
@@ -915,7 +919,9 @@
         const usesGradientBg = !!bgGradient;
         const invertText = (Split && Split.SPLIT_INVERT_TEXT) || '#ffffff';
         const resolvedText = isSplit ? invertText : textColor;
-        const resolvedLink = isSplit ? invertText : linkColor;
+        // The theme's link color, made readable on the theme background
+        // (bends "your chosen color" for 4.5:1; Session 17 corpus).
+        const resolvedLink = isSplit ? invertText : themeLinkColor(theme);
         const splitLayerCss = (isSplit && Split && Split.liveSplitPaintCss)
             ? Split.liveSplitPaintCss(splitColors.dark, splitColors.light, Split.SPLIT_PCT_START)
             : (isSplit && Split && Split.liveSplitLayerCss)
@@ -951,6 +957,9 @@
             ':not([role="alert"]):not([role="status"]):not([aria-live="assertive"]):not([aria-live="polite"])' +
             getUniversalTransparencyExcludeNot(window.location.hostname);
         const probeNot = ':where(:not([data-aura-probe]))';
+        // A fill that carries meaning (settleMeaningFills, Session 17):
+        // the site's own, live through its later state changes.
+        const keepNot = ':where(:not([data-aura-keep]))';
         // The page's own root fill, read by authoredPageFill (Session 8d).
         // Background only: color-scheme stays on, it's inherited and
         // flipping it would restyle the whole page for the read.
@@ -1072,7 +1081,7 @@
                every rule that strips or repaints a background:
                readAuthoredPaint sets data-aura-probe to read what the site
                itself painted. */
-            :is(${layoutTags})${overlayNot}${probeNot}${stateNot} {
+            :is(${layoutTags})${overlayNot}${probeNot}${stateNot}${keepNot} {
                 background-color: transparent !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
@@ -1310,23 +1319,13 @@
             :focus-visible:not(input):not(textarea):not(select):not([contenteditable]) {
                 outline-color: var(--aura-link) !important;
             }
-            /* !important on all three: sites very commonly define their own
-               scoped, higher-specificity scrollbar rules (confirmed on
-               vuejs.org: ".file-selector[data-v-...]::-webkit-scrollbar-thumb
-               { background-color: var(--color-branding) }") — without
-               !important here, Aura's bare/universal selectors lose to any
-               such rule regardless of injection order, leaving a
-               light-mode-authored scrollbar color behind on an otherwise
-               dark page. */
-            * {
-                scrollbar-color: var(--aura-elevated) var(--aura-bg) !important;
-            }
-            ::-webkit-scrollbar-thumb {
-                background: var(--aura-elevated) !important;
-            }
-            ::-webkit-scrollbar-track {
-                background: var(--aura-bg) !important;
-            }
+            /* No scrollbar rules (Session 17 corpus, lichess; A/B, GitHub):
+               scrollbar-color switches off a site's own ::-webkit-scrollbar
+               sizing (lichess's scroller reflowed, 157 elements moved), and
+               a bare ::-webkit-scrollbar-thumb / -track rule gives every
+               overflow box a classic scrollbar that takes width (GitHub's
+               tab bar crossed its container-query breakpoint and dropped
+               its icons). iOS scrollbars are overlays: nothing to recolor. */
 
             /* Printing a themed page should never waste ink on a forced-dark
                background or produce broken on-paper contrast. */
@@ -1408,7 +1407,7 @@
     function getAmpConsentFrameStyleSheet(theme) {
         if (!theme) return '';
         const textColor = theme.text || '#e0e0e0';
-        const linkColor = theme.link || '#8ab4f8';
+        const linkColor = themeLinkColor(theme);
         const colorScheme = (H && H.isThemeBackgroundLight && H.isThemeBackgroundLight(theme.background || '#121212'))
             ? 'light'
             : 'dark';
@@ -1518,6 +1517,7 @@
     function visitBrightElement(el, vh, vw, modalCardCache) {
         if (!el || el.nodeType !== 1 || !H || overlayModified.has(el) || layerPaints.has(el) || maskPaints.has(el)) return;
         if (el === document.documentElement || el === document.body) return;
+        if (meaningPaints.has(el)) return;
         if (el.id === 'aura-core-engine') return;
         // State controls and the parts inside them belong to
         // settleStateControls (their fill is their state).
@@ -1692,7 +1692,7 @@
             || chromeModified.has(el) || chromeAuthoredModified.has(el)
             || askAnythingModified.has(el) || googleAiChatModified.has(el)
             || inlineHighlightModified.has(el) || maskPaints.has(el) || buttonFillKept.has(el)
-            || fadePaints.has(el);
+            || fadePaints.has(el) || (meaningPaints.has(el) && meaningPaints.get(el).mode !== 'keep');
     }
 
     // The write about to happen on el lands at once instead of animating
@@ -1835,6 +1835,10 @@
 
     function writeLayerPaint(el, entry, root, bg, opaque, img) {
         let rec = layerPaints.get(el);
+        // The layer's paint wins over a meaning fill on the same box: the
+        // site's own inline values come back before they're saved, and
+        // its text then pairs with the layer's fill, not the site's.
+        if (meaningPaints.has(el)) releaseMeaningPaint(el);
         if (!rec) {
             if (!siteInlinePaint.has(el)) {
                 // Another pass's inline write isn't the site's paint.
@@ -4249,7 +4253,10 @@
         // come back next frame, as after a probe.
         if (el.style.getPropertyValue('color') !== picked) snapNextWrite(el);
         el.style.setProperty('color', picked, 'important');
-        if (contrastFillForced.has(el)) {
+        // A fill color written earlier is rewritten with it, forced now or
+        // not: a stale one wins over `color` (white text left on a light
+        // card after a meaning fill gave way to a layer's, Session 17).
+        if (contrastFillForced.has(el) || contrastFillWritten.has(el)) {
             el.style.setProperty('-webkit-text-fill-color', picked, 'important');
             contrastFillWritten.add(el);
         }
@@ -4667,6 +4674,338 @@
         discardOwnMutationRecords();
     }
 
+    // C9 icon contrast (Session 17; SW-3's navy X, RMP-3's close X and
+    // password eye, the S16 corpus's dark icons on CNN, Target, IKEA ...).
+    // A visible inline <svg> of 48 px or less painted in one color (the
+    // detector's definition) that reads under 3:1 on what it sits on, as
+    // themed, gets a color that reads (H.iconColorFix): the svg's `color`
+    // (currentColor icons) and its shapes' fill / stroke where they were
+    // that color. Multi-color marks (logos) keep theirs. Last step of the
+    // pass, after every fill is settled; re-decided each pass.
+    const ICON_PASS_MAX = 300;
+    const ICON_SHAPES = 'path, circle, rect, polygon, polyline, line, ellipse, use';
+    const iconPaints = new Map(); // svg -> [[el, prop], ...]
+    function releaseIconPaint(svg) {
+        const list = iconPaints.get(svg);
+        iconPaints.delete(svg);
+        if (!list) return;
+        list.forEach(([el, prop]) => { try { el.style.removeProperty(prop); } catch (e) {} });
+    }
+    function revertIconPaints() {
+        Array.from(iconPaints.keys()).forEach(releaseIconPaint);
+    }
+    function visitIconCandidate(el, out) {
+        if (out.length < ICON_PASS_MAX && el.tagName === 'svg' && !(el.parentElement && el.parentElement.closest('svg'))) out.push(el);
+    }
+    function settleIcons(svgs) {
+        if (!svgs.length || !currentTheme || !H || !H.iconColorFix || isActiveSplitTheme(currentTheme)) return;
+        const { vh, vw } = passViewport();
+        const themeText = currentTheme.text || '#FFFFFF';
+        const bgCache = new WeakMap();
+        const writes = [];
+        for (let i = 0; i < svgs.length; i++) {
+            const svg = svgs[i];
+            if (!svg.isConnected) { iconPaints.delete(svg); continue; }
+            if (iconPaints.has(svg)) releaseIconPaint(svg);
+            let r;
+            try { r = svg.getBoundingClientRect(); } catch (e) { continue; }
+            if (r.width < 8 || r.height < 8 || r.width > 48 || r.height > 48 || r.bottom <= -vh || r.top >= vh * 2 || r.right <= 0 || r.left >= vw) continue;
+            const shapes = Array.prototype.slice.call(svg.querySelectorAll(ICON_SHAPES), 0, 12);
+            if (!shapes.length) continue;
+            let col = null;
+            const keys = new Set();
+            const painted = [];
+            for (let k = 0; k < shapes.length; k++) {
+                let scs;
+                try { scs = getComputedStyle(shapes[k]); } catch (e) { continue; }
+                if (scs.display === 'none' || scs.visibility !== 'visible') continue;
+                const f = H.parseCssRgb(scs.fill);
+                const st = H.parseCssRgb(scs.stroke);
+                const c = f && f.a > 0.1 ? f : (st && st.a > 0.1 ? st : null);
+                if (!c) continue;
+                keys.add(c.r + ',' + c.g + ',' + c.b);
+                col = c;
+                painted.push([shapes[k], f && f.a > 0.1, st && st.a > 0.1]);
+            }
+            if (!col || keys.size > 1) continue;
+            let cs;
+            try { cs = getComputedStyle(svg); } catch (e) { continue; }
+            if (cs.visibility !== 'visible' || parseFloat(cs.opacity) < 0.1) continue;
+            const bg = H.effectiveBackground(svg, getComputedStyle, currentTheme.background, bgCache);
+            const fix = H.iconColorFix(col, bg, themeText);
+            if (!fix) continue;
+            writes.push([svg, 'rgb(' + fix.r + ', ' + fix.g + ', ' + fix.b + ')', painted]);
+        }
+        for (let i = 0; i < writes.length; i++) {
+            const [svg, css, painted] = writes[i];
+            const list = [[svg, 'color']];
+            svg.style.setProperty('color', css, 'important');
+            painted.forEach(([sh, hasFill, hasStroke]) => {
+                if (hasFill) { sh.style.setProperty('fill', css, 'important'); list.push([sh, 'fill']); }
+                if (hasStroke) { sh.style.setProperty('stroke', css, 'important'); list.push([sh, 'stroke']); }
+            });
+            iconPaints.set(svg, list);
+        }
+    }
+
+    // Invariant backstop (Session 17, Dec 11 audit item 1). Every shape
+    // above wins a fill back by recognizing a layer; one no step recognizes
+    // stays stripped and its text draws over the page (SW-1, LH-1/2,
+    // RMP-1). After a pass and in the frame after an insert, a grid of
+    // points over the screen is hit-tested: the topmost text at a point,
+    // then down the stack to the first fill. Another element's text there
+    // first means one layer's text is drawn over another's with nothing
+    // between; the covering layer (the nearest positioned ancestor of the
+    // top text that doesn't hold the text under it) is decided like any
+    // overlay: its own authored paint decides, so a layer the site left
+    // clear (its own overlap, decorative type) stays clear. Text over a
+    // photo, video or a painted background stops the walk (on purpose).
+    // Within BACKSTOP_BUDGET_MS per run; the grid resumes where it left off.
+    const BACKSTOP_ENABLED = true;
+    const BACKSTOP_BUDGET_MS = 4;
+    // A row about every two text lines: a covering panel (a menu, a
+    // sheet, a suggestion list) spans several, so it is hit; a sweep runs
+    // over a few frames. 4 x 30 cost twice as much for the same corpus
+    // catches.
+    const BACKSTOP_COLS = 3;
+    const BACKSTOP_ROWS = 20;
+    const BACKSTOP_STACK_MAX = 16;
+    let backstopFrame = 0;
+    let backstopNext = 0;
+    // Grid points left in the current sweep (0: none under way). A sweep
+    // spread over frames continues until all its points are done, then
+    // stops; a new trigger starts a new one.
+    let backstopLeft = 0;
+    const BACKSTOP_MEDIA = { IMG: 1, VIDEO: 1, CANVAS: 1, PICTURE: 1, IFRAME: 1 };
+    // A page that inserts all the time (tickers, ads, hydration) gets a
+    // sweep at most every BACKSTOP_GAP_MS; the one after the gap still
+    // runs. At 120 ms a busy page swept all the time (Session 17 A/B:
+    // +0.4 s Aura time per load on the Google fixtures).
+    const BACKSTOP_GAP_MS = 1000;
+    // A sweep that finds nothing doubles the gap, up to BACKSTOP_GAP_MAX_MS;
+    // a find or a tap or scroll (what opens a menu or a popup) sets it back.
+    // Airbnb and Amazon insert for the whole load and the sweeps found
+    // nothing there: +0.4 s Aura time per load at a flat 1 s (a
+    // hit-tested point costs about 1 ms on a 13,000-element page). Inserts
+    // still trigger one: a layer that arrives after the last pass (Booking,
+    // Home Depot, weather.com in the corpus) is found by nothing else.
+    const BACKSTOP_GAP_MAX_MS = 8000;
+    let backstopGap = BACKSTOP_GAP_MS;
+    let backstopFound = false;
+    function resetBackstopGap() { backstopGap = BACKSTOP_GAP_MS; }
+    let backstopLastAt = -Infinity;
+    // A layer is decided once: its own authored paint gives the same
+    // answer on every sweep, and a site that left it clear kept it out of
+    // layerRoots, so each sweep re-decided it (Airbnb: +0.9 s per load).
+    // Later class / style flips reach it through the observer paths.
+    const backstopDecided = new WeakSet();
+    let backstopGapTimer = 0;
+    function scheduleBackstop() {
+        if (!BACKSTOP_ENABLED || backstopFrame || backstopGapTimer || !currentTheme || !fullPassCollected) return;
+        const wait = backstopLastAt + backstopGap - performance.now();
+        if (wait > 0) { backstopGapTimer = setTimeout(() => { backstopGapTimer = 0; scheduleBackstop(); }, wait); return; }
+        backstopFrame = requestAnimationFrame(() => { backstopFrame = 0; backstopLastAt = performance.now(); safePass(runBackstop); });
+    }
+    function continueBackstop() {
+        if (backstopFrame || !backstopLeft) return;
+        backstopFrame = requestAnimationFrame(() => { backstopFrame = 0; safePass(runBackstop); });
+    }
+    function ownTextAt(el, x, y) {
+        let n = 0;
+        for (let c = el.firstChild; c && n < 6; c = c.nextSibling) {
+            if (c.nodeType !== 3 || !c.data.trim()) continue;
+            n++;
+            const range = document.createRange();
+            range.selectNodeContents(c);
+            const rects = range.getClientRects();
+            for (let i = 0; i < rects.length; i++) {
+                const r = rects[i];
+                if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
+            }
+        }
+        return false;
+    }
+    function paintsUnder(el) {
+        let cs;
+        try { cs = getComputedStyle(el); } catch (e) { return true; }
+        const c = H.parseCssRgb(cs.backgroundColor);
+        return (!!c && c.a >= 0.5) || (cs.backgroundImage && cs.backgroundImage !== 'none');
+    }
+    function backstopLayerFor(topEl, under) {
+        let n = topEl;
+        for (let d = 0; n && d < 14 && n !== document.body && n !== document.documentElement; d++, n = n.parentElement) {
+            if (n.contains(under)) return null;
+            let pos = '';
+            try { pos = getComputedStyle(n).position; } catch (e) { return null; }
+            // Sticky bars are the sticky step's; a layer some step already
+            // decided (or one inside it) is that step's (re-deciding a
+            // header as an overlay released its paint: Session 17 A/B).
+            if (pos === 'sticky' || layerRoots.has(n) || layerPaints.has(n)) return null;
+            if (pos === 'absolute' || pos === 'fixed') return n;
+        }
+        return null;
+    }
+    function runBackstop() {
+        if (!currentTheme || !document.elementsFromPoint) return;
+        // Not between keystrokes: once typing pauses.
+        if (isUserTyping()) {
+            if (!backstopGapTimer) backstopGapTimer = setTimeout(() => { backstopGapTimer = 0; scheduleBackstop(); }, TYPING_WINDOW_MS);
+            return;
+        }
+        const { vh, vw } = passViewport();
+        const total = BACKSTOP_COLS * BACKSTOP_ROWS;
+        if (!backstopLeft) { backstopLeft = total; backstopFound = false; }
+        const t0 = performance.now();
+        const layers = new Set();
+        let k = 0;
+        for (; k < backstopLeft && performance.now() - t0 < BACKSTOP_BUDGET_MS; k++) {
+            const idx = (backstopNext + k) % total;
+            const x = ((idx % BACKSTOP_COLS) + 1) * vw / (BACKSTOP_COLS + 1);
+            const y = (Math.floor(idx / BACKSTOP_COLS) + 0.5) * vh / BACKSTOP_ROWS;
+            let stack;
+            try { stack = document.elementsFromPoint(x, y); } catch (e) { return; }
+            let top = -1;
+            for (let i = 0; i < stack.length && i < BACKSTOP_STACK_MAX; i++) {
+                if (BACKSTOP_MEDIA[stack[i].tagName]) break;
+                if (ownTextAt(stack[i], x, y)) { top = i; break; }
+                // A box with a fill over any text below hides it.
+                if (paintsUnder(stack[i])) break;
+            }
+            if (top < 0) continue;
+            const topEl = stack[top];
+            if (isOwnNode(topEl) || (topEl.closest && topEl.closest('[aria-hidden="true"]'))) continue;
+            for (let j = top + 1; j < stack.length && j < top + BACKSTOP_STACK_MAX; j++) {
+                const u = stack[j];
+                if (u === document.body || u === document.documentElement) break;
+                // The text's own block: its fill or photo is what it sits on.
+                if (u.contains(topEl)) { if (paintsUnder(u)) break; continue; }
+                // Another branch under it: its text, or a photo under a
+                // floating layer's text (RMP-1: suggestions over the hero).
+                const photo = BACKSTOP_MEDIA[u.tagName] || /url\(/.test(getComputedStyle(u).backgroundImage || '');
+                if (photo || ownTextAt(u, x, y)) {
+                    const layer = backstopLayerFor(topEl, u);
+                    if (layer && !layerPaints.has(layer)) layers.add(layer);
+                    break;
+                }
+                if (paintsUnder(u)) break;
+            }
+        }
+        backstopNext = (backstopNext + Math.max(k, 1)) % total;
+        backstopLeft = Math.max(0, backstopLeft - Math.max(k, 1));
+        if (layers.size) backstopFound = true;
+        if (!backstopLeft) backstopGap = backstopFound ? BACKSTOP_GAP_MS : Math.min(backstopGap * 2, BACKSTOP_GAP_MAX_MS);
+        continueBackstop();
+        if (!layers.size) return;
+        layers.forEach(layer => {
+            if (layerRoots.has(layer) || backstopDecided.has(layer)) return;
+            backstopDecided.add(layer);
+            safeVisit(el => evaluateAuthoredLayer(el, 'overlay', 'backstop'), layer);
+            layer.setAttribute('data-aura-backstop', '');
+        });
+        discardOwnMutationRecords();
+    }
+
+    // RMP-1 / RMP-2 (Session 17): a field's popup that appears while the
+    // user types. ratemyprofessors.com mounts its school suggestions on
+    // the first results (~1 s in), outside any form / search / combobox
+    // wrapper and with no aria-controls, so the focus scan above has no
+    // scope; passes and the other fast paths wait while typing, so the
+    // list stayed see-through over the hero and the page's text for as
+    // long as the user kept typing. While a text field has focus (typing
+    // or not), added and revealed nodes are collected in the observer
+    // callback with no style read and, in the next animation frame, an
+    // absolute or fixed box (any z-index, mounted anywhere) that drops
+    // down from the field or up from it is decided as a popover, painted
+    // or not at its root (its inner list may be what paints), and kept as
+    // one while it grows. Bounded per frame.
+    const TYPING_POPUP_SCAN_MAX = 48;
+    const TYPING_POPUP_STARTS_MAX = 64;
+    const TYPING_POPUP_DEPTH = 3;
+    const TYPING_POPUP_REACH = 120;
+    const TYPING_POPUP_ATTRS = { class: 1, hidden: 1, style: 1, open: 1, 'aria-expanded': 1, 'aria-hidden': 1, 'data-state': 1 };
+    let typingPopupStarts = [];
+    let typingPopupFrame = 0;
+    function focusedTextField() {
+        const f = document.activeElement;
+        if (!f || f === document.body || f.nodeType !== 1) return null;
+        const tag = f.tagName;
+        const texty = tag === 'TEXTAREA' || f.isContentEditable || f.getAttribute('role') === 'combobox'
+            || (tag === 'INPUT' && /^(text|search|email|url|tel|)$/i.test(f.getAttribute('type') || ''));
+        return texty ? f : null;
+    }
+    function settleFieldTypingPopups(records) {
+        if (!fullPassCollected || !currentTheme || !H || isChromeRepaintDisabledForHost() || !focusedTextField()) return;
+        for (let r = 0; r < records.length && typingPopupStarts.length < TYPING_POPUP_STARTS_MAX; r++) {
+            const rec = records[r];
+            if (rec.type === 'attributes') {
+                if (TYPING_POPUP_ATTRS[rec.attributeName] && rec.target.nodeType === 1 && !isOwnNode(rec.target)) typingPopupStarts.push(rec.target);
+                continue;
+            }
+            if (rec.type !== 'childList') continue;
+            for (let n = 0; n < rec.addedNodes.length && typingPopupStarts.length < TYPING_POPUP_STARTS_MAX; n++) {
+                const node = rec.addedNodes[n];
+                if (node.nodeType === 1 && !isOwnNode(node)) typingPopupStarts.push(node);
+            }
+        }
+        if (typingPopupStarts.length && !typingPopupFrame) typingPopupFrame = requestAnimationFrame(() => safePass(decideFieldTypingPopups));
+    }
+    // Drops down from the field (starts at its bottom edge, within reach)
+    // or up from it, overlapping it across: not a clear button or icon
+    // laid inside the field's own box.
+    function dropsFromField(r, fr) {
+        if (r.width < POPOVER_MIN_WIDTH || r.height < POPOVER_MIN_HEIGHT) return false;
+        if (!(r.right > fr.left + 8 && r.left < fr.right - 8)) return false;
+        const down = r.top >= fr.bottom - 4 && r.top <= fr.bottom + TYPING_POPUP_REACH;
+        const up = r.bottom <= fr.top + 4 && r.bottom >= fr.top - TYPING_POPUP_REACH;
+        return down || up;
+    }
+    function decideFieldTypingPopups() {
+        typingPopupFrame = 0;
+        const starts = typingPopupStarts;
+        typingPopupStarts = [];
+        const field = focusedTextField();
+        if (!field || !currentTheme) return;
+        let fr;
+        try { fr = field.getBoundingClientRect(); } catch (e) { return; }
+        const seen = new Set();
+        const found = [];
+        let level = starts;
+        for (let depth = 0; depth <= TYPING_POPUP_DEPTH && level.length && seen.size < TYPING_POPUP_SCAN_MAX; depth++) {
+            const next = [];
+            for (let i = 0; i < level.length && seen.size < TYPING_POPUP_SCAN_MAX; i++) {
+                const el = level[i];
+                if (seen.has(el) || !el.isConnected || el === field) continue;
+                seen.add(el);
+                if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) continue;
+                const holds = el.contains(field);
+                if (!holds && !fieldPopups.has(el)) {
+                    let cs;
+                    try { cs = getComputedStyle(el); } catch (e) { continue; }
+                    if ((cs.position === 'absolute' || cs.position === 'fixed') && cs.display !== 'none' && cs.visibility !== 'hidden') {
+                        let r = null;
+                        try { r = el.getBoundingClientRect(); } catch (e) {}
+                        // The popup's own root: what's inside it is its list.
+                        if (r && dropsFromField(r, fr)) { found.push(el); continue; }
+                    }
+                } else if (fieldPopups.has(el)) {
+                    found.push(el);
+                    continue;
+                }
+                if (depth < TYPING_POPUP_DEPTH) for (let k = 0; k < el.children.length; k++) next.push(el.children[k]);
+            }
+            level = next;
+        }
+        if (!found.length) return;
+        readAuthoredPaint(found);
+        for (let i = 0; i < found.length; i++) {
+            const el = found[i];
+            fieldPopups.add(el);
+            hangingPopovers.add(el);
+            safeVisit(decidePopover, el);
+        }
+        discardOwnMutationRecords();
+    }
+
     // Text in an element that starts a CSS animation (a cookie sheet or
     // toast sliding in): decided as it starts, the same way as added
     // nodes. A first-screen pass can miss it while it's still translated
@@ -4763,6 +5102,7 @@
         // broken than helpful.
         if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[tag] && tag !== 'BUTTON') return null;
         if (buttonPaints.has(el) || buttonTextEls.has(el)) return null;
+        if (meaningPaints.has(el)) return null;
         if (typeof el.className === 'string' && /icon/i.test(el.className)) return null;
         let style;
         try { style = getComputedStyle(el); } catch (e) { return null; }
@@ -4844,7 +5184,7 @@
         // every element, <head> and <body> included).
         if (H.isStackedDuplicateLabel && H.isStackedDuplicateLabel(el, dupCache || duplicateLabelCache)) return null;
         const themeText = currentTheme.text || '#ffffff';
-        const themeLink = currentTheme.link || '#8ab4f8';
+        const themeLink = themeLinkColor(currentTheme);
         const isLink = tag === 'A' || (el.closest && el.closest('a'));
         const preferred = isLink ? themeLink : themeText;
         const picked = H.pickReadableAgainstSurface
@@ -5162,6 +5502,13 @@
                 const p = chainPaints[probeIndex.get(chain[j])];
                 const c = H.parseCssRgb(p && p.bg);
                 if (c && c.a >= 0.5) container = c;
+            }
+            // No ancestor in reach painted: the button sat on the page's
+            // own fill (Session 17, WD-1: Wordle's #3a3a3c "absent" keys
+            // on its #121212 page, the gray preset's background exactly).
+            if (!container && chain.length && shownFill) {
+                const page = authoredPageFill();
+                if (page && H.fillStandsApart(shownFill, page)) container = page;
             }
             let distinctFill = container && shownFill && themedParsed && textParsed
                 ? distinctButtonFill(themedParsed, textParsed, H.fillContrast(shownFill, container)) : null;
@@ -5720,6 +6067,313 @@
             try { el.style.removeProperty('background-color'); } catch (e) {}
         });
         stateControlModified.clear();
+    }
+
+    // 3d-meaning (Session 17, WD-1). Color that carries information: a
+    // word game's tile states, status pills, heatmap levels, a carousel's
+    // current dot, a calendar's today. They are small divs / list items /
+    // cells colored by a class or a state attribute, so the sheet strips
+    // them and no layer or control step ever looked at them (Wordle's
+    // guessed rows showed bare letters; the game couldn't be played).
+    // A small box whose authored fill is colored, or neutral but apart
+    // from a peer's along with its state (H.meaningFillKind), is exempt
+    // from the strip (data-aura-keep: the site's own fill, live) or, when
+    // the site's fill wouldn't read on the theme, painted the same meaning
+    // (H.meaningFillPaint: a pale tint toned dark, a neutral state as far
+    // from the theme background as it was from the page). Its own text is
+    // re-decided against that fill. Decided in the pass and, for state
+    // flips and inserts, in the next animation frame (the flip's own
+    // frame: Wordle sets data-state at the flip's midpoint).
+    const MEANING_TAGS = { DIV: 1, LI: 1, TD: 1, TH: 1, A: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1, FIGURE: 1, FIGCAPTION: 1, UL: 1, OL: 1, TR: 1 };
+    const MEANING_PASS_MAX = 600;
+    const MEANING_FAST_MAX = 120;
+    const MEANING_PEERS_MAX = 12;
+    // Boxes probed in one batch, candidates and peers: a page of distinct
+    // components (Airbnb) made a 300 ms probe at 600 x 40.
+    const MEANING_BATCH_MAX = 900;
+    const MEANING_TEXT_NODES_MAX = 24;
+    // el -> { mode, prev: [site's inline bg value, priority] | null, text }
+    const meaningPaints = new Map();
+    function isMeaningOwnedElsewhere(el) {
+        return layerPaints.has(el) || layerRoots.has(el) || overlayModified.has(el) || shellModified.has(el)
+            || chromeModified.has(el) || chromeAuthoredModified.has(el) || buttonPaints.has(el)
+            || stateControlModified.has(el) || maskPaints.has(el) || fadePaints.has(el)
+            || isStateControlElement(el) || isOwnNode(el);
+    }
+    function meaningCandidate(el) {
+        if (!el || el.nodeType !== 1 || !MEANING_TAGS[el.tagName] || !el.isConnected) return false;
+        // A step that paints the box itself (a layer's card, a button)
+        // owns it, even one the meaning step decided first.
+        if (isMeaningOwnedElsewhere(el)) { if (meaningPaints.has(el)) releaseMeaningPaint(el); return false; }
+        if (meaningPaints.has(el)) return true;
+        const box = meaningBox(el);
+        return !!box && H.isMeaningSizedRect(box[0], box[1], passViewport().vw);
+    }
+    // Layout size, not the transformed rect: a tile mid-flip (rotateX
+    // -90deg, when Wordle sets its state) is 0 px tall on screen.
+    function meaningBox(el) {
+        if (typeof el.offsetWidth === 'number') return [el.offsetWidth, el.offsetHeight];
+        try { const r = el.getBoundingClientRect(); return [r.width, r.height]; } catch (e) { return null; }
+    }
+    function meaningFirstClass(el) {
+        const cls = typeof el.className === 'string' ? el.className.trim() : '';
+        return cls ? cls.split(/\s+/)[0] : '';
+    }
+    // Same tag and first class (a component's base class), or for a
+    // classless element its same-tag siblings.
+    function meaningPeers(el) {
+        const first = meaningFirstClass(el);
+        const out = [];
+        let list;
+        try { list = first ? document.getElementsByClassName(first) : (el.parentElement ? el.parentElement.children : []); } catch (e) { return out; }
+        const base = meaningBaseClasses(el);
+        for (let i = 0; i < list.length && out.length < MEANING_PEERS_MAX; i++) {
+            const p = list[i];
+            if (p !== el && p.tagName === el.tagName && (first || !p.className) && meaningBaseClasses(p) === base) out.push(p);
+        }
+        return out;
+    }
+    // The same component in another state: the class list without its
+    // state tokens (is-active, selected, pill--ok). A shared utility first
+    // class (Amazon's a-section) doesn't make two components peers.
+    const MEANING_STATE_CLASS = /(^|[-_])(is|has)[-_]|active|selected|current|checked|disabled|--|__?(on|off)$/i;
+    function meaningBaseClasses(el) {
+        const cls = typeof el.className === 'string' ? el.className.trim() : '';
+        return cls ? cls.split(/\s+/).filter(t => !MEANING_STATE_CLASS.test(t)).sort().join(' ') : '';
+    }
+    // What a state is made of: the class list and state-like attributes
+    // (data-state, data-level, aria-selected ...). Per-item ids and indexes
+    // (data-asin, data-index) are not a state: product cards differing only
+    // in those and in fill are not meaning (Session 17 A/B, Amazon).
+    const MEANING_STATE_ATTR = /^(aria-(selected|checked|current|pressed|expanded|disabled)|data-[\w-]*(state|status|level|rank|selected|active|current|checked|variant|tone|kind|intent|color|type)|hidden)$/;
+    function meaningSignature(el) {
+        let sig = typeof el.className === 'string' ? el.className : '';
+        const attrs = el.attributes;
+        for (let i = 0; attrs && i < attrs.length; i++) {
+            const n = attrs[i].name;
+            if (MEANING_STATE_ATTR.test(n)) sig += '|' + n + '=' + attrs[i].value;
+        }
+        return sig;
+    }
+    function meaningFillKey(paint) {
+        const c = paint && H.parseCssRgb(paint.bg);
+        return c && c.a >= 0.5 ? c.r + ',' + c.g + ',' + c.b : 'none';
+    }
+    function releaseMeaningPaint(el) {
+        const rec = meaningPaints.get(el);
+        meaningPaints.delete(el);
+        if (!rec) return;
+        try {
+            el.removeAttribute('data-aura-keep');
+            // Only what is still ours is undone: a step that painted the
+            // box since (a layer's card) keeps its writes.
+            if (rec.mode !== 'keep' && el.style.getPropertyValue('background-color') === rec.wroteBg) {
+                el.style.removeProperty('background-color');
+                if (rec.prev) el.style.setProperty('background-color', rec.prev[0], rec.prev[1]);
+            }
+            if (rec.text) {
+                // The site's own inline text color comes back (a card's
+                // inline `color: #fff`, Walmart's language popup), each
+                // property only while it still holds our write.
+                (rec.prevText || []).forEach(([p, v, pr]) => {
+                    if (el.style.getPropertyValue(p) !== rec.wroteText) return;
+                    el.style.removeProperty(p);
+                    if (v) el.style.setProperty(p, v, pr);
+                });
+            }
+        } catch (e) {}
+    }
+    function revertMeaningPaints() {
+        Array.from(meaningPaints.keys()).forEach(releaseMeaningPaint);
+        meaningPaints.clear();
+    }
+    // Decides `els` (candidates by meaningCandidate) in one probe batch
+    // with their peers. Returns the elements it painted.
+    function settleMeaningFills(els) {
+        if (!els.length || !currentTheme || !H || !H.meaningFillKind) return [];
+        // Collected in the pass's visitor; a layer step may have painted
+        // the box since (Walmart's language popup card): it owns it.
+        els = els.filter(el => {
+            if (!isMeaningOwnedElsewhere(el)) return true;
+            if (meaningPaints.has(el)) releaseMeaningPaint(el);
+            return false;
+        });
+        if (!els.length) return [];
+        // Lift our own writes first: the state may have flipped.
+        const lifted = new Set();
+        for (let i = 0; i < els.length; i++) {
+            if (meaningPaints.has(els[i])) { releaseMeaningPaint(els[i]); lifted.add(els[i]); }
+        }
+        const peerLists = els.map(meaningPeers);
+        const batch = els.slice();
+        const index = new Map();
+        els.forEach((el, i) => index.set(el, i));
+        peerLists.forEach(list => list.forEach(p => { if (!index.has(p) && batch.length < MEANING_BATCH_MAX) { index.set(p, batch.length); batch.push(p); } }));
+        const paints = readAuthoredPaint(batch);
+        const themeBg = currentTheme.background || '#121212';
+        const themeText = currentTheme.text || '#FFFFFF';
+        const split = isActiveSplitTheme(currentTheme);
+        const pageFill = authoredPageFill();
+        const vwNow = passViewport().vw;
+        const painted = [];
+        for (let i = 0; i < els.length; i++) {
+            const el = els[i];
+            const paint = paints[i];
+            if (!paint || (paint.img && paint.img !== 'none')) continue;
+            // A hidden hover panel isn't showing anything yet.
+            if (paint.opacity === '0') continue;
+            const fill = H.parseCssRgb(paint.bg);
+            if (!fill || fill.a < 0.5) continue;
+            const box = meaningBox(el);
+            if (!box) continue;
+            const key = meaningFillKey(paint);
+            const sig = meaningSignature(el);
+            const peerDistinct = peerLists[i].some(p => index.has(p) && meaningFillKey(paints[index.get(p)]) !== key && meaningSignature(p) !== sig);
+            const kind = H.meaningFillKind({ fill, sized: H.isMeaningSizedRect(box[0], box[1], vwNow), peerDistinct });
+            if (!kind) continue;
+            const decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, split });
+            if (!decision) continue;
+            const rec = { mode: decision.mode, prev: null, text: false };
+            el.setAttribute('data-aura-keep', '');
+            let bg = fill;
+            if (decision.mode !== 'keep') {
+                const v = el.style.getPropertyValue('background-color');
+                if (v) rec.prev = [v, el.style.getPropertyPriority('background-color')];
+                bg = decision.bg;
+                if (!lifted.has(el)) snapNextWrite(el);
+                el.style.setProperty('background-color', 'rgb(' + bg.r + ', ' + bg.g + ', ' + bg.b + ')', 'important');
+                rec.wroteBg = el.style.getPropertyValue('background-color');
+            }
+            meaningPaints.set(el, rec);
+            brightModified.delete(el);
+            painted.push([el, bg, decision.mode]);
+        }
+        // The text on each fill, read after every fill is written. A
+        // contrast decision made against the stripped box is lifted first.
+        for (let i = 0; i < painted.length; i++) {
+            const el = painted[i][0];
+            if (!contrastModified.has(el)) continue;
+            el.style.removeProperty('color');
+            if (contrastFillWritten.has(el)) { el.style.removeProperty('-webkit-text-fill-color'); contrastFillWritten.delete(el); }
+            contrastModified.delete(el);
+        }
+        for (let i = 0; i < painted.length; i++) {
+            const [el, bg, mode] = painted[i];
+            let cs;
+            try { cs = getComputedStyle(el); } catch (e) { continue; }
+            const shown = H.parseCssRgb(cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color && /rgb/.test(cs.webkitTextFillColor) ? cs.webkitTextFillColor : cs.color);
+            const text = H.meaningTextColor({ text: shown, bg, mode, themeText });
+            if (!text) continue;
+            const css = 'rgb(' + text.r + ', ' + text.g + ', ' + text.b + ')';
+            const rec = meaningPaints.get(el);
+            rec.prevText = ['color', '-webkit-text-fill-color'].map(p => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]);
+            el.style.setProperty('color', css, 'important');
+            el.style.setProperty('-webkit-text-fill-color', css, 'important');
+            rec.wroteText = el.style.getPropertyValue('color');
+            rec.text = true;
+        }
+        // Text nested in a painted box: the contrast step, against the
+        // fill now showing.
+        if (painted.length) {
+            const cache = new WeakMap();
+            let n = 0;
+            for (let i = 0; i < painted.length && n < MEANING_TEXT_NODES_MAX * 4; i++) {
+                const inner = painted[i][0].getElementsByTagName('*');
+                for (let k = 0; k < inner.length && k < MEANING_TEXT_NODES_MAX; k++, n++) safeVisit(e => visitContrastElement(e, cache), inner[k]);
+            }
+        }
+        return painted.map(p => p[0]);
+    }
+    // Collected in page order (more than are decided), decided nearest the
+    // screen first: a calendar's or a board's boxes further down the page
+    // were past the first MEANING_PASS_MAX (FullCalendar, S17 corpus).
+    const MEANING_COLLECT_MAX = MEANING_PASS_MAX * 4;
+    // The rest of a long page's candidates (Amazon's deal badges further
+    // down: which ones kept their red depended on where the page was when
+    // the pass ran) are decided as they come near the screen: when a
+    // scroll settles, the ones within a screen of it, MEANING_SCROLL_MAX
+    // at a time.
+    const MEANING_SCROLL_MAX = 120;
+    const meaningLeft = new Set();
+    function settleMeaningOnScroll() {
+        if (!meaningLeft.size || !currentTheme) return;
+        const vh = passViewport().vh || 1;
+        const near = [];
+        for (const el of meaningLeft) {
+            if (!el.isConnected || meaningPaints.has(el)) { meaningLeft.delete(el); continue; }
+            const r = el.getBoundingClientRect();
+            if (r.bottom > -vh && r.top < 2 * vh) {
+                near.push(el);
+                if (near.length >= MEANING_SCROLL_MAX) break;
+            }
+        }
+        if (!near.length) return;
+        near.forEach(el => meaningLeft.delete(el));
+        settleMeaningFills(near);
+    }
+    function visitMeaningCandidate(el, out) {
+        if (out.length < MEANING_COLLECT_MAX && meaningCandidate(el)) out.push(el);
+    }
+    function nearestScreenFirst(els, max) {
+        if (els.length <= max) return els;
+        const vh = passViewport().vh || 1;
+        const scored = [];
+        for (let i = 0; i < els.length; i++) {
+            let r;
+            try { r = els[i].getBoundingClientRect(); } catch (e) { continue; }
+            const d = r.bottom < 0 ? -r.bottom : r.top > vh ? r.top - vh : 0;
+            scored.push([d, i]);
+        }
+        scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        return scored.slice(0, max).map(x => els[x[1]]);
+    }
+    // State flips and inserts: collected in the observer callback with no
+    // style read, decided in the next animation frame, before it paints.
+    // Not held back while typing: a game's own keys flip tiles, and the
+    // work is a bounded probe of a few small boxes.
+    const MEANING_ATTRS = { class: 1, 'data-state': 1, 'aria-checked': 1, 'aria-selected': 1, 'aria-current': 1, 'aria-pressed': 1, hidden: 1 };
+    let meaningStarts = [];
+    let meaningFrame = 0;
+    function settleMeaningChanges(records) {
+        if (!fullPassCollected || !currentTheme || !H || !H.meaningFillKind) return;
+        for (let r = 0; r < records.length && meaningStarts.length < MEANING_FAST_MAX * 4; r++) {
+            const rec = records[r];
+            if (rec.type === 'attributes') {
+                if (MEANING_ATTRS[rec.attributeName] && rec.target.nodeType === 1 && !isOwnNode(rec.target)) meaningStarts.push(rec.target);
+                continue;
+            }
+            if (rec.type !== 'childList') continue;
+            for (let n = 0; n < rec.addedNodes.length; n++) {
+                const node = rec.addedNodes[n];
+                if (node.nodeType === 1 && !isOwnNode(node)) meaningStarts.push(node);
+            }
+        }
+        if (meaningStarts.length && !meaningFrame) meaningFrame = requestAnimationFrame(() => safePass(decideMeaningChanges));
+    }
+    function decideMeaningChanges() {
+        meaningFrame = 0;
+        const starts = meaningStarts;
+        meaningStarts = [];
+        if (!currentTheme) return;
+        const seen = new Set();
+        const found = [];
+        const consider = el => {
+            if (seen.has(el) || found.length >= MEANING_FAST_MAX) return;
+            seen.add(el);
+            if (meaningCandidate(el)) found.push(el);
+        };
+        for (let i = 0; i < starts.length && found.length < MEANING_FAST_MAX; i++) {
+            const el = starts[i];
+            if (!el.isConnected) continue;
+            consider(el);
+            // A container's state restyles the boxes in it (a row marked
+            // revealed); a big subtree is the pass's job.
+            const inner = el.getElementsByTagName('*');
+            if (inner.length > MEANING_FAST_MAX) continue;
+            for (let k = 0; k < inner.length; k++) consider(inner[k]);
+        }
+        if (found.length) settleMeaningFills(found);
+        discardOwnMutationRecords();
     }
 
     // 3d-ter. MASK ELEMENTS — a small absolutely positioned element painted
@@ -7330,6 +7984,37 @@
     // recalc, and Reddit/Google add styles constantly, so cap it at once per
     // PROMOTE_ENGINE_MIN_INTERVAL_MS.
     const PROMOTE_ENGINE_MIN_INTERVAL_MS = 2000;
+
+    // A page whose Content-Security-Policy blocks inline <style> (Mastodon:
+    // style-src with a nonce) never applies the core sheet, so every inline
+    // paint that names a token (var(--aura-overlay) on a decided layer)
+    // resolves to nothing and leaves that layer see-through (Session 17
+    // corpus: Mastodon's search popout, its own fill written over with
+    // nothing). Aura's own tokens then go inline on the root (CSSOM writes
+    // aren't blocked; custom properties change no layout), so those paints
+    // resolve to the theme. Only --aura-* names: the site-variable
+    // overrides in the same block stay with the sheet.
+    let rootTokenNames = [];
+    function clearRootTokens() {
+        if (!rootTokenNames.length || !document.documentElement) return;
+        const de = document.documentElement.style;
+        rootTokenNames.forEach(n => de.removeProperty(n));
+        rootTokenNames = [];
+    }
+    function syncRootTokens(styleEl, css) {
+        let applied = false;
+        try { applied = !!(styleEl.sheet && styleEl.sheet.cssRules.length); } catch (e) { applied = true; }
+        clearRootTokens();
+        if (applied || !document.documentElement) return;
+        const block = /:root\s*\{([^}]*)\}/.exec(css);
+        if (!block) return;
+        const re = /(--aura-[\w-]+)\s*:\s*([^;]+);/g;
+        const de = document.documentElement.style;
+        for (let m; (m = re.exec(block[1]));) {
+            de.setProperty(m[1], m[2].trim());
+            rootTokenNames.push(m[1]);
+        }
+    }
     let lastEnginePromoteAt = 0;
     function promoteEngineStylesheet() {
         const el = document.getElementById('aura-core-engine');
@@ -7428,6 +8113,8 @@
         const pseudoMaskCandidates = [];
         const bgImageCandidates = [];
         const borderCandidates = [];
+        const meaningCandidates = [];
+        const iconSvgCandidates = [];
         const darkTheme = !(H.isThemeBackgroundLight && H.isThemeBackgroundLight(currentTheme.background || '#121212'));
         const skipContrast = isActiveSplitTheme(currentTheme);
         const navSweep = navSignalSweep(elements);
@@ -7437,6 +8124,7 @@
             if (gen !== walkGeneration) return;
             if (parsePassGen === gen) parsePassGen = -1;
             DBG?.passEnd();
+            scheduleBackstop();
             safePass(() => paintGoogleImagesViewer(root));
             discardOwnMutationRecords();
             if (ignoreMutationsTimer) clearTimeout(ignoreMutationsTimer);
@@ -7527,6 +8215,8 @@
                     visitBackgroundImageElement(el, vh, vw, bgImageCandidates);
                     visitBlendElement(el);
                     if (darkTheme) visitBorderElement(el, borderCandidates);
+                    visitMeaningCandidate(el, meaningCandidates);
+                    visitIconCandidate(el, iconSvgCandidates);
                 },
             },
             ...smallSurfaceSteps(iconCandidates, popoverCandidates),
@@ -7543,6 +8233,16 @@
             () => settleFades(fadeCandidates),
             () => settlePseudoMasks(pseudoMaskCandidates),
             () => settleBackgroundImages(bgImageCandidates),
+            // After every fill step, before contrast: text inside a
+            // meaning fill is decided against it.
+            () => {
+                const chosen = nearestScreenFirst(meaningCandidates, MEANING_PASS_MAX);
+                if (chosen.length < meaningCandidates.length) {
+                    const taken = new Set(chosen);
+                    meaningCandidates.forEach(el => { if (!taken.has(el) && meaningLeft.size < MEANING_COLLECT_MAX) meaningLeft.add(el); });
+                }
+                settleMeaningFills(chosen);
+            },
             // Last: nested roots are expanded as the steps above run.
             // In chunks, one step each, so a page of nested comments
             // doesn't settle hundreds of buttons in one task.
@@ -7569,6 +8269,8 @@
                 contrastBatchStep(elements, () => effectiveBgCache)
             );
         }
+        // Last: icons read against every fill as it ends up.
+        steps.push(() => { settleIcons(iconSvgCandidates); });
         runSteps(steps, finish);
         DBG?.passSync();
     }
@@ -7707,6 +8409,7 @@
         try {
             const host = String(window.location.hostname || '');
             if (H && H.isAdNetworkHost && H.isAdNetworkHost(host)) return;
+            if (H && H.isProtectedFrame && H.isProtectedFrame(host, window.location.pathname, window.top === window)) return;
         } catch (eHost) {}
         try {
             if (H && H.isAdSafeFrameContext && H.isAdSafeFrameContext()) return;
@@ -7777,6 +8480,7 @@
         const css = getFullStyleSheetCached(theme, themeKey);
         styleEl.textContent = css + (IS_AMP_DOCUMENT ? getAmpDocumentOverrideCss() : '');
         (document.head || document.documentElement).appendChild(styleEl);
+        syncRootTokens(styleEl, css);
         rewriteSheetCopies(css);
 
         applyBackgroundColors(theme);
@@ -7854,6 +8558,8 @@
         removeSplitLayer();
         const styleEl = document.getElementById('aura-core-engine');
         if (styleEl) styleEl.remove();
+        clearRootTokens();
+        meaningLeft.clear();
         // Belt-and-suspenders: clear any orphan split node
         const orphanSplit = document.getElementById(SPLIT_LAYER_ID);
         if (orphanSplit) orphanSplit.remove();
@@ -7977,6 +8683,8 @@
         revertButtonPaints();
         revertOverlayBorderImages();
         revertStateControls();
+        revertMeaningPaints();
+        revertIconPaints();
         revertControlSlabs();
         revertMaskPaints();
         revertFadePaints();
@@ -8673,6 +9381,7 @@
         try {
             const host = String(window.location.hostname || '');
             if (H && H.isAdNetworkHost && H.isAdNetworkHost(host)) return;
+            if (H && H.isProtectedFrame && H.isProtectedFrame(host, window.location.pathname, window.top === window)) return;
         } catch (eHost) {}
 
         // Safari runs document_start scripts after <html> exists; other
@@ -8719,7 +9428,10 @@
                     safePass(() => settleAddedButtons(mutationsList));
                     safePass(() => settleRevealedLayers(mutationsList));
                     safePass(() => settleRevealedFixedLayers(mutationsList));
+                    safePass(() => settleFieldTypingPopups(mutationsList));
                     safePass(() => settleAddedSurfaces(mutationsList));
+                    safePass(() => settleMeaningChanges(mutationsList));
+                    if (mutationsList.some(r => r.type === 'childList' && r.addedNodes.length)) scheduleBackstop();
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);
                         // A component added with its shadow root attached,
@@ -8747,7 +9459,9 @@
                     // class, so without it every transition-gated pass
                     // (nav-drawer, nav-menu-panel, overlay) never re-runs
                     // when one of these components opens.
-                    attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-expanded', 'aria-hidden', 'data-state', 'aria-checked', 'aria-selected'],
+                    // 'aria-current' / 'aria-pressed': a carousel's
+                    // current dot, a pressed chip (meaning fills, Session 17).
+                    attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-expanded', 'aria-hidden', 'data-state', 'aria-checked', 'aria-selected', 'aria-current', 'aria-pressed'],
                 });
                 // A site script that rewrites its theme-color meta after
                 // Aura synced it (a color-mode script resolving "auto")
@@ -8789,6 +9503,7 @@
                         pendingRevertReading++;
                         if (!isChromeRepaintDisabledForHost()) {
                             safePass(() => recheckLayerRoots(Array.from(layerRoots.keys())));
+                            safePass(settleMeaningOnScroll);
                         }
                         if (isGoogleImagesPage()) {
                             safePass(() => paintGoogleImagesViewer(document.documentElement));
@@ -8799,6 +9514,7 @@
                     }, 200);
                 };
                 window.addEventListener('scroll', onViewportChange, { passive: true });
+                window.addEventListener('scroll', resetBackstopGap, { passive: true });
                 window.addEventListener('resize', onViewportChange, { passive: true });
                 if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange, { passive: true });
             }
@@ -8822,6 +9538,7 @@
             if (!changeListenerAttached) {
                 changeListenerAttached = true;
                 document.addEventListener('animationstart', contrastAnimatedSubtree, { capture: true, passive: true });
+                document.addEventListener('pointerdown', resetBackstopGap, { capture: true, passive: true });
                 document.addEventListener('change', (event) => {
                     queueScopedSafetyPass(event);
                 }, { capture: true, passive: true });

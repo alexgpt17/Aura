@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find a professor</title>
+<!--
+  Session 17, RMP-1 / RMP-2 (Dec 11 phone check, IMG_0891-0893): lists
+  that appear while typing are see-through. Read live on
+  ratemyprofessors.com (Playwright iPhone 15 Pro, Chromium 1243, dark
+  scheme, P3; OneTrust and ad hosts aborted, as Aura's lists do on the
+  phone; typing only, nothing submitted):
+    - The school field is a bare <input> in a relative container: no
+      form, no role=search / combobox, no aria-controls.
+    - About 1 s after the first keystroke (debounce + fetch) the site
+      mounts SearchTypeaheadDropdown: absolute, z-index 249999, white,
+      317 px, with a scroll container and a <ul> of MenuItem links. It
+      re-renders while the user keeps typing.
+    - S16: no fast path nominates it (passes and fast paths wait while
+      typing, the focus scan has no wrapper to scan); the debounced pass
+      paints it once typing pauses, so while typing the list's text is
+      drawn over the hero photo and the page's own text.
+  A (RMP-1, the harder shape the prompt asks for): the suggestions are
+    mounted in <body> (a portal), z-index auto, the root transparent and
+    the inner list painted white; 300 ms after each keystroke.
+  B (RMP-2, react-select style): a custom select's menu, absolute in the
+    select's container (z-index 1, white), mounted on the first
+    keystroke, options re-rendered per keystroke, over a checkbox row and
+    rating cards.
+  Checks count frames (first 12 after the list mounts or re-renders)
+  where an item's text has no opaque fill between it and the page.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #151515; font: 16px -apple-system, system-ui, sans-serif; }
+  .hero { position: relative; height: 420px; background: url(img/photo.png) center / cover no-repeat; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  .hero h1 { margin: 0; color: #fff; font-size: 26px; text-align: center; }
+  .search { position: relative; width: 320px; }
+  .search input { width: 100%; box-sizing: border-box; height: 48px; border: 0; border-radius: 24px; padding: 0 20px; font-size: 18px; background: #fff; color: #151515; }
+  .hero .switch { color: #fff; font-weight: 700; }
+  .ad { margin: 18px; height: 90px; display: flex; align-items: center; justify-content: center; border: 1px solid #ccc; color: #555; }
+  /* A: the site's portal list. */
+  .typeahead { position: absolute; }
+  .typeahead ul { list-style: none; margin: 0; padding: 6px 0; background-color: #fff; border-radius: 8px; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+  .typeahead li a { display: block; padding: 10px 16px; color: #151515; text-decoration: none; }
+  .typeahead li a small { display: block; color: #555; }
+  /* B: react-select. */
+  .form { padding: 18px; }
+  .form h2 { margin: 0 0 12px; }
+  .select__container { position: relative; }
+  .select__control { display: flex; align-items: center; border: 1px solid #b3b3b3; border-radius: 4px; height: 44px; padding: 0 10px; background-color: #fff; }
+  .select__control input { border: 0; outline: 0; flex: 1; font-size: 16px; background: transparent; }
+  .select__menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 1; margin-top: 8px; background-color: #fff; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.1), 0 4px 11px rgba(0,0,0,.1); }
+  .select__option { padding: 10px 12px; }
+  .select__option--is-focused { background-color: #deebff; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
+  .card { border: 1px solid #ddd; border-radius: 8px; padding: 14px; margin: 10px 0; }
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>Find a professor at your school</h1>
+  <div class="search"><input id="school" type="text" placeholder="Your school" autocomplete="off"></div>
+  <div class="switch">I'd like to look up a professor by name</div>
+</div>
+<div class="ad">Advertisement</div>
+<div class="form">
+  <h2>Add rating</h2>
+  <div class="select__container" id="course"><div class="select__control"><input id="courseInput" role="combobox" aria-expanded="false" aria-autocomplete="list" placeholder="Select course code"></div></div>
+  <div class="row"><input type="checkbox" id="online"><label for="online">This is an online course</label></div>
+  <div class="card">Rate your professor: 1 - Awful ... 5 - Awesome</div>
+  <div class="card">How difficult was this professor?</div>
+</div>
+<script>
+  window.__tp = { aMounts: 0, aFrames: null, aLate: null, bMounts: 0, bFrames: null, bLate: null };
+  function rgb(s) {
+    var m = String(s).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    var p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  // An item's text has a fill under it inside its popup.
+  function bare(item, root) {
+    for (var n = item; n; n = n.parentElement) {
+      var c = rgb(getComputedStyle(n).backgroundColor);
+      if (c && c.a >= 0.5) return false;
+      if (n === root) break;
+    }
+    return true;
+  }
+  function countBare(root, sel) {
+    if (!root || !root.isConnected) return 0;
+    var n = 0;
+    root.querySelectorAll(sel).forEach(function (it) { if (bare(it, root)) n++; });
+    return n ? 1 : 0;
+  }
+  function sample(key, root, sel) {
+    if (window.__tp[key] == null) window.__tp[key] = 0;
+    // After Aura's observer callback (queued by the insert).
+    queueMicrotask(function () {
+      var left = 12;
+      (function frame() {
+        requestAnimationFrame(function () {
+          window.__tp[key] += countBare(root(), sel);
+          if (--left > 0) frame();
+        });
+      })();
+    });
+  }
+  var SCHOOLS = ['University of California Davis', 'University of Arizona', 'Universidad de Puerto Rico', 'University of Utah', 'United States Naval Academy'];
+
+  // A: portal suggestions, 300 ms after each keystroke.
+  var school = document.getElementById('school');
+  var aRoot = null, aTimer = 0;
+  school.addEventListener('input', function () {
+    clearTimeout(aTimer);
+    aTimer = setTimeout(function () {
+      var q = school.value.toLowerCase();
+      if (!aRoot) {
+        aRoot = document.createElement('div');
+        aRoot.className = 'typeahead';
+        var r = school.getBoundingClientRect();
+        aRoot.style.cssText = 'top:' + (r.bottom + window.scrollY + 6) + 'px;left:' + (r.left + window.scrollX) + 'px;width:' + r.width + 'px';
+        document.body.appendChild(aRoot);
+      }
+      aRoot.innerHTML = '<ul>' + SCHOOLS.filter(function (s) { return s.toLowerCase().indexOf(q.slice(0, 2)) >= 0; }).map(function (s) {
+        return '<li><a href="#"><span>' + s + '</span><small>Go to school page</small></a></li>';
+      }).join('') + '</ul>';
+      window.__tp.aMounts++;
+      sample('aFrames', function () { return aRoot; }, 'li a span');
+      setTimeout(function () { window.__tp.aLate = countBare(aRoot, 'li a span'); }, 1500);
+    }, 300);
+  });
+
+  // B: react-select menu, mounted on the first keystroke.
+  var courseInput = document.getElementById('courseInput');
+  var course = document.getElementById('course');
+  var COURSES = ['ATTYLUV', 'DISS', 'ECC289P', 'EEC170', 'EEC172', 'EEC180A', 'EEC196'];
+  courseInput.addEventListener('input', function () {
+    var menu = course.querySelector('.select__menu');
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.className = 'select__menu';
+      course.appendChild(menu);
+      courseInput.setAttribute('aria-expanded', 'true');
+    }
+    var q = courseInput.value.toUpperCase();
+    menu.innerHTML = '<div class="select__menu-list">' + COURSES.filter(function (c) { return !q || c.indexOf(q[0]) >= 0 || true; }).map(function (c, i) {
+      return '<div class="select__option' + (i === 0 ? ' select__option--is-focused' : '') + '">' + c + '</div>';
+    }).join('') + '</div>';
+    window.__tp.bMounts++;
+    sample('bFrames', function () { return course.querySelector('.select__menu'); }, '.select__option');
+    clearTimeout(window.__tp.bTimer);
+    window.__tp.bTimer = setTimeout(function () { window.__tp.bLate = countBare(course.querySelector('.select__menu'), '.select__option'); }, 1500);
+  });
+</script>
+</body>
+</html>

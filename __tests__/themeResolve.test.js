@@ -151,3 +151,19 @@ describe('Google Search vs Google apps', () => {
     expect(R.isGoogleSearchHost('notgoogle.com')).toBe(false);
   });
 });
+
+describe('siteThemeFor (Session 17 audit, A-2)', () => {
+  const R = require('../ios/TintExtension Extension/Resources/themeResolve.js');
+  const off = { enabled: false };
+  const blue = { enabled: true, background: '#001' };
+  test('a site saved without www applies on www and subdomains', () => {
+    expect(R.siteThemeFor({ 'nytimes.com': off }, 'www.nytimes.com')).toBe(off);
+    expect(R.siteThemeFor({ 'nytimes.com': off }, 'cooking.nytimes.com')).toBe(off);
+    expect(R.siteThemeFor({ 'www.nytimes.com': off }, 'nytimes.com')).toBe(off);
+  });
+  test('exact and longest match win; no partial-label matches', () => {
+    expect(R.siteThemeFor({ 'nytimes.com': off, 'cooking.nytimes.com': blue }, 'cooking.nytimes.com')).toBe(blue);
+    expect(R.siteThemeFor({ 'times.com': off }, 'www.nytimes.com')).toBe(null);
+    expect(R.resolveTheme({ siteThemes: { 'nytimes.com': off }, globalTheme: blue }, 'www.nytimes.com')).toBe(off);
+  });
+});

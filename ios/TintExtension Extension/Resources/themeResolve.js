@@ -83,6 +83,28 @@
     }
 
     /**
+     * The per-site entry for a host (Session 17 audit, A-2): the app saves
+     * a site as typed ("nytimes.com"), Safari's host is "www.nytimes.com",
+     * and an exact lookup missed it, so a site's own theme or its "off"
+     * never applied there. Exact key first, then the longest saved domain
+     * the host is in ("www." on either side ignored).
+     */
+    function siteThemeFor(siteThemes, hostname) {
+        if (!siteThemes || !hostname) return null;
+        var host = String(hostname).toLowerCase();
+        if (siteThemes[host]) return siteThemes[host];
+        var bare = host.replace(/^www\./, '');
+        var best = null, bestLen = 0;
+        for (var key in siteThemes) {
+            if (!Object.prototype.hasOwnProperty.call(siteThemes, key) || !siteThemes[key]) continue;
+            var k = String(key).toLowerCase().replace(/^www\./, '');
+            if (!k) continue;
+            if ((bare === k || bare.endsWith('.' + k)) && k.length > bestLen) { best = siteThemes[key]; bestLen = k.length; }
+        }
+        return best;
+    }
+
+    /**
      * Precedence: per-site theme > time-based day/night > global theme.
      * @param {object|null} themeData
      * @param {string} hostname
@@ -95,7 +117,7 @@
         // (enabled: false) turns Aura off there instead of falling through
         // to the time-based or global theme (X-4); applyTheme removes the
         // theme and its cache key for it.
-        var siteTheme = themeData.siteThemes && themeData.siteThemes[host];
+        var siteTheme = siteThemeFor(themeData.siteThemes, host);
         if (siteTheme) {
             return siteTheme;
         }
@@ -185,6 +207,7 @@
         resolveTimeBasedTheme: resolveTimeBasedTheme,
         resolveTheme: resolveTheme,
         THEME_CACHE_KEY: THEME_CACHE_KEY,
+        siteThemeFor: siteThemeFor,
         serializeThemeCache: serializeThemeCache,
         parseThemeCache: parseThemeCache,
     };

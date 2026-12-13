@@ -305,6 +305,64 @@ const SITES = [
             { check: { label: 'LH-2 D alert (fixed, role=alertdialog): bare-text frames', js: "window.__lh.D == null ? 99 : window.__lh.D + window.__lh.DLate" } },
             { shot: 'dialogs', contrast: true }],
     },
+    // Session 17: WD-1, a word game's tiles colored by a state attribute
+    // (rows restored from localStorage after load, a row revealed by
+    // flips that set data-state mid-animation).
+    {
+        id: 'fixture-wordle-board', rows: ['WD-1'], fixture: true,
+        actions: [{ wait: 5500 },
+            { check: { label: 'WD-1 restored rows: tiles without their meaning at 0.2 s and 2 s (of 20)', js: "window.__wd.restore200 == null || window.__wd.restore2000 == null ? 99 : window.__wd.restore200 + window.__wd.restore2000" } },
+            { check: { label: 'WD-1 revealed row: frames without the meaning, first 6 after each flip (of 30)', js: "window.__wd.flips < 5 ? 99 : window.__wd.flipFrames" } },
+            { check: { label: 'WD-1 revealed row, 1 s after the last flip (of 5)', js: "window.__wd.flipLate == null ? 99 : window.__wd.flipLate" } },
+            { check: { label: 'WD-1 keyboard: used keys lost or blending, 1 s after the last flip (of 12)', js: "window.__wd.keysLate == null ? 99 : window.__wd.keysLate" } },
+            { shot: 'board', contrast: true }],
+    },
+    // Session 17: WD-1's class, RMP-3's dots: carousel dots (active one
+    // moving), status pills, a heatmap and a calendar.
+    {
+        id: 'fixture-meaning-colors', rows: ['WD-1', 'RMP-3'], fixture: true,
+        actions: [{ wait: 6500 },
+            { check: { label: 'Dots: frames without visible, distinct dots, first 6 after each move (of 24)', js: "window.__mc.flips < 4 ? 99 : window.__mc.dotFrames" } },
+            { check: { label: 'Dots settled (of 6)', js: 'window.__mc.dotFaults()' } },
+            { check: { label: 'Status pills (of 4 + 4 distinct)', js: 'window.__mc.pillFaults()' } },
+            { check: { label: 'Heatmap cells (of 70 + 5 distinct levels)', js: 'window.__mc.heatFaults()' } },
+            { check: { label: 'Calendar today / booked (of 4)', js: 'window.__mc.calFaults()' } },
+            { shot: 'widgets', contrast: true }],
+    },
+    // Session 17: RMP-1 / RMP-2, lists that appear while typing: a portal
+    // list (z-index auto, painted on its inner list) and a react-select
+    // menu. Typed with the real keyboard.
+    {
+        id: 'fixture-typing-popups', rows: ['RMP-1', 'RMP-2'], fixture: true,
+        actions: [{ wait: 1500 }, { click: '#school' }, { type: 'uni' }, { wait: 2200 },
+            { check: { label: 'RMP-1 portal suggestions: frames with bare item text, first 12 after each render', js: "window.__tp.aMounts < 1 ? 99 : window.__tp.aFrames" } },
+            { check: { label: 'RMP-1 portal suggestions 1.5 s after the last render', js: "window.__tp.aLate == null ? 99 : window.__tp.aLate" } },
+            { shot: 'school', contrast: true },
+            { click: '#courseInput' }, { type: 'eec' }, { wait: 2000 },
+            { check: { label: 'RMP-2 custom select menu: frames with bare option text, first 12 after each render', js: "window.__tp.bMounts < 1 ? 99 : window.__tp.bFrames" } },
+            { check: { label: 'RMP-2 custom select menu 1.5 s after the last render', js: "window.__tp.bLate == null ? 99 : window.__tp.bLate" } },
+            { shot: 'course', contrast: true }],
+    },
+    // Session 17 corpus: a page whose Content-Security-Policy blocks inline
+    // <style> (Mastodon) never applies Aura's sheet; an inline token paint
+    // (the typing-popup path's var(--aura-overlay)) then resolved to
+    // nothing and the site's own popout fill went see-through.
+    {
+        id: 'fixture-csp-tokens', rows: ['CSP-1'], fixture: true,
+        headers: { 'Content-Security-Policy': "style-src 'nonce-aura17'" },
+        actions: [{ wait: 1500 }, { click: '#q' }, { type: 'cat' }, { wait: 1500 },
+            { check: { label: 'CSP-1 search popout see-through (fill alpha < 0.9) after typing', js: 'window.__csp.clear()' } },
+            { shot: 'popout', contrast: true }],
+    },
+    // Session 17: C9, one-color icons that don't read on a dark theme
+    // (SW-3, RMP-3), and a two-color logo that keeps its colors.
+    {
+        id: 'fixture-icons', rows: ['SW-3', 'RMP-3', 'C9'], fixture: true,
+        actions: [{ wait: 2500 },
+            { check: { label: 'C9 one-color icons under 3:1 (of 5)', js: 'window.__ic.low()' } },
+            { check: { label: 'C9 two-color logo changed (of 2)', js: 'window.__ic.logo()' } },
+            { shot: 'icons', contrast: true }],
+    },
     {
         id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',
         firstInteraction: { open: [{ click: '#toggle' }], close: [{ click: '#toggle' }], early: 60, late: 1000 },

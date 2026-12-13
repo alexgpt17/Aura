@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word game - board</title>
+<!--
+  Session 17, WD-1 (Dec 11 phone check, IMG_0880 Aura on, 0881 Aura off).
+  Read live on nytimes.com/games/wordle (Playwright iPhone 15 Pro,
+  Chromium 1243, dark scheme, P3; ad hosts aborted as Aura's blocker does
+  on the phone; guesses typed in a fresh signed-out browser):
+    - Each tile is div.Tile-module_tile inside a classless wrapper div
+      (two children), five wrappers per row div, six rows in the board.
+    - The fill comes from ordinary, non-!important rules on the state
+      attribute: .tile[data-state="correct"] { background-color:
+      var(--color-correct) } (also present / absent); empty and tbd tiles
+      have no fill, only a border. Dark CSS: page #121212, correct
+      #538d4e, present #b59f3b, absent #3a3a3c, tile text #f8f8f8 / #fff.
+    - S16: every evaluated tile reads rgba(0,0,0,0): the static sheet
+      strips the div and no step looks at small repeated tiles, so the
+      guesses show as bare letters and the game can't be played.
+    - The state arrives late: after a guess each tile flips (rotateX) and
+      data-state changes when the first half of the flip ends; a board
+      from an earlier visit is rendered from localStorage after load.
+  Here: rows 1-2 come from localStorage 300 ms after DOMContentLoaded;
+  row 3 is revealed from 2 s, one tile every 250 ms, data-state set at
+  the flip's midpoint (animationend of flip-in), as the site does.
+  A tile "has its meaning" when its fill is opaque, stands apart from
+  the page behind it, correct and present are chromatic and differ in
+  hue, absent is apart from an empty tile, and its letter reads on it
+  (>= 2.3:1: large bold letters; the site's own yellow / white is 2.48:1). Checks count tiles or frames without it.
+-->
+<style>
+  :root { --color-correct: #538d4e; --color-present: #b59f3b; --color-absent: #3a3a3c; --tile-text: #f8f8f8; --color-tone-4: #3a3a3c; }
+  html, body { margin: 0; background: #121212; color: #f8f8f8; font: 16px -apple-system, system-ui, sans-serif; }
+  header { height: 56px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #3a3a3c; font-weight: 700; font-size: 24px; }
+  .Board-module_boardContainer { display: flex; justify-content: center; padding: 12px 0; }
+  .Board-module_board { display: grid; grid-template-rows: repeat(6, 1fr); gap: 5px; width: 300px; height: 360px; }
+  .Row-module_row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .Tile-module_tile { width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; text-transform: uppercase; box-sizing: border-box; color: var(--tile-text); border: 2px solid var(--color-tone-4); }
+  .Tile-module_tile[data-state="empty"] { border: 2px solid var(--color-tone-4); }
+  .Tile-module_tile[data-state="tbd"] { border: 2px solid #565758; }
+  .Tile-module_tile[data-state="correct"] { background-color: var(--color-correct); border: 0; }
+  .Tile-module_tile[data-state="present"] { background-color: var(--color-present); border: 0; }
+  .Tile-module_tile[data-state="absent"] { background-color: var(--color-absent); color: #fff; border: 0; }
+  .Tile-module_tile[data-animation="flip-in"] { animation: FlipIn 250ms ease-in; }
+  .Tile-module_tile[data-animation="flip-out"] { animation: FlipOut 250ms ease-in; }
+  @keyframes FlipIn { 0% { transform: rotateX(0); } 100% { transform: rotateX(-90deg); } }
+  @keyframes FlipOut { 0% { transform: rotateX(-90deg); } 100% { transform: rotateX(0); } }
+  .Keyboard-module_keyboard { margin: 16px 8px; }
+  .Keyboard-module_row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .Key-module_key { flex: 1; height: 58px; border: 0; border-radius: 4px; background-color: #818384; color: #f8f8f8; font-weight: 700; font-size: 1.1rem; text-transform: uppercase; }
+  .Key-module_key[data-state="correct"] { background-color: var(--color-correct); }
+  .Key-module_key[data-state="present"] { background-color: var(--color-present); }
+  .Key-module_key[data-state="absent"] { background-color: var(--color-absent); }
+  .hidden-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>Word game</header>
+<div class="Board-module_boardContainer"><div class="Board-module_board" id="board"></div></div>
+<div class="Keyboard-module_keyboard" id="kb"></div>
+<script>
+  window.__wd = { restore200: null, restore2000: null, flipFrames: null, flipLate: null, flips: 0 };
+  var GUESSES = [
+    ['crane', ['absent', 'absent', 'present', 'absent', 'absent']],
+    ['pilot', ['absent', 'absent', 'absent', 'present', 'correct']],
+    ['about', ['present', 'absent', 'correct', 'absent', 'correct']],
+  ];
+  var board = document.getElementById('board');
+  var rows = [];
+  for (var r = 0; r < 6; r++) {
+    var row = document.createElement('div');
+    row.className = 'Row-module_row';
+    row.setAttribute('role', 'group');
+    var tiles = [];
+    for (var c = 0; c < 5; c++) {
+      var wrap = document.createElement('div');
+      var t = document.createElement('div');
+      t.className = 'Tile-module_tile';
+      t.setAttribute('data-state', 'empty');
+      t.setAttribute('role', 'img');
+      var a11y = document.createElement('div');
+      a11y.className = 'hidden-a11y';
+      wrap.appendChild(t);
+      wrap.appendChild(a11y);
+      row.appendChild(wrap);
+      tiles.push(t);
+    }
+    board.appendChild(row);
+    rows.push(tiles);
+  }
+
+  function rgb(s) {
+    var m = String(s).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    var p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  function lum(c) {
+    var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function apart(a, b) { return ratio(a, b) >= 1.15 || Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) >= 40; }
+  function chroma(c) { return Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b); }
+  function hue(c) {
+    var r = c.r / 255, g = c.g / 255, b = c.b / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 0;
+    var h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  }
+  function pageBg() { return rgb(getComputedStyle(document.body).backgroundColor) || { r: 18, g: 18, b: 18, a: 1 }; }
+  // Fill and text of one evaluated tile; null when it carries its meaning.
+  function tileFault(t) {
+    var st = t.getAttribute('data-state');
+    if (st !== 'correct' && st !== 'present' && st !== 'absent') return null;
+    var cs = getComputedStyle(t);
+    var bg = rgb(cs.backgroundColor);
+    var page = pageBg();
+    if (!bg || bg.a < 0.5) return 'no fill';
+    if (!apart(bg, page)) return 'blends with the page';
+    if (st !== 'absent' && chroma(bg) < 40) return 'not colored';
+    var fg = rgb(cs.webkitTextFillColor && cs.webkitTextFillColor !== 'currentcolor' ? cs.webkitTextFillColor : cs.color) || rgb(cs.color);
+    if (fg && ratio(fg, bg) < 2.3) return 'letter unreadable';
+    return null;
+  }
+  function boardFaults(rowIdx) {
+    var n = 0, seen = {};
+    rowIdx.forEach(function (ri) {
+      rows[ri].forEach(function (t) {
+        if (tileFault(t)) n++;
+        var st = t.getAttribute('data-state');
+        var bg = rgb(getComputedStyle(t).backgroundColor);
+        if (bg && bg.a >= 0.5) (seen[st] = seen[st] || []).push(bg);
+      });
+    });
+    // correct and present must not look the same.
+    if (seen.correct && seen.present) {
+      var dh = Math.abs(hue(seen.correct[0]) - hue(seen.present[0]));
+      if (Math.min(dh, 360 - dh) < 25) n++;
+    }
+    return n;
+  }
+  window.__wd.fault = function (ri, ci) { return tileFault(rows[ri][ci]); };
+
+  // The keyboard: <button>s colored by the same states (the best one
+  // per letter), updated after each guess.
+  var keys = {};
+  ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'].forEach(function (line) {
+    var kr = document.createElement('div');
+    kr.className = 'Keyboard-module_row';
+    line.split('').forEach(function (ch) {
+      var b = document.createElement('button');
+      b.className = 'Key-module_key';
+      b.setAttribute('data-key', ch);
+      b.textContent = ch;
+      kr.appendChild(b);
+      keys[ch] = b;
+    });
+    document.getElementById('kb').appendChild(kr);
+  });
+  var RANK = { absent: 1, present: 2, correct: 3 };
+  function markKeys(g) {
+    g[0].split('').forEach(function (ch, i) {
+      var b = keys[ch], st = g[1][i], cur = b.getAttribute('data-state');
+      if (!cur || RANK[st] > RANK[cur]) b.setAttribute('data-state', st);
+    });
+  }
+  // A used key must stand apart from an unused one and from what's
+  // behind it; correct / present stay colored.
+  function keyFaults() {
+    var n = 0, unused = null;
+    Object.keys(keys).forEach(function (ch) { if (!keys[ch].hasAttribute('data-state')) unused = unused || rgb(getComputedStyle(keys[ch]).backgroundColor); });
+    Object.keys(keys).forEach(function (ch) {
+      var b = keys[ch], st = b.getAttribute('data-state');
+      if (!st) return;
+      var bg = rgb(getComputedStyle(b).backgroundColor);
+      if (!bg || bg.a < 0.5 || !apart(bg, pageBg()) || (unused && !apart(bg, unused)) || (st !== 'absent' && chroma(bg) < 40)) n++;
+    });
+    return n;
+  }
+  window.__wd.keyFaults = keyFaults;
+  window.__wd.boardFaults = boardFaults;
+
+  // Rows 1-2: an earlier visit, restored from localStorage after load.
+  try { localStorage.setItem('wd-fixture-state', JSON.stringify(GUESSES.slice(0, 2))); } catch (e) {}
+  document.addEventListener('DOMContentLoaded', function () {
+    setTimeout(function () {
+      var saved = GUESSES.slice(0, 2);
+      try { saved = JSON.parse(localStorage.getItem('wd-fixture-state')) || saved; } catch (e) {}
+      saved.forEach(function (g, ri) {
+        rows[ri].forEach(function (t, ci) {
+          t.textContent = g[0][ci];
+          t.setAttribute('data-state', g[1][ci]);
+        });
+        markKeys(g);
+      });
+      queueMicrotask(function () {
+        setTimeout(function () { window.__wd.restore200 = boardFaults([0, 1]); }, 200);
+        setTimeout(function () { window.__wd.restore2000 = boardFaults([0, 1]); }, 2000);
+      });
+    }, 300);
+    // Row 3: typed, then revealed tile by tile.
+    setTimeout(function () {
+      var g = GUESSES[2];
+      rows[2].forEach(function (t, ci) { t.textContent = g[0][ci]; t.setAttribute('data-state', 'tbd'); });
+      window.__wd.flipFrames = 0;
+      rows[2].forEach(function (t, ci) {
+        setTimeout(function () {
+          t.addEventListener('animationend', function onEnd() {
+            t.removeEventListener('animationend', onEnd);
+            t.setAttribute('data-state', g[1][ci]);
+            t.setAttribute('data-animation', 'flip-out');
+            window.__wd.flips++;
+            // After Aura's observer callback (queued by the attribute
+            // write), so its frame callback runs before this sampler's.
+            queueMicrotask(function () {
+              var left = 6;
+              (function frame() {
+                requestAnimationFrame(function () {
+                  if (tileFault(t)) window.__wd.flipFrames++;
+                  if (--left > 0) frame();
+                });
+              })();
+            });
+          });
+          t.setAttribute('data-animation', 'flip-in');
+        }, ci * 250);
+      });
+      setTimeout(function () { markKeys(g); }, 5 * 250 + 400);
+      setTimeout(function () { window.__wd.flipLate = boardFaults([2]); window.__wd.keysLate = keyFaults(); }, 5 * 250 + 500 + 1000);
+    }, 2000);
+  });
+</script>
+</body>
+</html>

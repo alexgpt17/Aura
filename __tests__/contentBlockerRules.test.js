@@ -79,3 +79,15 @@ describe('content blocker hiding rules never hide the page', () => {
     document.body.className = '';
   });
 });
+
+// Session 17 audit (A-5): hiding rules that match a site's own UI were
+// dropped: generic modal wrappers (a site's sign-in or address dialog sits
+// inside its `popup-overlay`), Sourcepoint's generic `.message-component`
+// (its container rule stays), and substrings that match ordinary words
+// ("parameter-", "diameter-", a piano site's `piano-keys`).
+test('no hiding rule matches generic modal wrappers or common words', () => {
+  const sels = hidingSelectors().map(([, s]) => s);
+  for (const bad of ["[class*='popup-overlay']", "[class*='overlay-modal']", '.message-component', "[class*='meter-']", "[class*='piano-']"]) {
+    expect(sels.some(s => s.startsWith(bad))).toBe(false);
+  }
+});
