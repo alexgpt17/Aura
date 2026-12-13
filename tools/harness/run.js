@@ -814,7 +814,9 @@ async function runLoad(browser, opts) {
             const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', svg: 'image/svg+xml' };
             const ext = (name.match(/\.(\w+)$/) || [])[1];
             if (file2 !== file && fs.existsSync(file2)) route.fulfill({ status: 200, contentType: types[ext], body: fs.readFileSync(file2) });
-            else if (fs.existsSync(file)) route.fulfill({ status: 200, contentType: 'text/html', body: fs.readFileSync(file) });
+            // `headers` in sites.js: response headers for the page itself
+            // (fixture-csp-tokens: a Content-Security-Policy header).
+            else if (fs.existsSync(file)) route.fulfill({ status: 200, contentType: 'text/html', headers: site.headers, body: fs.readFileSync(file) });
             else route.fulfill({ status: 404, body: 'no fixture' });
         });
     }
@@ -1508,4 +1510,4 @@ function mergeRepeats(results, warmOnly) {
 
 // Phone-read scripts (Session 13) reuse the injection and the detectors.
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-else module.exports = { auraScripts, THEMES, themeData, lowContrastInPage, EXT };
+else module.exports = { auraScripts, THEMES, themeData, lowContrastInPage, layoutDiffInPage, EXT };

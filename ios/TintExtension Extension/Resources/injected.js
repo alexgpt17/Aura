@@ -23,6 +23,10 @@
         if (H && H.isAdNetworkHost && H.isAdNetworkHost(host)) {
             return;
         }
+        // Captcha and payment frames (Session 17 audit, A-4): no shield.
+        if (H && H.isProtectedFrame && H.isProtectedFrame(host, location.pathname, window.top === window)) {
+            return;
+        }
         // AMP consent widget iframes (e.g. OneTrust's amp-privacy.<site>) are
         // layout="fill" overlays meant to stay invisible except where they
         // actually draw a dialog. The early shield below only ever forces an
@@ -143,28 +147,10 @@
         }
     }
 
-    function injectViewportMeta() {
-        if (!document.head) return;
-        var viewportMeta = document.querySelector('meta[name="viewport"]');
-        if (!viewportMeta) {
-            viewportMeta = document.createElement('meta');
-            viewportMeta.setAttribute('name', 'viewport');
-            viewportMeta.setAttribute(
-                'content',
-                'width=device-width, initial-scale=1, viewport-fit=cover'
-            );
-            document.head.appendChild(viewportMeta);
-        } else {
-            var content = viewportMeta.getAttribute('content') || '';
-            if (content.indexOf('viewport-fit=cover') === -1) {
-                viewportMeta.setAttribute('content', content + ', viewport-fit=cover');
-            }
-        }
-    }
-
-    if (document.head) {
-        injectViewportMeta();
-    } else {
-        document.addEventListener('DOMContentLoaded', injectViewportMeta);
-    }
+    // No viewport meta changes (Session 17 audit, A-1): this file used to
+    // add `viewport-fit=cover` to every page in every frame, and a whole
+    // `width=device-width, initial-scale=1` to a page without one, even
+    // with theming off. That changed the page's layout (a desktop-only
+    // page drawn at device width; fixed bottom bars under the home
+    // indicator) and nothing used the safe-area insets it opened up.
 })();

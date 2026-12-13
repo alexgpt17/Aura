@@ -129,6 +129,20 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   7. Before 8b, gray theme: white scroll-edge fades on a table (registrar.ucdavis.edu, IMG_0710) [X-14]; light-yellow header bars with white text (appointments.ucdavis.edu, IMG_0711/0712) [X-13]; see-through header (sky.shiiyu.moe, IMG_0717/0718) [X-15].
 - **Asked for:** fix G-6 and both label shapes; then a self-directed audit of the whole engine with the emphasis on lag and delay.
 
+## Dec 13 phone findings (S17 build; screenshots IMG_0918–0931 in ~/Downloads, a dark green preset unless noted)
+- **The priority changed: theme everything** (user, Dec 13). S17 kept too many of the sites' own colors. A site's color stays only where theming it would break the page: a covering layer would be see-through, text or an icon couldn't be read, or a hue carries meaning the theme can't show otherwise (Wordle's green and yellow, status reds and greens, charts, logos, photos). Gray, near-black and other neutral fills are always themed, even when they mark a state. Neutral fills that mark different states get distinct theme shades in the same light-to-dark order. The same element in the same state looks the same every time. Wordle looked better in S16; the aim is S16's look plus the hues. Per-site rules are allowed if necessary, but a general fix comes first (user, Dec 13).
+- **WD-4 Wordle's ☰ menu is see-through (IMG_0927). The worst finding.** The NYT Games drawer's promo ("Year in Games Lookback"), "NEWS" and the game links are drawn straight over the board and keyboard, with no fill.
+- **WD-5 Wordle's "Not in word list" toast is see-through (IMG_0928, 0929).** Its text sits directly on the first row's tiles; its fill was stripped.
+- **AMZ-7 Amazon's first screen is slow to theme (IMG_0918 → 0919).** After load, text keeps Amazon's own dark color on the themed dark cards for about 2 s, then themes. After that, scrolling and new content theme in time. Text must come first. Open question: did S16 have this too? (S17 added the meaning, icon and backstop work and +15 % load time.)
+  - Minor, same pages: the green "Arrives before Christmas" turns white once themed. Text whose color shows a status should keep its hue at a readable lightness.
+- **WD-3 Wordle's colors are over-kept and inconsistent (IMG_0926, 0929–0931).**
+  - Keyboard keys keep the site's light gray (`#818384`, unused) and dark gray (used, absent) instead of theme shades.
+  - In a typed, not yet submitted row, one tile sometimes gets a lighter fill and the others don't: the middle W in IMG_0931, the fourth tile "G" in IMG_0929; the same WWWWW row has none filled in IMG_0930. Likely decided mid "pop" animation, or from a sibling difference on a value that's there only for a moment.
+  - Submitted tiles are right (green and yellow show, absent tiles themed): keep that.
+- **WD-2 Wordle's header boxes stay near-black (IMG_0926):** the ☰ box and the hint / stats / help / settings box. Carried from Dec 11. Theme them.
+- **RD-1 Reddit "bubbles" (IMG_0920, 0922, 0923).** Lighter circles behind some vote up/down arrows and not others; they vary between posts and between loads. The user doesn't remember them before S17 (not sure). Suspects: S17's meaning step (vote buttons carry `aria-pressed`, added to the observer filter and to state detection), the "buttons standing apart stay apart" rule, the backstop. Reddit blocks Playwright.
+- **OAS-1 UC Davis OASIS (signed-in student portal; IMG_0925 theming off, 0924 themed).** The "Totals" panel header keeps its light blue gradient while its text is recolored light: unreadable. The nav tabs keep their light yellow tab images with salmon text: low contrast. The class: light decorative image or gradient fills kept under recolored text. **The screenshots show personal records: never record their content (names, IDs, courses, grades) anywhere. Model the shape only.**
+
 ## Dec 11 phone findings (S15 or S16 build, the user isn't sure which; screenshots IMG_0880–0881 and IMG_0891–0894 in ~/Downloads, a dark preset)
 - **Deadline moved one week, to Dec 18** (user, Dec 11: finals). The user can't build until they're off the airport hotspot.
 - **WD-1 nytimes.com Wordle: the guessed rows lose their colors (IMG_0880; 0881 is the expected look, probably with theming off: confirm).** On the dark gray preset, the three guessed rows show bare letters on the page background with no tile fills. The gray "absent", yellow "present" and green "correct" are gone, so the game can't be played. The on-screen keyboard keeps its colors (keys are `<button>`s, which take the button path). User: "a more unique issue which should be treated as an engine-wide fix and not specific to wordle".
@@ -1214,9 +1228,120 @@ Nov 20 phone pass (IMG_0751–0778): ~15 visible defects on Airbnb, GitHub, Goog
      - the findings triaged.
   6. **Code audit** (audit items 2–12): a findings list ranked by user impact; fix what's small and safe, carry the rest with reasons.
   7. Not in scope: CG-6, G-8, the C8 remainder (unless the audit makes them blockers).
+  - **Done in Session 17 (Dec 12, not committed):** 1 (meaning step, WD-1 and the dots), 2 (typing-time popups, RMP-1/2), 3 (the backstop, shipped on after its cost was cut to +5 %), 4 (C9 icons), 5 (110-site corpus, before / after by state), 6 (audit A-1…A-12: five fixed, five carried, two OK). Also from the corpus: the light link color, CSP-1, meaning candidates decided on scroll. **Carried:** WD-2, CSP-1's full fix (phone check first), the S17 carry list, CG-6, G-8, the C8 remainder.
 - **Session 18 (Dec 15–17): fixes from the Session 17 phone check, regression pass + release.**
-  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail, Wordle and RMP included.
+  - First: the Session 17 phone check (TEST_SITES "Phone check after Session 17": Wordle and RMP first, then Mastodon, which decides CSP-1's full fix: a constructed stylesheet when the page's CSP blocks Aura's `<style>`).
+  - Commit Session 17 at the start (`ios/TintApp.xcodeproj/project.pbxproj` stays out: Xcode reordering only).
+  - Full A/B against `b66faa4` (pre-Session-10); full phone pass (dark, light, split), Gmail, Wordle and RMP included; the corpus rerun (`tools/harness/corpus.js`) as the wide regression check.
   - Then the remaining Session 9 submission steps: build number, Focus Mode row, privacy page email, archive, screenshots, ASC. Deadline Dec 18.
+
+### Session 18 prompt (written Dec 13)
+```
+Session 18 of Aura (~/Developer/Aura). The deadline is Dec 18.
+  - This session fixes what my Dec 13 phone test of Session 17 found. Session 19
+    does regression and release.
+  - Session 17 is in the working tree, uncommitted, on top of c93ba7a.
+  - Before anything else, read RELEASE_PLAN's Session 17 section and the memory
+    notes.
+
+  My priority has changed: theme everything.
+  - Session 17 kept too many of the sites' own colors. Leave a site's color only
+    where theming it would break the page:
+    - a covering layer would be see-through;
+    - text or an icon couldn't be read;
+    - a hue carries meaning the theme can't show any other way: Wordle's green
+      and yellow, status reds and greens, charts, logos, photos.
+  - Gray, near-black and other neutral fills are always themed, even when they
+    mark a state.
+  - Where neutral fills mark different states (Wordle's absent tiles, used vs
+    unused keys), map them to distinct theme shades. Keep their light-to-dark
+    order, so the states still tell apart.
+  - The same element in the same state looks the same every time.
+  - Wordle looked better in S16. Its only problem then was that green and yellow
+    didn't show. Aim for S16's look plus the hues.
+
+  Standing rules:
+  - Nothing the user sees shows the site's own colors first. That includes text,
+    and big pages.
+  - Theming never breaks a site.
+  - A covering layer is never see-through.
+  - No per-site rules, and no layout change.
+    (Amended Dec 13, mid-session: per-site rules are fine if necessary, but a
+    general fix should be prioritized.)
+
+  These rules are intent, not absolutes. Make the most logical decision for the
+  app; when you bend a rule, say which one and why in the status. You don't need
+  to ask me first.
+
+  Dec 13 phone findings: see "Dec 13 phone findings" (WD-4, WD-5, AMZ-7, WD-3,
+  WD-2, RD-1, OAS-1; screenshots IMG_0918–IMG_0931 in ~/Downloads).
+
+  Steps
+  0. Baseline. Add this prompt and the Dec 13 findings to RELEASE_PLAN and
+     TEST_SITES. Commit Session 17 (everything except
+     ios/TintApp.xcodeproj/project.pbxproj, Xcode reordering only), message
+     summarizing RELEASE_PLAN's Session 17 section. git worktree add --detach
+     ../Aura-s17 HEAD; keep ../Aura-s16. No further commits until I say so.
+  1. Attribute every finding before fixing it. Compare S16, S17 and theming
+     off for each:
+     - Wordle live in Playwright's signed-out browser: type guesses, including
+       a repeated-letter row (WWWWW) and a word not in the list, and open ☰;
+       first-frame and timeline dumps across the pop and flip animations.
+     - Amazon: search and product pages.
+     - Reddit: read the feed's structure and computed styles in my Chrome, view
+       only; then build a fixture of its vote-pill shape.
+     - OASIS: build a fixture from the screenshots only.
+     For each: new in S17 or older; which engine step is responsible, with the
+     trace.
+  2. Fix, in this order, general fixes only:
+     1. See-through layers (WD-4, WD-5): why decidePopover, the layer steps and
+        the backstop miss the toast and the drawer; fix the class (short-lived
+        toasts over content, drawers that slide in under a header), solid from
+        their first frame.
+     2. AMZ-7: meaning, icons and the backstop run after the first readable
+        frame, in idle slices. New harness metric "time to readable first
+        screen" (per-frame sampler of on-screen text below 3:1 until it
+        settles), at 4x CPU throttling. Gate: no worse than S16 on Amazon,
+        Walmart, Target, Best Buy and Wikipedia.
+     3. WD-3 / WD-2: rework the meaning step to theme first. Keep only chromatic
+        hues, plus logos, photos and charts. Neutral state fills go to the
+        theme's shade ramp, order kept, states that differed kept a set
+        lightness apart. Decide by state, never from a value read
+        mid-animation (end keyframe as U-1, or animationend). Same class and
+        same state = same paint across siblings. The candidate set should
+        shrink; measure the cost.
+     4. RD-1.
+     5. OAS-1.
+  3. Fixtures (fail on S17, pass after, first-frame checks): update
+     fixture-wordle-board (neutral fills themed and distinct, chromatic kept,
+     a typed row the same across the pop, the toast solid); add a games-drawer
+     fixture, a vote-pill fixture with aria-pressed buttons, a sliding-door
+     tabs + gradient header fixture, the first-screen timing check on the
+     offline Amazon pages. Corpus "meaning lost": a neutral fill turned into a
+     theme shade is not a loss. Add a "states collapsed" check.
+  4. A/B against ../Aura-s17 and ../Aura-s16, dark and light, >= 2 alternating
+     rounds, machine idle. Gates: layout Δ 0; every paint difference explained;
+     readability and text-over-text not up; time to readable first screen no
+     worse than S16; typing p95 and load no worse than S17 (report both vs
+     S16); gmail-mobile green on dark; npm run test:engine passes. Corpus rerun
+     on the touched sites, --no-shots.
+  5. Docs: RELEASE_PLAN Session 18 section (findings, causes, fixes, rules
+     bent, A/B); TEST_SITES rows WD-2..WD-5, AMZ-7, RD-1, OAS-1; a
+     plain-language phone checklist (Wordle first: menu, toast, typed rows with
+     repeated letters, keyboard; an Amazon cold load; the Reddit feed; OASIS);
+     Session 19 scope (CSP-1 full fix if Mastodon needs it, full A/B vs
+     b66faa4, full phone pass, corpus rerun, submission); memory.
+
+  Constraints (carried from S17): live capture approved, view only; never sign
+  in, sign up or submit; never accept or dismiss site popups (ask); typing into
+  a search box or opening a menu to read it is fine; never vote, join, post or
+  dismiss on Reddit. Gmail: structure and computed styles only, never message
+  content, never act. Games: view only in my Chrome; guesses only in
+  Playwright's signed-out browser. Never change system settings; no App Store
+  Connect or uploads; no Simulator builds. Disk ~2 GB free: no browser
+  downloads, corpus --no-shots except failures, delete own harness output
+  folders. No layout change. Status after each step.
+```
 
 ### Session 17 prompt (written Dec 11)
 ```
@@ -1954,6 +2079,108 @@ Rules (as before):
 - **Lessons:**
   - The harness checks the settled state, so timing bugs (AM-1, R-5, A-6) pass it. Fixtures for "shown late" bugs must check the first frames after the reveal or insert.
   - CG-1b and G-9 passed phone-shaped Chromium fixtures and still fail in Safari. Their fixtures have a gap: re-read with the drawer open and the composer mounted, and compare against the screenshots frame by frame.
+
+### Session 17 (Dec 12): meaning colors (WD-1), typing-time dropdowns (RMP-1/2), dark icons (C9, RMP-3), invariant backstop, readable link color; 110-site corpus; code audit. Not committed. Baseline `c93ba7a` (S16, committed at the start; worktree `../Aura-s16`)
+**Reads (view only):** Wordle live in Playwright iPhone 15 Pro (dark scheme, P3, Safari computed-style emulation), guesses typed only in Playwright's signed-out browser; RMP home (typing into the school search) and Add Rating (opening the course dropdown) read live, nothing submitted. Nothing was signed into, dismissed or accepted. Scratch scripts stayed in the scratchpad.
+
+**Rules bent (your "intent, not absolutes" note), each on purpose:**
+- **Meaning colors keep the site's fill and its own text pairing.** Wordle's white on yellow is 2.5:1 on the site itself; Aura keeps it rather than recoloring a tile's letters (the harness still counts those 3 letters and 16 keys as "low": expected, not a regression). Same for status pills, heatmap levels, calendar days, carousel dots, a brand-colored badge or button box (Airbnb's pink, GitHub's colored blocks, Walmart's blue badge, Reddit's orange "Open app", UC Davis's blue ☰ box).
+- **Dark one-color icons are recolored** (the theme text color, or a readable shade of their own hue). Two-color logos are untouched.
+- **The light themes' link color is darkened until it reads at 4.5:1**, hue kept (`#007AFF` → `#006BE0` on `#F2F2F7`). A link color that already reads is untouched. "Use my chosen color" gives way to readability.
+- **A button that stood apart from the page stays apart** (a dark button on a white page gets the theme's raised shade on a dark theme; a white pill on a light theme gets a mid-gray). Same rule as Wordle's keyboard.
+- **Removed two things Aura did to every page:** the viewport meta rewrite (A-1) and the scrollbar rules (A-3). Both could change a site's layout; neither did anything useful on iOS.
+
+**WD-1 Wordle tiles (release blocker class): caused by Aura, fixed engine-wide.**
+- The static sheet strips every layout tag's fill; nothing won back a small colored box (a tile, a pill, a dot), and `hasSiblingWithSameClass` refused same-class boxes that differ only by state. Wordle's guessed rows showed bare letters.
+- **Fix (general), the meaning step** (`settleMeaningFills`, `H.meaningFillKind` / `meaningFillPaint` / `meaningTextColor`): a small box (DIV/LI/TD/A … sized like a tile, not a bar) whose authored fill is colored, or neutral but different from a peer of the same component in another state (class list without state tokens; state-like attributes only, never per-item ids), is exempt from the strip (`data-aura-keep`) or, if the site's fill wouldn't read on the theme, painted the same meaning (a pale tint toned dark; a neutral state as far from the theme background as it was from the page). Its text is re-decided on that fill. Decided in the pass (nearest the screen first, up to 600), and for class / `data-state` / `aria-*` flips and inserts in the next animation frame (the flip's own frame).
+- The keyboard: a button on the page's own fill is now compared with the page fill (Wordle's `#3a3a3c` keys sat on exactly the gray preset's background).
+- Ownership: a box another step paints (a layer's card, a button, a state control) belongs to that step; the meaning step re-checks when it decides and undoes only writes that are still its own.
+- Live after: gray / yellow / green rows on dark, light and gray presets, in the flip's frame and after a reload.
+
+**RMP-1 / RMP-2 dropdowns while typing: caused by Aura, fixed.** Passes wait while you type, and C5b scanned field popups only at focus, so a suggestion list mounted on the first keystroke stayed stripped until typing paused. **Fix (general):** while a text field has focus, inserted or revealed absolute / fixed boxes that drop down from the field (or up from it) are collected in the observer callback with no style read and decided in the next animation frame with `decidePopover`, wherever they're mounted (`settleFieldTypingPopups`). RMP-2's field running off the right edge isn't Aura's: layout is identical with theming off (likely Safari zooming in on a field under 16 px).
+
+**RMP-3 / SW-3 dark icons (C9): fixed.** One-color SVG icons under 3:1 on their fill get the theme text color (gray icons) or their own hue made readable (colored icons); logos (two or more colors) are kept (`settleIcons`).
+
+**Invariant backstop (Dec 11 audit item 1).** After a pass and after inserts, a 3 × 20 grid of points is hit-tested (`runBackstop`): the top text at a point, then down the stack; another element's text or a photo under it with no fill between means a layer is see-through, and its covering layer (the nearest absolute / fixed ancestor no step owns, never sticky bars) is decided like any overlay, by its own authored paint. 4 ms per frame, never between keystrokes, one constant to switch it off (`BACKSTOP_ENABLED`). **Shipped (on).**
+- **Catch rate (corpus, 12 sites where it fired, both themes):** text over text 91 (S16) → 24, 12 of them Mastodon's search popout (CSP-1 below, fixed after this run). Tumblr's search 42 → 0 (21 per theme), Airbnb 10 → 1, Khan's ☰ 6 → 0, Mastodon's hover cards 9 → 0, Home Depot 4 → 0, Target 2 → 0, Twitch 2 → 0. It also marks IKEA's overlay links, Best Buy's smart banner, CA DMV, Progressive and others with no change in any detector (decided by their own clear paint; nothing lost). Missed: Booking's load state (2; the 4 × 30 grid caught it), weather.com's ☰ on dark (5, varies between runs).
+- **Cost (Aura ms, 65 dark pages, interleaved, 2 rounds):** the first version cost +3.2 s (+14 %): it re-decided the same layers on every sweep (Airbnb +0.9 s per load) and swept every second on pages that insert all the time. Now a layer is decided once, a sweep that finds nothing doubles the gap (1 → 8 s; a tap or a scroll resets it), and the grid is 3 × 20: **+1.2 s (+5 %, about 19 ms per load)** over S17 without it, max task unchanged. A version that swept only after passes was cheaper (+1.0 s) but missed Booking, Home Depot and Target's late layers.
+
+**CSP-1 (found by the corpus): Aura's sheet blocked by a page's Content-Security-Policy.** Mastodon sends `style-src 'self' … 'nonce-…'`, which blocks any `<style>` without the nonce, Aura's core sheet included. On S17 the typing-popup path then wrote `background-color: var(--aura-overlay)` on Mastodon's search popout, and with no sheet the token resolved to nothing: the site's own fill went see-through (corpus: text over text 0 → 6 in the search state, both themes). **Fix (general, small):** when the core sheet doesn't apply, Aura's own `--aura-*` tokens are set inline on `<html>` (CSSOM writes aren't blocked; custom properties change no layout), so every inline paint resolves to the theme (`syncRootTokens`). Live after: the popout is `#1C1C1E`, opaque. New `fixture-csp-tokens` (served with a CSP header; `headers` in sites.js): see-through on S16 and before the fix, 0 now, dark and light. **Not known: whether Safari blocks an extension's `<style>` on such pages** (the harness injects the engine into the page, so the page's CSP applies to it). If Safari does, those sites get almost no theming (only Aura's inline paints); the full fix is a constructed stylesheet (`adoptedStyleSheets`, not subject to CSP), carried to Session 18 behind a phone check on Mastodon.
+
+**Lighter touch on already-dark sites: left off.** It needs a decision before the first paint (the static sheet goes in at `document_start`), Wordle (the case that prompted it) is fixed by the meaning step, and the corpus found 23 already-dark sites where it would switch on with no failure it would fix.
+
+**Fixtures (new; each fails on S16 and passes now, dark and light, first-frame checks):**
+- `fixture-wordle-board` (restored rows, a row flipping with `data-state` set mid-flip, the keyboard): S16 20/20 restored tiles, 30/30 flip frames, 5/5 settled tiles without their meaning; now 0 / 0 / 0, keyboard 0.
+- `fixture-meaning-colors` (carousel dots, status pills, heatmap, calendar): S16 24/24 dot frames, 8/8 pills, 75/75 heatmap, 4/4 calendar; now 0.
+- `fixture-typing-popups` (a portal suggestion list mounted on the first keystroke, a react-select menu): S16 12 + 35 frames with bare text; now 0.
+- `fixture-icons`: S16 4/5 one-color icons under 3:1 on the dark theme; now 0; logos unchanged.
+- Unit tests for the heuristics, `readableLinkColor`, `siteThemeFor`, `isProtectedFrame`, the blocker selectors, no viewport or scrollbar rules, the backstop sweep and the meaning-step ownership. `npm run test:engine`: 349 passed.
+
+**Corpus (new `tools/harness/corpus.js`, 110 sites by category; phone-shaped, dark scheme, P3, blocker lists emulated, `--no-shots`).** States: load, scroll, search + 3 letters, select, ☰ menu, accordion / carousel, a popup that shows by itself (read, never dismissed). Detectors in every state: text over text, text < 3:1, control text < 4.5:1, icons < 3:1, bright slabs, meaning color lost (vs theming off), layout Δ; "Aura-caused" = more than theming off in the same state. Modes: theming off, S16 and S17, dark and light themes. 109 sites listed; **21 hit a bot wall or a challenge** in at least one mode and were noted and skipped (NYT, eBay, Etsy, Zara, Ecosia, Reddit, Canvas login, BofA, State Farm, PayPal, Expedia, Delta, Tripadvisor, Yelp, Stack Overflow, Super User, Discourse, Lemmy, Daily Mail, El País, CodePen). States read on the new engine: load and scroll 89, ☰ 45, accordion / carousel 44, search 38, popup 25, select 18. Before: theming off + S16 (dark, light); after: S17 (dark, light), the same 109 sites, 3 workers, load-gated.
+
+**Corpus before / after (Aura-caused: more than theming off in the same state; count of items, sites in brackets; states common to both runs):**
+
+| Detector | S16 dark | S17 dark | S16 light | S17 light | Where it moved |
+|---|---|---|---|---|---|
+| Meaning color lost | 429 (47) | **69 (12)** | 418 (46) | **67 (11)** | every state; the rest is mostly FullCalendar-style toolbar buttons (the button step) and two carousels |
+| Icons < 3:1 | 228 (27) | **102 (18)** | 108 (19) | **38 (9)** | ☰ 46 → 12, accordion 34 → 3 on dark; the rest are icon fonts and `<img>` icons (C9 covers inline SVG) |
+| Text over text | 58 (13) | **24 (7)** | 61 (14) | **29 (8)** | Tumblr 22 → 1, Airbnb 5 → 0, Khan 3 → 0, Booking 2 → 0, Target, Twitch, weather.com, Home Depot → 0 (the backstop); Mastodon's search popout, see below |
+| Control text < 4.5:1 | 229 (17) | 229 (19) | **1901 (79)** | **115 (24)** | the light link color; dark is unchanged (site-colored controls on the theme fill) |
+| Bright slabs | 35 (8) | 33 (8) | 0 | 0 | carried (C12 class) |
+| Text < 3:1 | 304 (13) | 323 (11) | 127 (16) | **64 (18)** | dark: Fandom's own gray (most of it, unchanged), Airbnb 30 → 48, IKEA 6 → 11 (see below); Wordle's own white on yellow counts here on purpose |
+| Layout Δ | 157 (lichess) | **0** | 153 | **0** | the `scrollbar-color` rule removed (A-3) |
+
+Scroll lock (Amazon dark, Best Buy light in the before-run) did not reproduce in the after-run.
+
+
+**Code audit (Dec 11 audit items 2–12), ranked by user impact.** Fixed = in the S17 tree, with a test.
+
+| # | Finding | Failure scenario | Evidence | Status |
+|---|---|---|---|---|
+| A-1 | `injected.js` rewrote every page's viewport meta: added `viewport-fit=cover` everywhere and a whole `width=device-width, initial-scale=1` to pages without one, in every frame, **even with theming off** (since Feb 9) | A desktop-only page is drawn at device width (its fixed-width layout overflows); with `viewport-fit=cover` a fixed bottom bar can sit under the home indicator. Aura changes layout with theming off. | Code read; nothing in the engine uses safe-area insets (iOS paints the `html` fill into the safe areas anyway). The harness never saw it: its theming-off runs don't load injected.js, and the layout detector toggles sheets only. | **Fixed** (removed; source test) |
+| A-2 | Per-site settings looked up by exact hostname | You save "nytimes.com" in the app (it keeps what you type); Safari's host is "www.nytimes.com"; the site's theme, **or its "off"**, never applies there or on any subdomain. | Code read: `WebsiteSettingsScreen` saves the typed domain, `resolveTheme` did `siteThemes[location.hostname]`. | **Fixed** (`siteThemeFor`: exact, then the longest saved domain the host is in, www. ignored; tests) |
+| A-3 | The static sheet set `scrollbar-color` on html and styled `::-webkit-scrollbar-thumb / -track` | `scrollbar-color` switches off a site's own `::-webkit-scrollbar` sizing (lichess's scroller reflowed, 157 elements moved); a bare thumb / track rule gives every overflow box a classic scrollbar that takes width (GitHub's tab bar crossed its container-query breakpoint and dropped its icons). iOS scrollbars are overlays, so the rules recolored nothing on the phone. | Corpus layout Δ (lichess); first A/B (GitHub). | **Fixed** (removed; test) |
+| A-4 | Captcha and payment iframes got the whole engine (only ad frames were skipped) | Stripe's card field, PayPal / Braintree / Adyen buttons, reCAPTCHA / hCaptcha / Turnstile boxes inside a checkout or sign-in: the early shield paints the frame dark and the engine restyles the vendor's own UI. | Code read (all_frames; `isAdNetworkHost` only). No live repro (needs a checkout). | **Fixed** (`isProtectedFrame`: those hosts, in a frame only, are left alone; tests) |
+| A-5 | Annoyances hiding rules that match a site's own UI: `[class*='popup-overlay']`, `[class*='overlay-modal']` (a site's own modal wrapper, sign-in / address dialogs included), `.message-component` (a generic component name), `[class*='meter-']` ("parameter-", "diameter-"), `[class*='piano-']` (piano sites) | Tap "Sign in": the site's dialog lives in `.popup-overlay` and never shows. | Code read; Sourcepoint's container rule and the paywall / piano id rules stay. | **Fixed** (5 selectors dropped; test) |
+| A-6 | Consent banners hidden by CSS while their script still runs can leave the page scroll-locked | The CMP adds `overflow: hidden` to html/body when its banner opens; the banner is hidden; the page won't scroll. | Corpus scroll-lock check (see the corpus table). | Carry: evidence in the table; a fix (unlock only when a known CMP class is on html/body and its banner is hidden) needs a live repro |
+| A-7 | The pass's per-element pre-steps (shell clearing, pseudo-element fills, loader backgrounds, logo invert, inline highlights, nav-menu panels) see only the first 4,000 elements (`WALK_SLICE`) | On Amazon (5,400 elements), Airbnb (6,700), Wikipedia (7,000), a white wrapper or a black logo late in the DOM keeps the site's paint until a scoped pass happens to cover it. | Code read. The cap predates time-sliced passes. | Carry: lifting it adds up to +75 % to those steps on big pages; measure in S18 |
+| A-8 | `SITE_FIXES` (google.com: `.gb_A`, `.u4frDf`, `#rso` rules; wikipedia.org tables) depend on class names | Google renames a class; the rule stops matching silently. | Can't verify: Google serves Playwright a captcha. | Carry: check on the phone (Google search, AI Mode) in S18 |
+| A-9 | 120 empty `catch (e) {}` in content.js | A throw mid-step skips the rest of that step for that element or pass, with no trace. Each step is wrapped (`safePass` / `safeVisit`), so one throw can't stop the pass. | Code read. | Carry: a debug-only counter in the HUD (no user impact; v1.0.1) |
+| A-10 | Observer attribute filter misses state attributes beyond the listed ones (`data-status`, `data-level` …), `:hover` / `:checked` / `:has()` rules, stylesheet swaps, media-query flips | A state shown only through one of those changes keeps the old decision until the next pass. | Code read. S17 added `aria-current` / `aria-pressed` and the meaning step's same-frame path for class / data-state / aria flips. | Carry (partly covered) |
+| A-11 | bfcache, prerender, mid-page toggle | A page restored from the back/forward cache after a theme change. | Code read: `visibilitychange` re-requests the theme on show, which covers bfcache restores; storage changes and UPDATE_THEME re-resolve from the full theme data. | OK |
+| A-12 | Theme storage empty / corrupt | No `tintThemeData`, or a cache string that doesn't parse. | Code read: `parseThemeCache` validates (size, colors, types) and returns null; an empty storage read sets `_ready` with no theme (no theming). | OK |
+
+**A/B vs `c93ba7a` (ab17, ab17b):** 65 offline pages (fixtures + snapshots, the 4 new fixtures included), Aura dark and light themes, `--no-shots`; S16, S17, S17, S16, load-gated (< 6), no engine edits during a run (S17 = scratch copy, S16 = `../Aura-s16`). The first A/B (ab17) failed and found four bugs in the new code, all fixed before ab17b:
+- The backstop re-armed every frame (a sweep over several frames never counted as done): +1.2 s Aura time per load.
+- Walmart's language popup on light themes, white text on the theme fill: the meaning step decided the card after the layer step had painted it, its release restored the site's `#fff` over the layer's write, and a stale `-webkit-text-fill-color` from the contrast step beat `color`. Now ownership is re-checked, a release undoes only its own writes, and `writeContrastColor` rewrites both properties.
+- Leftover `::-webkit-scrollbar-thumb/-track` rules gave every overflow box a classic scrollbar in Chromium (GitHub's tab bar crossed its container-query breakpoint): removed with `scrollbar-color` (A-3).
+- The harness labels a step by the first `=> name` in its source, so the backstop showed up as `evaluateAuthoredLayer`: noted in the memory notes.
+
+**ab17b (after those fixes), gates:**
+- **Layout Δ 0** on every page and theme, except `snapshot-github` 15: the detector's sheet toggle re-lays out GitHub's scroll-driven tab bar; settled Aura-on vs theming off is identical (checked live).
+- **Readability:** light control text 198 → 21 items, icons 12 / 2 → 1 / 1 (dark / light), text over text unchanged (4). Text < 3:1 2 / 6 → 5 / 10: Wordle's own white on yellow (3 per theme, on purpose) and UC Davis's "Menu" label on light (`text-indent: 300%`, clipped by its button's `overflow: hidden`: never drawn; a detector false positive; the meaning step keeps the site's blue ☰ box `#13639e`).
+- **Late inserts:** only Wordle went up (the restored tiles now count as colored text inserts; expected).
+- **Typing p95** (interleaved, 3 rounds): google-aimode ~22 ms both, aimode-deep ~21 both (one S16 outlier at 678), hydration ~32 both.
+- **`fixture-gmail-mobile` dark:** all 0. Light matches S16 (GM-1 2 / 1, GM-3 1, as before).
+- **Fixtures:** the four new fixtures fail on S16 (numbers above) and pass on S17.
+- **Paint diffs, all explained:** the light link color (`0,122,255` → `0,107,224`); meaning and brand fills kept (Airbnb `255,56,92`, GitHub's colored divider blocks and topic tags, Wikipedia swatches, Walmart's blue badge, Reddit's orange CTA, Urban Plates green, Amazon's red badge, the wiki-drawer blue); icons recolored; the button-apart rule (dark buttons → `64,64,66` on dark; white or page-colored pills → `189,189,193` on light: ChatGPT's login top, Skycrypt); the typing-popup list gets the theme fill. Same-engine noise 0 except amazon-suggest (44–46 both engines).
+- **Load (Aura ms, total over 65 dark pages, interleaved, 2 rounds each):** S16 20.9 s, S17 without the backstop 22.9 s (+9 %: the meaning step, icons, typing popups; Airbnb's 300 ms meaning probe capped by `MEANING_BATCH_MAX`), S17 with the backstop 24.0 s (+15 % over S16, about 48 ms per load spread over the whole load). Max task unchanged (S16 449 / 439 ms, S17 ≤ 458: a site's own task).
+
+**After the corpus (engine changes after ab17b, each confirmed with one round, dark and light, all 66 offline pages vs the previous engine):**
+- ab17c (backstop cost fixes, `MEANING_BATCH_MAX`, CSP-1): layout Δ 0, every readability and late-insert metric unchanged, 0 paint diffs on every page but Amazon's deal badges, which flip between runs of the same engine too (44–46 elements in ab17b's own two rounds). Aura ms 64.9 → 56.4 s over both themes (one round each).
+- Those flipping badges were a real gap: a pass decides only the `MEANING_PASS_MAX` (600) candidates nearest the screen, and the rest waited for a full pass that scrolling never starts, so a badge further down a long page could stay without its red. **Fix (general):** the rest are kept and decided as a scroll brings them within a screen (120 per settled scroll, `settleMeaningOnScroll`). Amazon after scrolling: 99–104 of 133 badges red (72 before), 3 runs. ab17d (this change): layout Δ 0, readability and fixture checks unchanged (fixture-reveal's late-insert count +1 frame, within noise), paint diffs only Amazon's badges gaining their red with their text re-decided on it (89 badge boxes, 51 labels), and one GitHub hero pagination button mid-animation. Aura ms 56.5 → 55.7 s.
+
+**Not done / carried:**
+- WD-2 (Wordle's near-black header boxes): the button rule it needs produced Airbnb's white slab in the first A/B; carried.
+- Sol's light banner, the SUBMIT pill, CG-5 if the guess fails, CG-6, G-8, the C8 remainder (deferred as agreed).
+- Audit carries: A-6 (CMP scroll lock), A-7 (`WALK_SLICE` cap), A-8 (`SITE_FIXES` class names), A-9 (empty catches), A-10 (observer-blind state changes).
+- **CSP-1, the full fix:** if the phone shows Mastodon (or another strict-CSP site) barely themed, add the sheet as a constructed stylesheet (`document.adoptedStyleSheets`) when the `<style>` is blocked. Phone check first.
+- Booking's late layer at load (2 text-over-text items): the 4 × 30 grid caught it, the cheaper 3 × 20 grid doesn't.
+- Watch list from the corpus (live content, not reproduced as a class): text < 3:1 on Airbnb dark (30 → 48 in the after-run, 20 in the rerun), IKEA dark 6 → 11, NPR light 0 → 4, Tumblr light 5 → 9.
+- Dark-theme control text (229 items, 19 sites): site-colored controls on the theme fill; unchanged from S16.
+- Icon fonts and `<img>` icons (C9 covers inline one-color SVG only): 102 / 38 icon items left (dark / light).
+- Bright slabs 33 items (BuzzFeed, Airbnb, weather.com: C12 class), unchanged.
+- Load: S17 costs +15 % Aura time over S16 (about 48 ms per load, spread over the load; no longer tasks). The price of the meaning step, icons, typing popups and the backstop; trim in v1.0.1 if the phone feels it.
 
 ### Session 16 (Dec 1): see-through layers (SW-1, LH-1, LH-2), SW-2, CG-5 last guess. Not committed. Baseline `322cbd8` (S15, committed at the start; worktree `../Aura-s15`)
 **Reads (view only):** IMG_0882–0889 first. Sol (solatwestvillage.com) live in Playwright iPhone 15 Pro, dark scheme, P3 emulated: the VIP popup comes from Evergage (cdn.evgnet.com), which the site's Termly resource blocker holds back until consent; on the phone Aura's own Annoyances list blocks `termly.io`, so the popup shows there. Emulated by aborting termly.io in the harness. The portal (landmark.homebody.com), signed in, in the user's Chrome (Claude in Chrome, iPad preset, structure and computed styles only): React + Tailwind v4 with shadcn/Radix-style parts (`--background` / `--card` / `--popover` #fff, `bg-black/40…80` scrims via `color-mix`, a Radix toast viewport), no shadow roots, not Ionic. The address form and the two dialogs were a first-visit flow and weren't in the DOM, so their shapes are a guess from IMG_0885/0886. ChatGPT read with the Safari computed-style emulation (fixture-chatgpt-bands). Scratch scripts (cap.js, e-*.js, safari-cs.js, cg-phone.js) stayed in the scratchpad.
@@ -2759,6 +2986,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Dec 1 phone check (S15 build, IMG_0882–0889):** most of the S15 checklist looked good. CG-5 still fails at the bottom of the ChatGPT drawer (a gray fade and band; the header is themed). New, found paying rent: see-through popups, sheets and dialogs on solatwestvillage.com (SW-1 VIP popup, SW-2 CALL cell) and landmark.homebody.com (LH-1 address form, LH-2 dialogs), plus SW-3 dark icons. Session 16 re-planned around see-through layers; release pass moves to Session 17. Session 16 prompt written.
 - **Session 16 (Dec 1):** committed S15 (`322cbd8`). SW-1 fixed (a boxless `role=dialog` with fixed children: the fixed panel was "overlay chrome", so nothing decided it and the sheet stripped its fill; now overlay chrome only while the host's box covers it). LH-1/LH-2 fixed for the shapes guessed from the screenshots (same boxless shape; a covering absolute sheet with no role decided like a popover in the next frame; fast-path cap 4 → 8 layers). SW-2 fixed (layer cells). CG-5 one last guess, unverified. New harness detector "text over text"; live popup sweep clean. A/B vs S15 (ab16): layout Δ 0, readability unchanged except text over text 18 → 4 (the two new fixtures), timing within noise (confirmed interleaved). Not committed.
 - **Dec 11 phone findings (S15 or S16 build, IMG_0880–0881, 0891–0894):** WD-1 Wordle guessed rows lose their tile colors (information-carrying color erased; engine-wide), WD-2 header boxes; RMP-1/RMP-2 see-through dropdowns on ratemyprofessors.com (appear while typing), RMP-3 dark icons and lost carousel dots in the sign-up modal. Deadline moved to Dec 18. Read-only audit of the engine, architecture and testing written ("Dec 11 audit"); Session 17 re-planned (meaning colors, typing-time dropdowns, an invariant backstop, a ~100-site interactive corpus, a code audit), Session 18 regression + release. Session 17 prompt written. No code changes.
+- **Session 17 (Dec 12, not committed; baseline `c93ba7a` = S16, committed at the start):** WD-1 meaning colors kept engine-wide (`settleMeaningFills`: small colored or state-distinct boxes keep or get a readable version of their fill, in the flip's own frame; far-down candidates decided on scroll), RMP-1/2 typing-time popups decided in the next frame (`settleFieldTypingPopups`), C9 dark one-color icons (`settleIcons`), the invariant backstop (`runBackstop`, 3 × 20 hit-test grid, +5 % Aura time), the light themes' link color darkened to 4.5:1, CSP-1 tokens inline when a page's CSP blocks Aura's sheet, the button-apart rule; audit fixes A-1 (viewport rewrite removed), A-2 (plain domains apply to subdomains), A-3 (scrollbar rules removed), A-4 (card / captcha frames left alone), A-5 (five broad blocker selectors dropped). 110-site live corpus (`tools/harness/corpus.js`), five new fixtures, 349 engine tests. A/B vs S16 (ab17 found four bugs, ab17b clean, ab17c / ab17d confirm the later changes). WD-2 and CSP-1's full fix carried.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

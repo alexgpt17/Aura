@@ -2924,3 +2924,173 @@ describe('see-through layer decisions (content.js source)', () => {
     expect(c).toMatch(/depth === 1 && r\.width >= MEDIA_PANEL_MIN_WIDTH && r\.height >= cellHeight/);
   });
 });
+
+describe('meaning fills (Session 17, WD-1)', () => {
+  const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
+
+  test('colored: Wordle green and yellow, pale status tints; not grays or slate', () => {
+    expect(H.isChromaticFill(rgb(83, 141, 78))).toBe(true);    // Wordle correct (HSL s .29)
+    expect(H.isChromaticFill(rgb(181, 159, 59))).toBe(true);   // Wordle present
+    expect(H.isChromaticFill(rgb(254, 226, 226))).toBe(true);  // #fee2e2 error tint
+    expect(H.isChromaticFill(rgb(58, 58, 60))).toBe(false);    // Wordle absent
+    expect(H.isChromaticFill(rgb(246, 248, 250))).toBe(false); // near-white gray
+    expect(H.isChromaticFill(rgb(100, 116, 139))).toBe(false); // slate #64748b
+    expect(H.isChromaticFill(rgb(83, 141, 78, 0.3))).toBe(false);
+  });
+
+  test('small boxes only: tiles, pills, dots, thin bars; not cards or banners', () => {
+    expect(H.isMeaningSizedRect(62, 62)).toBe(true);
+    expect(H.isMeaningSizedRect(10, 10)).toBe(true);
+    expect(H.isMeaningSizedRect(300, 8)).toBe(true);
+    expect(H.isMeaningSizedRect(3, 3)).toBe(false);
+    expect(H.isMeaningSizedRect(393, 160)).toBe(false);
+    expect(H.isMeaningSizedRect(180, 180)).toBe(false);
+    // A bar across the screen: a nav or promo strip, unless thin.
+    expect(H.isMeaningSizedRect(393, 40, 393)).toBe(false);
+    expect(H.isMeaningSizedRect(393, 8, 393)).toBe(true);
+    expect(H.isMeaningSizedRect(300, 40, 393)).toBe(true);
+  });
+
+  test('kind: colored, or neutral and apart from a peer in another state', () => {
+    expect(H.meaningFillKind({ fill: rgb(83, 141, 78), sized: true, peerDistinct: false })).toBe('chromatic');
+    expect(H.meaningFillKind({ fill: rgb(58, 58, 60), sized: true, peerDistinct: true })).toBe('distinct');
+    expect(H.meaningFillKind({ fill: rgb(58, 58, 60), sized: true, peerDistinct: false })).toBe(null);
+    expect(H.meaningFillKind({ fill: rgb(83, 141, 78), sized: false, peerDistinct: true })).toBe(null);
+    expect(H.meaningFillKind({ fill: null, sized: true, peerDistinct: true })).toBe(null);
+  });
+
+  test('paint: keep the site color; tone pale tints on dark themes and tints that blend on light ones', () => {
+    expect(H.meaningFillPaint({ fill: rgb(83, 141, 78), kind: 'chromatic', themeBg: '#3A3A3C', themeText: '#F2F2F7' })).toEqual({ mode: 'keep' });
+    const toned = H.meaningFillPaint({ fill: rgb(254, 226, 226), kind: 'chromatic', themeBg: '#1C1C1E', themeText: '#FFFFFF' });
+    expect(toned.mode).toBe('tone');
+    expect(H.relativeLuminance(toned.bg.r, toned.bg.g, toned.bg.b)).toBeLessThan(0.1);
+    expect(toned.bg.r).toBeGreaterThan(toned.bg.g); // still red
+    const light = H.meaningFillPaint({ fill: rgb(253, 226, 225), kind: 'chromatic', themeBg: '#F2F2F7', themeText: '#000000' });
+    expect(light.mode).toBe('tone');
+    expect(H.fillStandsApart(light.bg, H.parseHexColor('#F2F2F7'))).toBe(true);
+  });
+
+  test('paint: a neutral state keeps its distance from the page in theme colors', () => {
+    // Wordle absent (#3a3a3c) on its #121212 page, gray preset.
+    const d = H.meaningFillPaint({ fill: rgb(58, 58, 60), kind: 'distinct', themeBg: '#3A3A3C', themeText: '#F2F2F7', pageFill: rgb(18, 18, 18) });
+    expect(d.mode).toBe('remap');
+    expect(H.fillStandsApart(d.bg, H.parseHexColor('#3A3A3C'))).toBe(true);
+    // A light gray dot on a white page, dark theme: subtle, still visible.
+    const dot = H.meaningFillPaint({ fill: rgb(208, 215, 222), kind: 'distinct', themeBg: '#1C1C1E', themeText: '#FFFFFF', pageFill: null });
+    expect(H.fillStandsApart(dot.bg, H.parseHexColor('#1C1C1E'))).toBe(true);
+  });
+
+  test('text: the site pairing stays; theme text on a kept fill must read', () => {
+    // Wordle yellow with its own near-white letters (2.48:1): kept.
+    expect(H.meaningTextColor({ text: rgb(248, 248, 248), bg: rgb(181, 159, 59), mode: 'keep', themeText: '#FFFFFF' })).toBe(null);
+    // The sheet's black theme text on a kept blue: white instead.
+    expect(H.meaningTextColor({ text: rgb(0, 0, 0), bg: rgb(37, 99, 235), mode: 'keep', themeText: '#000000' })).toEqual({ r: 255, g: 255, b: 255 });
+    // A fill Aura chose: 4.5:1.
+    const t = H.meaningTextColor({ text: rgb(153, 27, 27), bg: rgb(99, 29, 29), mode: 'tone', themeText: '#FFFFFF' });
+    expect(t).toEqual(H.parseHexColor('#FFFFFF'));
+  });
+
+  test('engine wiring: the strip skips kept fills; buttons fall back to the page fill', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/:is\(\$\{layoutTags\}\)\$\{overlayNot\}\$\{probeNot\}\$\{stateNot\}\$\{keepNot\}/);
+    expect(src).toMatch(/if \(page && H\.fillStandsApart\(shownFill, page\)\) container = page;/);
+    expect(src).toMatch(/safePass\(\(\) => settleMeaningChanges\(mutationsList\)\)/);
+  });
+});
+
+describe('Session 17 audit', () => {
+  test('A-1: the content scripts never touch the page viewport meta', () => {
+    const fs = require('fs');
+    const dir = path.join(__dirname, '../ios/TintExtension Extension/Resources');
+    for (const f of ['injected.js', 'content.js']) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      expect(src).not.toMatch(/setAttribute\(\s*'content',[^)]*viewport-fit/);
+      expect(src).not.toMatch(/meta\[name="viewport"\]/);
+    }
+  });
+});
+
+describe('iconColorFix (Session 17, C9)', () => {
+  const dark = { r: 28, g: 28, b: 30, a: 1 };
+  test('a gray or black icon on a dark theme takes the theme text', () => {
+    expect(H.iconColorFix({ r: 0, g: 0, b: 0, a: 1 }, dark, '#FFFFFF')).toEqual({ r: 255, g: 255, b: 255 });
+  });
+  test('a navy icon keeps its hue, lightened until it reads', () => {
+    const c = H.iconColorFix({ r: 6, g: 61, b: 90, a: 1 }, dark, '#FFFFFF');
+    expect(c.b).toBeGreaterThan(c.r);
+    expect(H.contrastRatio(H.relativeLuminance(c.r, c.g, c.b), H.relativeLuminance(28, 28, 30))).toBeGreaterThanOrEqual(3);
+  });
+  test('an icon that reads is left alone', () => {
+    expect(H.iconColorFix({ r: 240, g: 240, b: 240, a: 1 }, dark, '#FFFFFF')).toBe(null);
+  });
+});
+
+describe('isProtectedFrame (Session 17 audit, A-4)', () => {
+  test('captcha and payment frames are left alone; top pages never', () => {
+    expect(H.isProtectedFrame('js.stripe.com', '/v3/elements-inner-card', false)).toBe(true);
+    expect(H.isProtectedFrame('newassets.hcaptcha.com', '/captcha/v1', false)).toBe(true);
+    expect(H.isProtectedFrame('www.google.com', '/recaptcha/api2/anchor', false)).toBe(true);
+    expect(H.isProtectedFrame('www.google.com', '/search', false)).toBe(false);
+    expect(H.isProtectedFrame('www.paypal.com', '/us/home', true)).toBe(false);
+    expect(H.isProtectedFrame('example.com', '/', false)).toBe(false);
+  });
+});
+
+describe('Session 17 corpus', () => {
+  test('readableLinkColor: a light theme\'s link reaches 4.5:1, hue kept; a readable link is unchanged', () => {
+    const ratio = (a, b) => { const A = H.parseHexColor(a), B = H.parseHexColor(b); return H.contrastRatio(H.relativeLuminance(A.r, A.g, A.b), H.relativeLuminance(B.r, B.g, B.b)); };
+    const fixed = H.readableLinkColor('#007AFF', '#F2F2F7');
+    expect(ratio('#007AFF', '#F2F2F7')).toBeLessThan(4.5);
+    expect(ratio(fixed, '#F2F2F7')).toBeGreaterThanOrEqual(4.5);
+    const f = H.parseHexColor(fixed);
+    expect(f.r).toBe(0);
+    expect(f.b).toBeGreaterThan(f.g);
+    expect(H.readableLinkColor('#8ab4f8', '#121212')).toBe('#8ab4f8');
+    expect(ratio(H.readableLinkColor('#FF9500', '#FFFFFF'), '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(H.readableLinkColor('not-a-color', '#FFFFFF')).toBe('not-a-color');
+  });
+  test('backstop sweep spread over frames ends (it re-armed every frame: +1.2 s Aura time per load in the A/B)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/backstopLeft = Math\.max\(0, backstopLeft - Math\.max\(k, 1\)\);/);
+    expect(src).not.toMatch(/if \(k < total\) \{ backstopLastAt = -Infinity; scheduleBackstop\(\); \}/);
+  });
+  test('theme tokens go inline on the root when CSP blocks the core sheet (Mastodon search popout see-through)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/appendChild\(styleEl\);\s*syncRootTokens\(styleEl, css\);/);
+    expect(src).toMatch(/applied = !!\(styleEl\.sheet && styleEl\.sheet\.cssRules\.length\)/);
+    expect(src).toMatch(/if \(styleEl\) styleEl\.remove\(\);\s*clearRootTokens\(\);/);
+    const css = ':root {\n --aura-bg: #1C1C1E;\n --aura-overlay: var(--aura-bg);\n --color-base: #fff !important;\n}';
+    const block = /:root\s*\{([^}]*)\}/.exec(css);
+    const names = [];
+    const re = /(--aura-[\w-]+)\s*:\s*([^;]+);/g;
+    for (let m; (m = re.exec(block[1]));) names.push(m[1] + '=' + m[2].trim());
+    expect(names).toEqual(['--aura-bg=#1C1C1E', '--aura-overlay=var(--aura-bg)']);
+  });
+  test('meaning candidates past the pass cap are decided as a scroll brings them near (Amazon badges further down)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/if \(!taken\.has\(el\) && meaningLeft\.size < MEANING_COLLECT_MAX\) meaningLeft\.add\(el\);/);
+    expect(src).toMatch(/recheckLayerRoots\(Array\.from\(layerRoots\.keys\(\)\)\)\);\s*safePass\(settleMeaningOnScroll\);/);
+    expect(src).toMatch(/meaningLeft\.clear\(\);/);
+  });
+  test('backstop decides a layer once and backs off on pages where it finds nothing (Airbnb / Amazon: +0.4 s per load)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/if \(layerRoots\.has\(layer\) \|\| backstopDecided\.has\(layer\)\) return;\s*backstopDecided\.add\(layer\);/);
+    expect(src).toMatch(/backstopGap = backstopFound \? BACKSTOP_GAP_MS : Math\.min\(backstopGap \* 2, BACKSTOP_GAP_MAX_MS\)/);
+    expect(src).toMatch(/addEventListener\('pointerdown', resetBackstopGap/);
+    expect(src).toMatch(/addEventListener\('scroll', resetBackstopGap/);
+  });
+  test('a box another step paints is not a meaning fill (Walmart popup card: white text on the light theme)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/if \(!isMeaningOwnedElsewhere\(el\)\) return true;\s*if \(meaningPaints\.has\(el\)\) releaseMeaningPaint\(el\);/);
+    expect(src).toMatch(/function writeLayerPaint[\s\S]{0,400}if \(meaningPaints\.has\(el\)\) releaseMeaningPaint\(el\);/);
+    expect(src).toMatch(/rec\.prevText = \['color', '-webkit-text-fill-color'\]/);
+  });
+  test('no scrollbar-color in the sheet (it switched off sites\' own scrollbar sizing: lichess reflowed)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).not.toMatch(/scrollbar-color\s*:/);
+  });
+  test('no ::-webkit-scrollbar rules in the sheet (they gave every scroller a classic scrollbar: GitHub\'s tab bar lost its icons)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).not.toMatch(/::-webkit-scrollbar[\w-]*\s*\{/);
+  });
+});

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team dashboard</title>
+<!--
+  Session 17, WD-1's class (Dec 11): color that carries information is
+  erased. RMP-3's carousel dots showed as one gray square (IMG_0894); the
+  same shapes are common elsewhere. Generic markup, all divs / list items
+  / table cells (the tags the static sheet strips), fills from ordinary
+  (non-!important) class and attribute rules:
+    A carousel dots: div.dot, the current one .dot.is-active (dark), the
+      rest light gray; the active dot moves every 1.2 s (class flip).
+    B status pills: div.pill.pill--ok / --warn / --err (pale tints with
+      dark text) and --info (solid blue, white text).
+    C contribution heatmap: 7 x 10 div.cell[data-level=0..4], gray to
+      dark green.
+    D calendar: td.day, td.day.is-today (solid blue, white text),
+      td.day.is-booked (pale red).
+  Checks count elements (or frames after a dot flip) that lost the
+  meaning: no opaque fill, a fill that blends with what's behind it, a
+  colored state turned gray, states that look the same, or text that
+  doesn't read on its fill (< 4.5:1).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #1f2328; font: 15px -apple-system, system-ui, sans-serif; }
+  h2 { font-size: 16px; margin: 18px 16px 8px; }
+  .carousel { margin: 0 16px; }
+  .slide { height: 120px; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px solid #d0d7de; }
+  .dots { display: flex; justify-content: center; gap: 8px; padding: 10px 0; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background-color: #d0d7de; }
+  .dot.is-active { background-color: #1f2328; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill--ok { background-color: #d1fae5; color: #065f46; }
+  .pill--warn { background-color: #fef3c7; color: #92400e; }
+  .pill--err { background-color: #fee2e2; color: #991b1b; }
+  .pill--info { background-color: #2563eb; color: #fff; }
+  .heat { display: grid; grid-template-columns: repeat(10, 14px); gap: 3px; margin: 0 16px; }
+  .cell { width: 14px; height: 14px; border-radius: 3px; background-color: #ebedf0; }
+  .cell[data-level="1"] { background-color: #9be9a8; }
+  .cell[data-level="2"] { background-color: #40c463; }
+  .cell[data-level="3"] { background-color: #30a14e; }
+  .cell[data-level="4"] { background-color: #216e39; }
+  table.cal { border-collapse: separate; border-spacing: 4px; margin: 0 12px; }
+  .cal th { font-size: 12px; color: #57606a; font-weight: 600; }
+  .day { width: 38px; height: 34px; text-align: center; border-radius: 8px; }
+  .day.is-today { background-color: #2563eb; color: #fff; font-weight: 700; }
+  .day.is-booked { background-color: #fde2e1; color: #8a1c17; }
+</style>
+</head>
+<body>
+<h2>Highlights</h2>
+<div class="carousel">
+  <div class="slide">Slide</div>
+  <div class="dots" id="dots"><div class="dot is-active"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+</div>
+<h2>Status</h2>
+<div class="pills" id="pills"><div class="pill pill--ok">Passing</div><div class="pill pill--warn">Pending</div><div class="pill pill--err">Failed</div><div class="pill pill--info">New</div></div>
+<h2>Activity</h2>
+<div class="heat" id="heat"></div>
+<h2>December</h2>
+<table class="cal" id="cal"><thead><tr><th>M</th><th>T</th><th>W</th><th>T</th><th>F</th><th>S</th><th>S</th></tr></thead><tbody></tbody></table>
+<p style="margin:16px">Placeholder paragraph under the widgets.</p>
+<script>
+  window.__mc = { dotFrames: null, flips: 0 };
+  var heat = document.getElementById('heat');
+  var LEVELS = [0, 1, 0, 2, 3, 0, 4, 1, 2, 0, 3, 4, 2, 1, 0, 0, 1, 2, 3, 4];
+  for (var i = 0; i < 70; i++) {
+    var c = document.createElement('div');
+    c.className = 'cell';
+    c.setAttribute('data-level', String(LEVELS[i % LEVELS.length]));
+    heat.appendChild(c);
+  }
+  var tb = document.querySelector('#cal tbody');
+  var d = 1;
+  for (var w = 0; w < 5; w++) {
+    var tr = document.createElement('tr');
+    for (var k = 0; k < 7; k++) {
+      var td = document.createElement('td');
+      td.className = 'day' + (d === 11 ? ' is-today' : (d === 3 || d === 4 || d === 19) ? ' is-booked' : '');
+      td.textContent = d <= 31 ? String(d) : '';
+      d++;
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+
+  function rgb(s) {
+    var m = String(s).match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    var p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  function lum(c) {
+    var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function apart(a, b) { return ratio(a, b) >= 1.15 || Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) >= 40; }
+  function chroma(c) { return Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b); }
+  function key(c) { return c ? Math.round(c.r / 8) + ',' + Math.round(c.g / 8) + ',' + Math.round(c.b / 8) : 'none'; }
+  // What an element sits on: the nearest ancestor with an opaque fill.
+  function behind(el) {
+    for (var p = el.parentElement; p; p = p.parentElement) {
+      var c = rgb(getComputedStyle(p).backgroundColor);
+      if (c && c.a >= 0.5) return c;
+    }
+    return { r: 255, g: 255, b: 255, a: 1 };
+  }
+  function fill(el) { var c = rgb(getComputedStyle(el).backgroundColor); return c && c.a >= 0.5 ? c : null; }
+  function textFault(el, bg) {
+    if (!el.textContent.trim()) return false;
+    var cs = getComputedStyle(el);
+    var fg = rgb(cs.webkitTextFillColor) || rgb(cs.color);
+    return fg && ratio(fg, bg) < 4.5;
+  }
+  // A: every dot shows; the active one differs from the rest.
+  function dotFaults() {
+    var dots = Array.prototype.slice.call(document.querySelectorAll('#dots .dot'));
+    var n = 0;
+    var act = null, rest = null;
+    dots.forEach(function (el) {
+      var f = fill(el);
+      if (!f || !apart(f, behind(el))) { n++; return; }
+      if (el.classList.contains('is-active')) act = f; else rest = f;
+    });
+    if (act && rest && !apart(act, rest)) n++;
+    return n;
+  }
+  // B: each pill colored, readable, and the four tell apart.
+  function pillFaults() {
+    var n = 0, keys = {};
+    document.querySelectorAll('#pills .pill').forEach(function (el) {
+      var f = fill(el);
+      if (!f) { n++; return; }
+      if (chroma(f) < 25) n++;
+      else if (textFault(el, f)) n++;
+      keys[key(f)] = 1;
+    });
+    return n + Math.max(0, 4 - Object.keys(keys).length);
+  }
+  // C: levels 1-4 colored and five levels tell apart.
+  function heatFaults() {
+    var n = 0, keys = {};
+    document.querySelectorAll('#heat .cell').forEach(function (el) {
+      var lv = el.getAttribute('data-level');
+      var f = fill(el);
+      if (!f || (lv === '0' && !apart(f, behind(el)))) { n++; return; }
+      if (lv !== '0' && chroma(f) < 25) n++;
+      keys[lv + ':' + key(f)] = 1;
+    });
+    var distinct = {};
+    Object.keys(keys).forEach(function (k) { distinct[k.split(':')[1]] = 1; });
+    return n + Math.max(0, 5 - Object.keys(distinct).length);
+  }
+  // D: today and booked days keep a colored, readable fill.
+  function calFaults() {
+    var n = 0;
+    document.querySelectorAll('#cal .day.is-today, #cal .day.is-booked').forEach(function (el) {
+      var f = fill(el);
+      if (!f || chroma(f) < 25 || !apart(f, behind(el)) || textFault(el, f)) n++;
+    });
+    return n;
+  }
+  window.__mc.dotFaults = dotFaults;
+  window.__mc.pillFaults = pillFaults;
+  window.__mc.heatFaults = heatFaults;
+  window.__mc.calFaults = calFaults;
+
+  // The active dot moves; frames right after each move are sampled.
+  var dots = document.querySelectorAll('#dots .dot');
+  var at = 0;
+  setTimeout(function step() {
+    if (window.__mc.flips >= 4) return;
+    dots[at].classList.remove('is-active');
+    at = (at + 1) % dots.length;
+    dots[at].classList.add('is-active');
+    window.__mc.flips++;
+    if (window.__mc.dotFrames == null) window.__mc.dotFrames = 0;
+    queueMicrotask(function () {
+      var left = 6;
+      (function frame() {
+        requestAnimationFrame(function () {
+          if (dotFaults()) window.__mc.dotFrames++;
+          if (--left > 0) frame();
+        });
+      })();
+    });
+    setTimeout(step, 1200);
+  }, 1500);
+</script>
+</body>
+</html>

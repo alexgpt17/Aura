@@ -620,6 +620,28 @@
         return { vh: vh, vw: vw };
     }
 
+    // Session 17 audit (A-4): captcha and payment widgets are the vendor's
+    // own UI inside someone else's page (a card-number field, a "verify
+    // you are human" box). Aura ran the whole engine in their frames, the
+    // early shield included (a dark box in a white checkout form). In a
+    // frame (never as the top page) they're left alone, like ad frames.
+    var PROTECTED_FRAME_HOST_SUFFIXES = [
+        'recaptcha.net', 'hcaptcha.com', 'challenges.cloudflare.com', 'arkoselabs.com', 'funcaptcha.com',
+        'js.stripe.com', 'stripe.network', 'hooks.stripe.com', 'paypal.com', 'paypalobjects.com',
+        'braintreegateway.com', 'braintree-api.com', 'adyen.com', 'checkout.com', 'squareup.com',
+        'pay.google.com', 'klarna.com', 'affirm.com', 'afterpay.com',
+    ];
+    function isProtectedFrame(hostname, pathname, isTop) {
+        if (isTop || !hostname) return false;
+        var host = String(hostname).toLowerCase();
+        for (var i = 0; i < PROTECTED_FRAME_HOST_SUFFIXES.length; i++) {
+            var sfx = PROTECTED_FRAME_HOST_SUFFIXES[i];
+            if (host === sfx || host.slice(-(sfx.length + 1)) === '.' + sfx) return true;
+        }
+        // reCAPTCHA is served from google.com itself.
+        return /(^|\.)google\.com$/.test(host) && /^\/recaptcha\//.test(String(pathname || ''));
+    }
+
     /** True when hostname is an ad-network creative frame (safeframe, GPT, etc.). */
     function isAdNetworkHost(hostname) {
         if (!hostname) return false;
@@ -2868,6 +2890,216 @@
         return info.on ? 'highlight' : 'clear';
     }
 
+    // Session 17 (WD-1): color that carries information. The static sheet
+    // strips every layout tag's fill; a fill that tells the reader
+    // something (a word game's tile state, a status pill, a heatmap level,
+    // a carousel's current dot, a calendar's today) is kept or mapped to a
+    // fill with the same meaning. Only small boxes (tiles, pills, dots,
+    // cells, badges, thin bars), never cards or banners, and only when the
+    // fill is colored or differs from its peers' along with their state.
+    var MEANING_MIN_SIDE = 4;
+    var MEANING_MAX_SHORT_SIDE = 120;
+    var MEANING_MAX_AREA = 25000;
+    // Colored: a channel spread of 20 and HSL saturation .2 (pale tints
+    // like #fee2e2 count, near-white grays like #f6f8fa and slate like
+    // #64748b don't; Wordle's green #538d4e is .29).
+    var MEANING_MIN_CHROMA = 20;
+    var MEANING_MIN_SATURATION = 0.2;
+    // A pale tint (relative luminance >= .72: pill and badge backgrounds)
+    // on a dark theme becomes the same hue at HSL lightness .25.
+    var MEANING_PALE_LUM = 0.72;
+    var MEANING_TONE_LIGHTNESS = 0.25;
+    var MEANING_TONE_MAX_SATURATION = 0.55;
+    // A neutral state fill keeps its distance from the page: a mix of the
+    // theme's text into its background, at least 10 %.
+    var MEANING_REMAP_MIN_MIX = 0.1;
+    // The site's own fill keeps the site's own text unless it's below
+    // this (Wordle's yellow with white letters is 2.48:1); a fill Aura
+    // chose takes text at 4.5:1.
+    var MEANING_KEEP_TEXT_MIN = 2.2;
+    var MEANING_TEXT_MIN = 4.5;
+
+    function rgbToHsl(c) {
+        var r = c.r / 255, g = c.g / 255, b = c.b / 255;
+        var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+        var l = (mx + mn) / 2;
+        if (!d) return { h: 0, s: 0, l: l };
+        var s = d / (1 - Math.abs(2 * l - 1));
+        var h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        return { h: (h * 60 + 360) % 360, s: Math.min(1, s), l: l };
+    }
+    function hslToRgb(h, s, l) {
+        var c = (1 - Math.abs(2 * l - 1)) * s;
+        var x = c * (1 - Math.abs((h / 60) % 2 - 1));
+        var m = l - c / 2;
+        var p = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+        return { r: Math.round((p[0] + m) * 255), g: Math.round((p[1] + m) * 255), b: Math.round((p[2] + m) * 255), a: 1 };
+    }
+    function isChromaticFill(fill) {
+        if (!fill || fill.a < 0.5) return false;
+        if (Math.max(fill.r, fill.g, fill.b) - Math.min(fill.r, fill.g, fill.b) < MEANING_MIN_CHROMA) return false;
+        return rgbToHsl(fill).s >= MEANING_MIN_SATURATION;
+    }
+    // A box across the screen is a bar (a site's nav, a promo strip), not a
+    // tile or a pill, unless it's a thin progress / rating bar.
+    var MEANING_BAR_WIDTH_FRAC = 0.85;
+    var MEANING_THIN_BAR = 12;
+    function isMeaningSizedRect(width, height, vw) {
+        if (!(width >= MEANING_MIN_SIDE) || !(height >= MEANING_MIN_SIDE)) return false;
+        if (Math.min(width, height) > MEANING_MAX_SHORT_SIDE) return false;
+        if (vw > 0 && width >= vw * MEANING_BAR_WIDTH_FRAC && height > MEANING_THIN_BAR) return false;
+        return width * height <= MEANING_MAX_AREA;
+    }
+    /**
+     * Whether a stripped fill carries meaning:
+     *   'chromatic' a colored fill on a small box;
+     *   'distinct'  a neutral fill that differs from a peer's (same tag
+     *               and first class) whose state differs too (class list
+     *               or state attributes): an absent tile among empty ones,
+     *               the current dot among the others. Peers that differ
+     *               only in fill (zebra rows by nth-child) don't count.
+     * @param {{ fill, sized: boolean, peerDistinct: boolean }} info
+     */
+    function meaningFillKind(info) {
+        if (!info || !info.fill || info.fill.a < 0.5 || !info.sized) return null;
+        if (isChromaticFill(info.fill)) return 'chromatic';
+        return info.peerDistinct ? 'distinct' : null;
+    }
+    function mixRgb(a, b, t) {
+        return { r: Math.round(a.r + (b.r - a.r) * t), g: Math.round(a.g + (b.g - a.g) * t), b: Math.round(a.b + (b.b - a.b) * t), a: 1 };
+    }
+    // CIE L* (0-100) from relative luminance: steps the eye sees as even.
+    function lightnessStar(c) {
+        var y = relativeLuminance(c.r, c.g, c.b);
+        return y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16;
+    }
+    /**
+     * The fill to show for a meaning fill:
+     *   { mode: 'keep' }            the site's own fill (colored, and not a
+     *                               pale tint on a dark theme);
+     *   { mode: 'tone', bg }        a pale tint on a dark theme: same hue,
+     *                               dark (GitHub-dark-style labels);
+     *   { mode: 'remap', bg }       a neutral state fill: theme text mixed
+     *                               into the theme background as far as the
+     *                               fill was from the page (L* distance),
+     *                               so it stays as apart as it was.
+     * @param {{ fill, kind, themeBg, themeText, pageFill?, split?: boolean }} info
+     *   themeBg / themeText: hex strings; pageFill: the page's authored
+     *   fill (rgb) or null for white.
+     */
+    function meaningFillPaint(info) {
+        if (!info || !info.fill) return null;
+        var themeBg = parseHexColor(info.themeBg);
+        var themeText = parseHexColor(info.themeText);
+        if (!themeBg || !themeText) return { mode: 'keep' };
+        var darkTheme = !isThemeBackgroundLight(info.themeBg);
+        if (info.kind === 'chromatic') {
+            var hsl = rgbToHsl(info.fill);
+            if (darkTheme && relativeLuminance(info.fill.r, info.fill.g, info.fill.b) >= MEANING_PALE_LUM) {
+                return { mode: 'tone', bg: hslToRgb(hsl.h, Math.min(hsl.s, MEANING_TONE_MAX_SATURATION), MEANING_TONE_LIGHTNESS) };
+            }
+            if (fillStandsApart(info.fill, themeBg)) return { mode: 'keep' };
+            // A tint that stood apart from the site's page but not from
+            // the theme's (#fde2e1 on #f2f2f7): the same hue, a step
+            // further from the theme background until it does.
+            var dir = darkTheme ? 1 : -1;
+            var l = hsl.l, toned = info.fill;
+            for (var k = 0; k < 12 && !fillStandsApart(toned, themeBg); k++) {
+                l = Math.min(0.92, Math.max(0.08, l + dir * 0.04));
+                toned = hslToRgb(hsl.h, hsl.s, l);
+            }
+            return { mode: 'tone', bg: toned };
+        }
+        if (info.split) return { mode: 'keep' };
+        var page = info.pageFill && info.pageFill.a >= 0.5 ? info.pageFill : { r: 255, g: 255, b: 255, a: 1 };
+        var t = Math.abs(lightnessStar(info.fill) - lightnessStar(page)) / 100;
+        t = Math.min(1, Math.max(MEANING_REMAP_MIN_MIX, t));
+        var bg = mixRgb(themeBg, themeText, t);
+        // A neutral that sat right on the page color still stands apart.
+        while (!fillStandsApart(bg, themeBg) && t < 0.5) {
+            t += 0.04;
+            bg = mixRgb(themeBg, themeText, t);
+        }
+        return { mode: 'remap', bg: bg };
+    }
+    /**
+     * The text color to write on a meaning fill, or null to leave the
+     * text as it shows. text: the computed color now; mode from
+     * meaningFillPaint ('keep' holds the site's own pairing to 2.2:1).
+     */
+    function meaningTextColor(info) {
+        if (!info || !info.bg) return null;
+        var bg = info.bg;
+        var Lbg = relativeLuminance(bg.r, bg.g, bg.b);
+        var themeText = parseHexColor(info.themeText);
+        if (info.text && info.text.a >= 0.5) {
+            var ratio = contrastRatio(relativeLuminance(info.text.r, info.text.g, info.text.b), Lbg);
+            if (ratio >= MEANING_TEXT_MIN) return null;
+            // The site's own text on the site's own fill: its pairing. The
+            // theme's text (the sheet's, inherited) has to read.
+            var isThemeText = themeText && Math.max(Math.abs(info.text.r - themeText.r), Math.abs(info.text.g - themeText.g), Math.abs(info.text.b - themeText.b)) <= 2;
+            if (info.mode === 'keep' && !isThemeText && ratio >= MEANING_KEEP_TEXT_MIN) return null;
+        }
+        var options = [themeText, { r: 255, g: 255, b: 255 }, { r: 0, g: 0, b: 0 }].filter(Boolean);
+        var best = null, bestRatio = 0;
+        for (var i = 0; i < options.length; i++) {
+            var r = contrastRatio(relativeLuminance(options[i].r, options[i].g, options[i].b), Lbg);
+            if (r >= MEANING_TEXT_MIN) return options[i];
+            if (r > bestRatio) { best = options[i]; bestRatio = r; }
+        }
+        return best;
+    }
+
+    // C9 (Session 17: SW-3, RMP-3, the S16 corpus): a one-color icon that
+    // doesn't read on what it sits on (< 3:1). A gray icon takes the theme
+    // text; a colored one keeps its hue, its lightness moved away from the
+    // background until it reads. null: leave it.
+    var ICON_MIN_CONTRAST = 3;
+    function iconColorFix(icon, bg, themeTextHex) {
+        if (!icon || !bg || icon.a < 0.1) return null;
+        var Lbg = relativeLuminance(bg.r, bg.g, bg.b);
+        var ratioOf = function (c) { return contrastRatio(relativeLuminance(c.r, c.g, c.b), Lbg); };
+        if (ratioOf(icon) >= ICON_MIN_CONTRAST) return null;
+        var text = parseHexColor(themeTextHex);
+        if (!isChromaticFill({ r: icon.r, g: icon.g, b: icon.b, a: 1 })) {
+            if (text && ratioOf(text) >= ICON_MIN_CONTRAST) return { r: text.r, g: text.g, b: text.b };
+            return Lbg > 0.18 ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+        }
+        var hsl = rgbToHsl(icon);
+        var dir = Lbg > 0.18 ? -1 : 1;
+        var c = icon;
+        for (var l = hsl.l, k = 0; k < 20 && ratioOf(c) < ICON_MIN_CONTRAST; k++) {
+            l = Math.min(0.97, Math.max(0.03, l + dir * 0.05));
+            c = hslToRgb(hsl.h, hsl.s, l);
+        }
+        return { r: c.r, g: c.g, b: c.b };
+    }
+
+    // Session 17 corpus (control text < 4.5:1 on 80 of 90 sites on the
+    // light preset: #007AFF links on #F2F2F7 are 3.6:1): the theme's link
+    // color, its hue kept, stepped in lightness away from the theme
+    // background until it reads at LINK_MIN_CONTRAST. A link color that
+    // already reads is returned as given.
+    var LINK_MIN_CONTRAST = 4.5;
+    function readableLinkColor(linkHex, bgHex, min) {
+        var link = parseHexColor(linkHex);
+        var bg = parseHexColor(bgHex);
+        if (!link || !bg) return linkHex;
+        var need = min || LINK_MIN_CONTRAST;
+        var Lbg = relativeLuminance(bg.r, bg.g, bg.b);
+        var ratioOf = function (c) { return contrastRatio(relativeLuminance(c.r, c.g, c.b), Lbg); };
+        if (ratioOf(link) >= need) return linkHex;
+        var hsl = rgbToHsl(link);
+        var dir = Lbg > 0.18 ? -1 : 1;
+        var c = link;
+        for (var l = hsl.l, k = 0; k < 40 && ratioOf(c) < need; k++) {
+            l = Math.min(0.98, Math.max(0.02, l + dir * 0.02));
+            c = hslToRgb(hsl.h, hsl.s, l);
+        }
+        var hex = function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); };
+        return '#' + hex(c.r) + hex(c.g) + hex(c.b);
+    }
+
     function isGradientBackgroundImage(value) {
         if (!value || value === 'none') return false;
         var s = String(value);
@@ -3128,6 +3360,7 @@
         parseCssRgb: parseCssRgb,
         relativeLuminance: relativeLuminance,
         contrastRatio: contrastRatio,
+        readableLinkColor: readableLinkColor,
         parseHexColor: parseHexColor,
         pickReadableAgainstBoth: pickReadableAgainstBoth,
         pickReadableAgainstSurface: pickReadableAgainstSurface,
@@ -3138,6 +3371,7 @@
         isFullViewportRect: isFullViewportRect,
         isCoveringSheetRect: isCoveringSheetRect,
         isAdNetworkHost: isAdNetworkHost,
+        isProtectedFrame: isProtectedFrame,
         CHAT_WIDGET_HOST_SUFFIXES: CHAT_WIDGET_HOST_SUFFIXES,
         isChatWidgetHost: isChatWidgetHost,
         isAmpPrivacyFrameHost: isAmpPrivacyFrameHost,
@@ -3219,6 +3453,12 @@
         isTonalStepFill: isTonalStepFill,
         themedScrimColor: themedScrimColor,
         stateControlDecision: stateControlDecision,
+        isChromaticFill: isChromaticFill,
+        isMeaningSizedRect: isMeaningSizedRect,
+        meaningFillKind: meaningFillKind,
+        meaningFillPaint: meaningFillPaint,
+        meaningTextColor: meaningTextColor,
+        iconColorFix: iconColorFix,
         isLightSlabFill: isLightSlabFill,
         recolorLightStops: recolorLightStops,
         gradientHasLightSlabStop: gradientHasLightSlabStop,

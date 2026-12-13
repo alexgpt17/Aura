@@ -135,11 +135,19 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | SW-3 | solatwestvillage.com: open the ☰ menu | Close X and the RESOURCES / RESIDENTS icons visible on the menu; the announcement banner on the theme (new Dec 1: IMG_0884, X and icons dark on dark, banner the site's light-blue gradient) | ❌ Dec 1 (S15), minor | |
 | LH-1 | landmark.homebody.com (resident portal, signed in; view only): "Local Services" with the address form showing | The form is opaque and readable; the page under it never shows through (new Dec 1, S15 build: IMG_0886, no fill, three layers of text blended) | ❌ Dec 1 (S15) | |
 | LH-2 | Same page, the "Thank you" / "Welcome!" dialogs | Each dialog opaque and readable; the backdrop covers the whole page (new Dec 1: IMG_0885, two dialogs with no fill over the form and the page; the dim covers only the middle of the screen) | ❌ Dec 1 (S15) | |
-| WD-1 | nytimes.com/games/wordle with a few guesses in (dark preset, then light) | Every guessed tile keeps a fill that shows its state: gray (not in the word), yellow (wrong spot), green (right spot), letters readable on it; also right after each new guess (the tiles flip) and after a reload (new Dec 11: IMG_0880 bare letters on the page, no tile colors; 0881 the expected look) | ❌ Dec 11 | |
-| WD-2 | Same page, the top bar | One even themed bar: no near-black boxes around ☰ or the hint / stats / help / settings icons (new Dec 11: IMG_0880) | ❌ Dec 11 | |
-| RMP-1 | ratemyprofessors.com home: type a school name, then (on a school page) a professor name | The suggestion list is a solid panel from its first frame; only its own text visible, none of the hero photo or page text through it (new Dec 11: IMG_0891, 0892, list drawn over the page) | ❌ Dec 11 | |
-| RMP-2 | ratemyprofessors.com → a professor → "Rate" (Add Rating): open the course dropdown | The options list is solid and readable over the form; the field fits the screen as it does with theming off (new Dec 11: IMG_0893, options over the form; the field runs off the right edge) | ❌ Dec 11 | |
-| RMP-3 | Same site, the "Join the RMP family" sign-up popup (view only, don't sign up or close it for the test) | Close X and the password eye visible on the popup; the carousel arrow on the popup's own fill, not a gray column; the carousel dots show as dots (new Dec 11: IMG_0894) | ❌ Dec 11 | |
+| WD-1 | nytimes.com/games/wordle with a few guesses in (dark preset, then light) | Every guessed tile keeps a fill that shows its state: gray (not in the word), yellow (wrong spot), green (right spot), letters readable on it; also right after each new guess (the tiles flip) and after a reload (new Dec 11: IMG_0880 bare letters on the page, no tile colors; 0881 the expected look). **S17:** fixed engine-wide (colors that carry meaning keep the site's fill; pale tints are toned on dark themes). Live Wordle in Playwright on dark, light and gray presets; fixture-wordle-board first-frame checks pass. Letters keep Wordle's own pairing (white on yellow is 2.5:1 on the site itself). Also check the on-screen keyboard keys keep their colors | ❌ Dec 11 | |
+| WD-2 | nytimes.com/games/wordle, the top bar | One even themed bar: no near-black boxes around ☰ or the hint / stats / help / settings icons (new Dec 11: IMG_0880; still Dec 13: IMG_0926 on S17) | ❌ Dec 13 | |
+| RMP-1 | ratemyprofessors.com home: type a school name, then (on a school page) a professor name | The suggestion list is a solid panel from its first frame; only its own text visible, none of the hero photo or page text through it (new Dec 11: IMG_0891, 0892, list drawn over the page). **S17:** fixed: a popup that drops from a focused field is decided in the next frame while you type. Live RMP in Playwright: the list is solid within a frame; fixture-typing-popups passes | ❌ Dec 11 | |
+| RMP-2 | ratemyprofessors.com → a professor → "Rate" (Add Rating): open the course dropdown | The options list is solid and readable over the form; the field fits the screen as it does with theming off (new Dec 11: IMG_0893, options over the form; the field runs off the right edge). **S17:** the list is fixed by the same rule as RMP-1. The right-edge overflow isn't Aura's: layout is identical with theming on and off. Likely Safari zooming in on focus (font under 16 px); compare with theming off on the phone | ❌ Dec 11 | |
+| RMP-3 | Same site, the "Join the RMP family" sign-up popup (view only, don't sign up or close it for the test) | Close X and the password eye visible on the popup; the carousel arrow on the popup's own fill, not a gray column; the carousel dots show as dots (new Dec 11: IMG_0894). **S17:** dark one-color icons now get the theme text color or a readable shade of their own hue (logos kept), and dots keep their fills (meaning colors). Fixtures pass; not seen live (the popup needs a state we don't trigger) | ❌ Dec 11 | |
+| WD-3 | nytimes.com/games/wordle: the on-screen keyboard, and a typed row not yet submitted (try WWWWW) | Keys are theme shades, not Wordle's own grays: unused keys one shade, used "not in the word" keys a clearly different (darker) shade, yellow / green keys keep their hue. Every tile of a typed row looks the same, during and after the "pop" as each letter lands. Submitted rows: green and yellow show, absent tiles themed (as on S17) (new Dec 13: IMG_0926/0930 keys keep #818384 and dark gray; IMG_0931 middle W and IMG_0929 fourth tile lighter than their row) | ❌ Dec 13 | |
+| WD-4 | nytimes.com/games/wordle: tap ☰ | The NYT Games drawer is solid from its first frame: the promo, "NEWS" and the game links on a fill, none of the board or keyboard showing through (new Dec 13: IMG_0927, drawn straight over the board) | ❌ Dec 13 | |
+| WD-5 | nytimes.com/games/wordle: type a word that isn't a word (e.g. CRIVE) and press ENTER | The "Not in word list" toast is a solid box with readable text over the tiles (new Dec 13: IMG_0928/0929, text sits on the tiles) | ❌ Dec 13 | |
+| AMZ-7 | amazon.com cold load: search results, a product page (dark preset) | The first screen's text is themed with its cards: no dark Amazon text on themed dark cards for ~2 s. Status text (green "Arrives before Christmas") keeps a readable green (new Dec 13: IMG_0918 dark text, IMG_0919 themed ~2 s later, green turned white) | ❌ Dec 13 | |
+| RD-1 | reddit.com feed, scroll (view only, never vote) | Vote up / down arrows look the same on every post and every load: no lighter circles behind some arrows and not others (new Dec 13: IMG_0922 and 0923 circles, IMG_0920 none) | ❌ Dec 13 | |
+| OAS-1 | oasis.ucdavis.edu (signed in, the user's own; view only) Academic Record | The "Totals" panel header and the nav tabs are themed (or keep a light fill with dark text): every label readable, none light-on-light (new Dec 13: IMG_0924 vs off IMG_0925; light blue gradient header with light text, light yellow tabs with salmon text). Never record the page's content |  ❌ Dec 13 | |
+| CSP-1 | mastodon.social/explore (dark preset, then light): the page itself, then type "cat" into search (don't search) | The page is themed (not the site's own colors) and the suggestion box is solid, the trending list not readable through it (new S17 corpus: the box was see-through in the harness, where the site's Content-Security-Policy blocks Aura's styles). **S17:** Aura's colors are set on the page root when its styles are blocked; live in Playwright the box is solid; fixture-csp-tokens passes. Unknown on Safari whether the styles are blocked at all: tell me if the page looks unthemed | | |
+| CORP-1 | Corpus sites Aura changed in S17 (dark preset): tumblr.com search (3 letters), airbnb.com / booking.com / homedepot.com / target.com / weather.com load and ☰, khanacademy.org ☰, amazon.com long result list scrolled | No text drawn over other text; menus and suggestion lists solid; Amazon's red deal badges stay red after scrolling. **S17:** corpus text over text 91 → 24 on these sites (backstop); Amazon badges after scrolling 72 → 99–104 of 133 (harness) | | |
 
 ## Phone check after Session 12 (purple and one dark preset; one light preset where noted)
 1. **Gmail** (`mail.google.com`, mobile web): GM-1 (☰ menu account selector; open an email: "Primary" back button), GM-2 (☰ menu bottom strip and second selector), GM-3 (email → Details → "To:"), GM-4 (scroll the menu and the inbox up and down: banner and toolbar stay opaque).
@@ -318,3 +326,46 @@ Plain-language: what to open, what to do, what passes. "Slab" = a bright white o
 **6. Quick regression pass** (things this build touches): Amazon ☰ open / close / reopen (AM-6), Google and Walmart popups and cookie sheets, any site's bottom bar with small buttons (should now be solid like the rest of the bar).
 
 **7. Still untested** (carried): CG-6 (after release), SY-1 Sony fields and other dropdowns, AM-5 "See options", the Session 13 list, the Best Buy list (Session 13b), G-9/G-11, KR-1, X-20 on Amazon.
+
+## Phone check after Session 17 (one build; a dark preset, then the light preset; the gray preset for Wordle; theming off where it says so)
+**1. Wordle (WD-1).** nytimes.com/games/wordle, a dark preset. Play two or three guesses (or open a game already in progress).
+- Passes: every guessed tile shows its color: gray (not in the word), yellow (wrong spot), green (right spot), with its letter readable. Watch a row as it flips: each tile shows its color as it turns over, never a bare letter on the page.
+- Reload the page: the guessed rows come back already colored.
+- The on-screen keyboard: used keys show gray / yellow / green too, and unused keys are still visible as keys.
+- Then the light preset, then the gray preset (its background is Wordle's own gray: the "not in the word" tiles and keys must still stand out).
+- Expected and on purpose: the letters keep Wordle's own white on yellow / green, which is a bit low in contrast on the site itself too.
+- Known, not fixed (WD-2): the ☰ and icon boxes in the top bar may still be near-black boxes.
+- If it fails: a screenshot, and one with theming off.
+
+**2. RateMyProfessors dropdowns (RMP-1, RMP-2).** ratemyprofessors.com, a dark preset.
+- Type a school name into the home page search, slowly, a letter at a time. Passes: the suggestion list is a solid panel from the moment it appears; you never see the hero photo or the page's text through it, even while you type.
+- Open a school, type a professor name: the same.
+- On a professor's page, tap "Rate" and open the course dropdown (don't submit anything). Passes: the options list is solid and readable over the form.
+- The course field running off the right edge: please compare with theming off. If it does the same with theming off, it's Safari zooming in, not Aura.
+
+**3. RMP sign-up popup (RMP-3).** If the "Join the RMP family" popup shows by itself (don't sign up or close it for the test): the close X and the password eye are visible, and the carousel dots show as dots with the current one standing out.
+
+**4. Light preset: link colors.** Any site with blue links (Wikipedia, GitHub, Google results) on the light preset. Links are now a slightly deeper blue so they read clearly on the light background. Passes: links are easy to read and still clearly blue. Tell me if the color looks wrong to you.
+
+**5. Colors that mean something.** Browse a few sites with badges, tags, status labels, colored buttons or calendars (Amazon deal badges, GitHub labels, a weather site's alerts, any calendar). Passes: they keep their colors, with readable text. Note anything that lost its color, or any colored box that shouldn't be there.
+
+**6. Dark icons.** On a dark preset, icons in menus and popups (Sol's ☰ menu X and RESOURCES / RESIDENTS icons, close buttons, search icons, password eyes) are visible. Logos keep their colors.
+
+**7. Quick regression pass.** Walmart: the "Español" / language popup on the light preset (readable dark text on a light card). GitHub: a repo page's tab bar (Code, Issues, Pull requests) shows its icons as with theming off. Amazon ☰ open / close / reopen. Sol's VIP popup (still solid). Gmail on the dark preset (as before).
+
+**8. Settings fixes (from the code audit).**
+- In the app, set a site's theme (or turn Aura off for it) by typing the plain domain, e.g. "wikipedia.org". Passes: it now applies on en.m.wikipedia.org and www. too.
+- A checkout or sign-in page with a card field or a captcha box (if you happen to hit one; don't pay or submit): the card field and captcha look like they do with theming off.
+- Any site that used to look zoomed out or cut off with Aura on: it should now look the same as with theming off.
+
+**9. Mastodon (CSP-1), a dark preset, then the light preset.** mastodon.social/explore. This site blocks styles it didn't write itself, and I can't tell from the computer whether Safari lets Aura's styles through there.
+- First: does the page look themed at all (the theme's background and text), or like the site with theming off? Please tell me either way, with a screenshot. It decides a fix for Session 18.
+- Tap the search box and type "cat" (don't search). Passes: the suggestion box under the field is solid; you can't read the trending list through it.
+
+**10. Sites the corpus says Aura changed (quick look, a dark preset; nothing to sign into or submit).**
+- tumblr.com: search box, type 3 letters: the suggestions are solid, nothing shows through.
+- airbnb.com, booking.com, homedepot.com, target.com, weather.com: on load and with the ☰ menu open, no text drawn over other text.
+- khanacademy.org: ☰ menu solid.
+- amazon.com search results: scroll down a long list; the red deal badges keep their red (they may turn red a moment after you stop scrolling).
+
+**11. Still untested** (carried): WD-2, CG-6, SY-1 and other dropdowns, AM-5, the Session 13 list, the Best Buy list, G-9/G-11, KR-1, X-20 on Amazon.

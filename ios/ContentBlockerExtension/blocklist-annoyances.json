@@ -95,7 +95,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": ".sp-message-container:not(html):not(body), [id^='sp_message_container']:not(html):not(body), #sp-cc:not(html):not(body), .message-component:not(html):not(body)"
+      "selector": ".sp-message-container:not(html):not(body), [id^='sp_message_container']:not(html):not(body), #sp-cc:not(html):not(body)"
     }
   },
   {
@@ -104,7 +104,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='paywall']:not(html):not(body), [id*='paywall']:not(html):not(body), [class*='subscribe-wall']:not(html):not(body), [class*='meter-']:not(html):not(body), [class*='piano-']:not(html):not(body), [id*='piano-']:not(html):not(body)"
+      "selector": "[class*='paywall']:not(html):not(body), [id*='paywall']:not(html):not(body), [class*='subscribe-wall']:not(html):not(body), [id*='piano-']:not(html):not(body)"
     }
   },
   {
@@ -122,7 +122,7 @@
     },
     "action": {
       "type": "css-display-none",
-      "selector": "[class*='overlay-modal']:not(html):not(body), [class*='popup-overlay']:not(html):not(body), [class*='modal-overlay'][class*='cookie']:not(html):not(body), [class*='modal-overlay'][class*='consent']:not(html):not(body)"
+      "selector": "[class*='modal-overlay'][class*='cookie']:not(html):not(body), [class*='modal-overlay'][class*='consent']:not(html):not(body)"
     }
   },
   {

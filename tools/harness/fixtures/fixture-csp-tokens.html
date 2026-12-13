@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore</title>
+<!--
+  Session 17 corpus, CSP-1: mastodon.social sends
+  `style-src 'self' … 'nonce-…'`, which blocks any <style> element without
+  the nonce, Aura's core sheet included (in the harness, which injects the
+  engine into the page; unverified on Safari). With no sheet the theme
+  tokens are undefined, so the typing-popup path's inline
+  `background-color: var(--aura-overlay) !important` on the search popout
+  resolved to nothing: the popout (the site's own dark fill) went
+  see-through over the trends list. S16 never painted it, so it kept its
+  fill. Served with a CSP header (sites.js `headers`); the page's own
+  styles carry the nonce. The check reads the popout's fill 1.5 s after
+  typing 3 letters.
+-->
+<style nonce="aura17">
+  html, body { margin: 0; background: #191b22; color: #fff; font: 16px -apple-system, system-ui, sans-serif; }
+  .search { position: relative; margin: 12px; }
+  .search input { width: 100%; box-sizing: border-box; height: 44px; border: 0; border-radius: 4px; padding: 0 12px; font-size: 16px; background: #0f1015; color: #fff; }
+  .search__popout { position: absolute; top: 48px; left: 0; right: 0; z-index: 2; background-color: #15151e; border-radius: 4px; padding: 8px 0; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+  .search__popout h4 { margin: 4px 12px; font-size: 13px; color: #9baec8; }
+  .search__popout button { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; background: none; color: #fff; font-size: 15px; }
+  .trends div { padding: 14px 12px; border-bottom: 1px solid #393f4f; }
+</style>
+</head>
+<body>
+<form class="search" onsubmit="return false"><input id="q" type="search" placeholder="Search" autocomplete="off"></form>
+<div class="trends">
+  <div>#caturday · 1,204 people talking</div>
+  <div>#photography · 812 people talking</div>
+  <div>#music · 640 people talking</div>
+  <div>#books · 433 people talking</div>
+  <div>#gardening · 301 people talking</div>
+  <div>#science · 288 people talking</div>
+</div>
+<script>
+  window.__csp = {
+    clear: function () {
+      var p = document.querySelector('.search__popout');
+      if (!p) return 99;
+      var m = getComputedStyle(p).backgroundColor.match(/rgba?\(([^)]+)\)/);
+      if (!m) return 1;
+      var v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+      return (v.length > 3 ? v[3] : 1) < 0.9 ? 1 : 0;
+    }
+  };
+  var q = document.getElementById('q');
+  q.addEventListener('input', function () {
+    var p = document.querySelector('.search__popout');
+    if (!p) {
+      p = document.createElement('div');
+      p.className = 'search__popout';
+      q.parentNode.appendChild(p);
+    }
+    var t = q.value;
+    p.innerHTML = '<h4>Recent searches</h4><button>#' + t + 'urday</button><button>@' + t + '@mastodon.social</button><button>Posts with "' + t + '"</button>';
+  });
+</script>
+</body>
+</html>
