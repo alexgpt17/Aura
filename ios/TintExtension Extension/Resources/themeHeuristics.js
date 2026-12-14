@@ -3011,16 +3011,52 @@
             return { mode: 'tone', bg: toned };
         }
         if (info.split) return { mode: 'keep' };
-        var page = info.pageFill && info.pageFill.a >= 0.5 ? info.pageFill : { r: 255, g: 255, b: 255, a: 1 };
-        var t = Math.abs(lightnessStar(info.fill) - lightnessStar(page)) / 100;
-        t = Math.min(1, Math.max(MEANING_REMAP_MIN_MIX, t));
-        var bg = mixRgb(themeBg, themeText, t);
-        // A neutral that sat right on the page color still stands apart.
-        while (!fillStandsApart(bg, themeBg) && t < 0.5) {
+        var shade = neutralStateShade({ fill: info.fill, under: info.pageFill, themedUnder: themeBg, themeText: themeText });
+        // A neutral that sat on the page's own color (Wordle's typed tile,
+        // #121213 on #121213) shows the theme as the page did (S18, WD-3).
+        if (!shade) return { mode: 'page' };
+        return { mode: 'remap', bg: shade };
+    }
+    /**
+     * Theme first (Session 18, WD-2 / WD-3 / RD-1): the theme shade for a
+     * neutral fill (gray, near-black) that marks a state or a control:
+     * theme text mixed into what it sits on as themed, as far as the fill
+     * was from what it sat on as authored (CIE L* distance), at least
+     * NEUTRAL_SHADE_MIN_MIX and standing apart. So the same site gray on
+     * the same surface always maps to the same shade, states keep their
+     * order from the surface, and two states that differed stay apart.
+     * null: the fill sat on its surface's own color (under
+     * NEUTRAL_SAME_L L*): it shows the themed surface (Wordle's #121212
+     * header boxes, a vote button the pill's own gray).
+     * @param {{ fill, under?: rgb|null (null: white), themedUnder: rgb, themeText: rgb }} info
+     */
+    var NEUTRAL_SAME_L = 3;
+    var NEUTRAL_SHADE_MIN_MIX = MEANING_REMAP_MIN_MIX;
+    // Inside the slab lines of fillAgainstTheme (0.45 / 0.2), with margin.
+    var NEUTRAL_SHADE_MAX_LUM = 0.3;
+    var NEUTRAL_SHADE_MIN_LUM = 0.24;
+    function neutralStateShade(info) {
+        if (!info || !info.fill || !info.themedUnder || !info.themeText) return null;
+        var under = info.under && info.under.a >= 0.5 ? info.under : { r: 255, g: 255, b: 255, a: 1 };
+        var dL = Math.abs(lightnessStar(info.fill) - lightnessStar(under));
+        if (dL < NEUTRAL_SAME_L) return null;
+        var t = Math.min(1, Math.max(NEUTRAL_SHADE_MIN_MIX, dL / 100));
+        var bg = mixRgb(info.themedUnder, info.themeText, t);
+        while (!fillStandsApart(bg, info.themedUnder) && t < 0.5) {
             t += 0.04;
-            bg = mixRgb(themeBg, themeText, t);
+            bg = mixRgb(info.themedUnder, info.themeText, t);
         }
-        return { mode: 'remap', bg: bg };
+        // Never a slab against the theme (a black CTA on a white page went
+        // all the way to the theme text, a white button on a dark theme:
+        // Depop's "Buy"): the mix backs off just below the slab line, in
+        // small steps so the far states never read nearer than the near.
+        var darkSurface = relativeLuminance(info.themedUnder.r, info.themedUnder.g, info.themedUnder.b) < 0.5;
+        var slab = function (c) { var L = relativeLuminance(c.r, c.g, c.b); return darkSurface ? L > NEUTRAL_SHADE_MAX_LUM : L < NEUTRAL_SHADE_MIN_LUM; };
+        while (slab(bg) && t > NEUTRAL_SHADE_MIN_MIX) {
+            t -= 0.01;
+            bg = mixRgb(info.themedUnder, info.themeText, t);
+        }
+        return bg;
     }
     /**
      * The text color to write on a meaning fill, or null to leave the
@@ -3073,6 +3109,30 @@
             c = hslToRgb(hsl.h, hsl.s, l);
         }
         return { r: c.r, g: c.g, b: c.b };
+    }
+
+    // Session 18 (Dec 13, Amazon's green "Arrives before Christmas"
+    // turning white): text whose color shows a status (a saturated green
+    // or red) keeps its hue at a readable lightness, stepped away from
+    // the background until it reads at 4.5:1. null: not a status color,
+    // or no step reads.
+    var STATUS_TEXT_MIN_SATURATION = 0.4;
+    var STATUS_TEXT_MIN = 4.5;
+    function statusTextColor(fg, bg) {
+        if (!fg || !bg || fg.a < 0.5 || !isChromaticFill({ r: fg.r, g: fg.g, b: fg.b, a: 1 })) return null;
+        var hsl = rgbToHsl(fg);
+        var green = hsl.h >= 85 && hsl.h <= 165;
+        var red = hsl.h >= 345 || hsl.h <= 12;
+        if (!(green || red) || hsl.s < STATUS_TEXT_MIN_SATURATION) return null;
+        var Lbg = relativeLuminance(bg.r, bg.g, bg.b);
+        var dir = Lbg > 0.18 ? -1 : 1;
+        var c = fg;
+        for (var l = hsl.l, k = 0; k < 20; k++) {
+            if (contrastRatio(relativeLuminance(c.r, c.g, c.b), Lbg) >= STATUS_TEXT_MIN) return { r: c.r, g: c.g, b: c.b };
+            l = Math.min(0.95, Math.max(0.05, l + dir * 0.04));
+            c = hslToRgb(hsl.h, hsl.s, l);
+        }
+        return null;
     }
 
     // Session 17 corpus (control text < 4.5:1 on 80 of 90 sites on the
@@ -3458,8 +3518,11 @@
         meaningFillKind: meaningFillKind,
         meaningFillPaint: meaningFillPaint,
         meaningTextColor: meaningTextColor,
+        neutralStateShade: neutralStateShade,
+        statusTextColor: statusTextColor,
         iconColorFix: iconColorFix,
         isLightSlabFill: isLightSlabFill,
+        fillAgainstTheme: fillAgainstTheme,
         recolorLightStops: recolorLightStops,
         gradientHasLightSlabStop: gradientHasLightSlabStop,
         parseWideGamutColor: parseWideGamutColor,

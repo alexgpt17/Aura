@@ -1727,6 +1727,27 @@
         try { anims = el.getAnimations ? el.getAnimations() : []; } catch (e) { return; }
         for (let i = 0; i < anims.length; i++) {
             const a = anims[i];
+            // A keyframe animation too (Session 18, WD-3: Wordle's typed
+            // tile pops in from opacity 0 over 100 ms; read in its first
+            // frame, the tile went unpainted, in some frames and not
+            // others). Its end is its last keyframe that sets the
+            // property; one that leaves the end to the element's own
+            // style (an entrance: `0% { opacity: 0 }` only) ends visible.
+            if (a.animationName && a.playState === 'running' && a.effect && a.effect.getKeyframes) {
+                let frames;
+                try { frames = a.effect.getKeyframes(); } catch (e) { continue; }
+                for (const prop in FADE_END_PROPS) {
+                    const k = FADE_END_PROPS[prop];
+                    const set = frames.filter(f => f[k] != null && f[k] !== '');
+                    if (!set.length) continue;
+                    const last = set[set.length - 1];
+                    if (last.computedOffset === 1 || last.offset === 1) {
+                        if (k === 'opacity') paint.opacity = String(last[k]);
+                        else paint.bg = String(last[k]);
+                    } else if (k === 'opacity') paint.opacity = '1';
+                }
+                continue;
+            }
             const key = a.transitionProperty && FADE_END_PROPS[a.transitionProperty];
             if (!key || a.playState !== 'running' || !a.effect || !a.effect.getKeyframes) continue;
             let frames;
@@ -3017,6 +3038,12 @@
             nominated = hangsOutOfAnchor(el, rect) || laidOverMedia(el, rect);
             if (nominated) hangingPopovers.add(el);
         }
+        // A stacked layer that is clear itself and painted by its child
+        // (Session 18, WD-4 / WD-5: Wordle's games drawer, a covering
+        // absolute <section> at z 2000 whose sliding child holds the
+        // fill; its toaster, an empty absolute box at z 1000 a toast is
+        // dropped into) is evaluated even when clear, like a hung-off one.
+        if (nominated && !hangingPopovers.has(el) && (isCoveringAbsoluteSheet(style, rect) || hangsOutOfAnchor(el, rect))) hangingPopovers.add(el);
         if (nominated && !mediaLayers.has(el) && laidOverMedia(el, rect)) mediaLayers.add(el);
         if (nominated) out.push(el);
         else if (entry) releaseLayerRoot(el, 'popover');
@@ -4163,6 +4190,16 @@
     // change that background, so the final contrast step agrees and
     // nothing changes twice.
     const FIRST_SCREEN_VH = 1.25;
+    // Set once the first pass has decided the first screen's text (Session
+    // 18, AMZ-7): work that can wait (the meaning step's per-frame path)
+    // holds off until then.
+    let firstScreenReadable = false;
+    // fillOf's mark for a descendant inside a box the meaning step owns.
+    const MEANING_BOX = { r: 0, g: 0, b: 0, a: 0 };
+    const STATUS_CONTROL_SEL = 'button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], summary, select';
+    const FIRST_SCREEN_GRID_COLS = 9;
+    const FIRST_SCREEN_GRID_ROWS = 18;
+    const FIRST_SCREEN_GRID_DEPTH = 3;
     function firstScreenContrastSteps(elements, vh) {
         if (!currentTheme || !H || !H.effectiveBackground || isActiveSplitTheme(currentTheme)) return [];
         const themeBg = H.parseHexColor && H.parseHexColor(currentTheme.background);
@@ -4171,7 +4208,36 @@
         const bottom = vh * FIRST_SCREEN_VH;
         const bgCache = new WeakMap();
         const imageCands = [];
+        const parsed = document.readyState !== 'loading';
+        const decide = el => {
+            const picked = contrastDecision(el, bgCache);
+            if (picked == null) return;
+            const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
+            if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) return;
+            if (!readsOnTranslucent(el, picked)) return;
+            writeContrastColor(el, picked);
+        };
         return [
+            // What's on screen first, by hit-testing (Session 18, AMZ-7):
+            // the rect collect below reads every element of the page (11k
+            // on Amazon's results: ~4 s at phone speed before any text was
+            // decided). A grid of points and the text-holding boxes up to
+            // FIRST_SCREEN_GRID_DEPTH above each hit: a few ms.
+            () => {
+                const vw = passViewport().vw;
+                const seen = new Set();
+                for (let gy = 0; gy < FIRST_SCREEN_GRID_ROWS; gy++) {
+                    for (let gx = 0; gx < FIRST_SCREEN_GRID_COLS; gx++) {
+                        let el = null;
+                        try { el = document.elementFromPoint((gx + 0.5) * vw / FIRST_SCREEN_GRID_COLS, (gy + 0.5) * vh / FIRST_SCREEN_GRID_ROWS); } catch (e) {}
+                        for (let d = 0; el && d < FIRST_SCREEN_GRID_DEPTH && el !== document.body; d++, el = el.parentElement) {
+                            if (seen.has(el)) break;
+                            seen.add(el);
+                            if (!isOwnNode(el) && hasOwnText(el)) safeVisit(decide, el);
+                        }
+                    }
+                }
+            },
             {
                 items: elements,
                 visit(el) {
@@ -4191,18 +4257,14 @@
             () => [{
                 items: onScreen,
                 visit(el) {
-                    const picked = contrastDecision(el, bgCache);
-                    if (picked == null) return;
-                    const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
-                    if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) return;
-                    if (!readsOnTranslucent(el, picked)) return;
-                    writeContrastColor(el, picked);
+                    decide(el);
                     // Its descendants inherit the new color: cached
                     // backgrounds stay valid, but their own decisions
                     // must read it (a style read after a write is one
                     // recalc, paid only where text was fixed).
                 },
             }],
+            () => { if (parsed) firstScreenReadable = true; },
         ];
     }
 
@@ -4429,11 +4491,23 @@
     // the added-text path; a bounded count, so a feed of cards with a
     // button each still waits for the pass.
     const FAST_BUTTON_MAX = 24;
+    const BUTTON_STATE_ATTRS = { class: 1, 'data-state': 1, 'aria-pressed': 1, 'aria-checked': 1, 'aria-selected': 1, 'aria-current': 1, 'aria-expanded': 1 };
     function settleAddedButtons(records) {
         if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping()) return;
         const buttons = [];
         for (let r = 0; r < records.length; r++) {
             const rec = records[r];
+            // A state flip on a button the step decided (Session 18:
+            // Wordle's key turning "absent", a vote turning pressed): its
+            // fill is the new state's, decided again in the same frame.
+            if (rec.type === 'attributes') {
+                const t = rec.target;
+                if (BUTTON_STATE_ATTRS[rec.attributeName] && buttonPaints.has(t) && buttons.indexOf(t) < 0) {
+                    if (buttons.length >= FAST_BUTTON_MAX) return;
+                    buttons.push(t);
+                }
+                continue;
+            }
             if (rec.type !== 'childList') continue;
             for (let n = 0; n < rec.addedNodes.length; n++) {
                 const node = rec.addedNodes[n];
@@ -4507,6 +4581,23 @@
     // only when its own classes or state change (Amazon flips classes near
     // its sticky bars all the time).
     const fixedRevealDecided = new WeakMap();
+    const STACKED_HOST_DEPTH = 3;
+    function stackedLayerHost(el, seen) {
+        for (let n = el && el.parentElement, d = 0; n && d < STACKED_HOST_DEPTH; n = n.parentElement, d++) {
+            if (n === document.body || n === document.documentElement || seen.has(n)) return null;
+            seen.add(n);
+            let cs;
+            try { cs = getComputedStyle(n); } catch (e) { return null; }
+            if (cs.position === 'fixed' || cs.position === 'sticky') return null;
+            if (cs.position !== 'absolute') continue;
+            if (!(parseInt(cs.zIndex, 10) > 0)) return null;
+            // Decided this pass with other children: its new one is judged.
+            const entry = layerRoots.get(n);
+            if (entry) entry.pass = 0;
+            return n;
+        }
+        return null;
+    }
     function settleRevealedFixedLayers(records) {
         if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
         for (let r = 0; r < records.length && fixedRevealStarts.length < FAST_FIXED_SCAN_MAX; r++) {
@@ -4531,6 +4622,13 @@
         if (!currentTheme || isUserTyping()) return;
         const seen = new Set();
         const found = [];
+        // A box dropped into a stacked absolute layer that was there
+        // already (WD-5: a toast into Wordle's empty toaster) is decided
+        // with that layer: up to STACKED_HOST_DEPTH ancestors are looked at.
+        for (let i = 0; i < starts.length && i < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; i++) {
+            const host = stackedLayerHost(starts[i], seen);
+            if (host) found.push(host);
+        }
         let level = starts;
         for (let depth = 0; depth <= 2 && level.length && seen.size < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; depth++) {
             const next = [];
@@ -4801,7 +4899,9 @@
     const backstopDecided = new WeakSet();
     let backstopGapTimer = 0;
     function scheduleBackstop() {
-        if (!BACKSTOP_ENABLED || backstopFrame || backstopGapTimer || !currentTheme || !fullPassCollected) return;
+        // After the first readable screen (AMZ-7): a pass during parsing
+        // ends long before the page's text is decided.
+        if (!BACKSTOP_ENABLED || backstopFrame || backstopGapTimer || !currentTheme || !fullPassCollected || !firstScreenReadable) return;
         const wait = backstopLastAt + backstopGap - performance.now();
         if (wait > 0) { backstopGapTimer = setTimeout(() => { backstopGapTimer = 0; scheduleBackstop(); }, wait); return; }
         backstopFrame = requestAnimationFrame(() => { backstopFrame = 0; backstopLastAt = performance.now(); safePass(runBackstop); });
@@ -5187,7 +5287,13 @@
         const themeLink = themeLinkColor(currentTheme);
         const isLink = tag === 'A' || (el.closest && el.closest('a'));
         const preferred = isLink ? themeLink : themeText;
-        const picked = H.pickReadableAgainstSurface
+        // A status hue (Amazon's green "In Stock", red "Only 2 left") is
+        // plain text; inside a control it's a brand color and is themed
+        // (Session 18: Urban Plates' green menu buttons, "Ask Target").
+        const status = !isLink && H.statusTextColor && !(el.closest && el.closest(STATUS_CONTROL_SEL))
+            ? H.statusTextColor(fg, bgParsed) : null;
+        const picked = status ? 'rgb(' + status.r + ', ' + status.g + ', ' + status.b + ')'
+            : H.pickReadableAgainstSurface
             ? H.pickReadableAgainstSurface(bgParsed, preferred, 3.0)
             : preferred;
         // Text that would be dark on a dark theme is decided against a
@@ -5418,21 +5524,21 @@
             let cs;
             try { cs = getComputedStyle(b); } catch (e) { continue; }
             const f = H.firstGradientStop(cs.backgroundImage) || H.parseCssRgb(cs.backgroundColor);
-            if (!f || f.a < 0.5) continue;
+            // A clear fill of ours (Session 18: a button that matched its
+            // pill) hides the site's: its container is probed too.
+            const ownClear = buttonPaints.has(b) && buttonPaints.get(b).bg === 'transparent';
+            if ((!f || f.a < 0.5) && !ownClear) continue;
             // A distinct fill of ours stays on while the button is
             // re-decided, so the computed fill is ours, not the site's: its
             // container is probed whatever that fill looks like (Session 8d:
             // Airbnb's #222 "Accept all", lifted by the added-node path,
             // read as standing apart on the next pass and lost its lift).
             const prevEntry = buttonPaints.get(b);
+            // A neutral fill is probed with its container whatever it
+            // looks like: theme first, its shade is measured from what it
+            // sat on (Session 18, neutralStateShade).
             if (H.fillStandsApart(f, themeBgParsed) && !(prevEntry && prevEntry.mode === 'distinct')) {
-                // Still needed for a full-width neutral strip (the
-                // surface rule asks whether it blended into its container).
                 if (!H.isNeutralFill(f)) continue;
-                const parent = b.parentElement || (b.getRootNode() && b.getRootNode().host);
-                let wide = false;
-                try { wide = !!parent && b.getBoundingClientRect().width >= 0.8 * (parent.getBoundingClientRect().width || vw); } catch (e) {}
-                if (!wide) continue;
             }
             for (let n = maskParentOf(b), d = 0; n && d < BUTTON_CONTAINER_DEPTH
                 && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) {
@@ -5443,6 +5549,21 @@
         // paint and text, then decide again (a button's fill can change).
         for (let i = 0; i < buttons.length; i++) {
             if (buttonPaints.has(buttons[i])) releaseButtonPaint(buttons[i], true);
+        }
+        // Our text color too, the contrast step's or a kept decision's
+        // (Session 18: a theme-shaded button keeps a colored label, and a
+        // pressed upvote's orange read as our black): put back before the
+        // writes below, which replace it where the decision changed.
+        const contrastLifted = [];
+        for (let i = 0; i < buttons.length; i++) {
+            const b = buttons[i];
+            const ours = buttonPaints.has(b) ? buttonFillKept.has(b) : contrastModified.has(b);
+            if (!ours || !b.style.getPropertyValue('color')) continue;
+            contrastLifted.push([b, b.style.getPropertyValue('color'), b.style.getPropertyPriority('color'),
+                b.style.getPropertyValue('-webkit-text-fill-color'), b.style.getPropertyPriority('-webkit-text-fill-color'), buttonPaints.has(b)]);
+            snapNextWrite(b);
+            b.style.removeProperty('color');
+            b.style.removeProperty('-webkit-text-fill-color');
         }
         const allPaints = readAuthoredPaint(probeList.length ? buttons.concat(probeList) : buttons, force);
         const paints = allPaints;
@@ -5467,7 +5588,9 @@
             // Or another rule repainted it (the fade-host rule, a layer
             // paint): the text is read against what shows.
             const live = H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(style.backgroundColor);
-            const stripped = !!fill && fill.a >= 0.5 && !(live && live.a >= 0.5);
+            // Our own fill kept on while re-deciding (a clear one, Session
+            // 18: a button that matched its pill) isn't a strip.
+            const stripped = !buttonFillKept.has(b) && !!fill && fill.a >= 0.5 && !(live && live.a >= 0.5);
             const repainted = !stripped && !buttonFillKept.has(b) && !!fill && fill.a >= 0.5 && !!live && H.fillContrast(live, fill) >= 1.5;
             // The container as themed now: the nearest ancestor that paints.
             const chain = [];
@@ -5478,12 +5601,19 @@
             // A dark gray on a dark theme can be a tonal step of a container
             // Aura re-themed (Session 11, CG-1b): its container is read too.
             const tonal = !!(H.isTonalStepFill && H.isTonalStepFill(fill, currentTheme.background || '#121212'));
-            if (fill && fill.a >= 0.5 && (stripped || surfaceShape || tonal || !H.fillStandsApart(fill, themeBgParsed))) {
+            const keptApart = !stripped && !surfaceShape && !tonal && !!fill && H.fillStandsApart(fill, themeBgParsed);
+            if (fill && fill.a >= 0.5 && (!keptApart || H.isNeutralFill(fill))) {
                 for (let n = maskParentOf(b), d = 0; n && d < BUTTON_CONTAINER_DEPTH
                     && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) {
                     chain.push(n);
                 }
                 themed = themedPaintFrom(chain, 0);
+                // A container still a neutral slab against the theme isn't
+                // themed yet (Session 18: a shadow root's pass runs before
+                // its host's light DOM, Reddit's white post under its
+                // share and Join buttons): the theme is what it will show.
+                const t = themed ? H.parseCssRgb(themed) : null;
+                if (t && H.isNeutralFill(t) && H.fillAgainstTheme(t, currentTheme.background || '#121212')) themed = '';
             }
             const themedParsed = themed ? H.parseCssRgb(themed) : themeBgParsed;
             // The authored container only matters for a fill that now
@@ -5491,11 +5621,11 @@
             // surface: only those chains are probed (deduplicated: the
             // buttons of one shadow root share most of their ancestors).
             const needsContainer = !!fill && fill.a >= 0.5 && (surfaceShape || tonal || !H.fillStandsApart(fill, themedParsed));
-            seen.push({ b, i, style, rect, pw, fill, stripped, repainted, live, chain: needsContainer ? chain : [], themed, themedParsed });
+            seen.push({ b, i, style, rect, pw, fill, stripped, repainted, live, chain: needsContainer ? chain : [], fullChain: chain, themed, themedParsed });
         }
         const decisions = [];
         for (let s = 0; s < seen.length; s++) {
-            const { b, i, style, rect, pw, fill: shownFill, stripped, repainted, live, chain, themed, themedParsed } = seen[s];
+            const { b, i, style, rect, pw, fill: shownFill, stripped, repainted, live, chain, fullChain, themed, themedParsed } = seen[s];
             // The container as authored: the nearest ancestor that painted.
             let container = null;
             for (let j = 0; j < chain.length && !container; j++) {
@@ -5555,6 +5685,43 @@
                 d = { mode: 'distinct', color: H.pickReadableAgainstSurface(distinctFill, themeText, 4.5) };
                 if (slabSrcImg && slabSrcImg !== 'none') slabImg = H.recolorLightStops(slabSrcImg, distinctFill, currentTheme.background || '#121212');
             }
+            // Theme first (Session 18, WD-2 / WD-3 / RD-1): a neutral
+            // fill that would stay as the site's own gray (Wordle's
+            // #818384 keys and #3a3a3c used keys, its #121212 header
+            // boxes) takes the theme shade as far from what it sits on as
+            // it was (neutralStateShade), its text picked against that;
+            // one that sat on its container's own color goes clear and
+            // shows the themed container, so a button never stands out
+            // from a pill it matched (Reddit's vote buttons).
+            if ((d.mode === 'none' || d.mode === 'text') && !stripped && !repainted && !slabImg && textParsed && !isActiveSplitTheme(currentTheme)) {
+                const own = H.parseCssRgb(paints[i] && paints[i].bg);
+                const ownImg = paints[i] && paints[i].img;
+                if (own && own.a >= 0.99 && (!ownImg || ownImg === 'none') && H.isNeutralFill(own)) {
+                    let under = null;
+                    for (let j = 0; j < fullChain.length && !under; j++) {
+                        const p = chainPaints[probeIndex.get(fullChain[j])];
+                        const c = H.parseCssRgb(p && p.bg);
+                        if (c && c.a >= 0.5) under = c;
+                    }
+                    if (!under) under = authoredPageFill();
+                    const themedUnder = themedParsed || themeBgParsed;
+                    const shade = H.neutralStateShade({ fill: own, under, themedUnder, themeText: textParsed });
+                    distinctFill = shade || themedUnder;
+                    // A colored label keeps its hue (a pressed upvote's
+                    // orange), its lightness stepped to read at 4.5:1 on the
+                    // new shade (Urban Plates' green "Plates" read 4.1:1).
+                    const ownText = H.parseCssRgb(style.color);
+                    const hex = c => '#' + [c.r, c.g, c.b].map(v => ('0' + Math.round(v).toString(16)).slice(-2)).join('');
+                    const hued = ownText && ownText.a >= 0.5 && !H.isNeutralFill(ownText) && H.readableLinkColor
+                        ? H.readableLinkColor(hex(ownText), hex(distinctFill), 4.5) : null;
+                    const keepText = hued && !H.hasPoorContrast(H.parseHexColor(hued), distinctFill, 4.5) ? hued : null;
+                    // Clear shows what it sits on; a positioned button can sit
+                    // over other content (Airbnb's card buttons over a
+                    // title), so it takes that fill instead, never see-through.
+                    const lifted = style.position === 'absolute' || style.position === 'fixed' || style.position === 'sticky';
+                    d = { mode: 'distinct', color: keepText || H.pickReadableAgainstSurface(distinctFill, themeText, 4.5), bgOverride: shade || lifted ? '' : 'transparent' };
+                }
+            }
             if (d.mode === 'none') {
                 if (buttonFillKept.has(b)) releaseButtonPaint(b);
                 // The fill and text stay, but a band inside can still fight
@@ -5566,7 +5733,7 @@
                 continue;
             }
             // Written as rgb(): the other passes parse what they read back.
-            if (d.mode === 'distinct') d.bg = 'rgb(' + distinctFill.r + ', ' + distinctFill.g + ', ' + distinctFill.b + ')';
+            if (d.mode === 'distinct') d.bg = d.bgOverride || 'rgb(' + distinctFill.r + ', ' + distinctFill.g + ', ' + distinctFill.b + ')';
             if (slabImg) d.img = slabImg;
             const prev = buttonPaints.get(b);
             if (prev && prev.mode === 'distinct' && buttonFillKept.has(b)) {
@@ -5589,18 +5756,53 @@
             const themedFill = d.mode === 'surface' || d.mode === 'distinct';
             const authoredFill = H.firstGradientStop(style.backgroundImage) || H.parseCssRgb(paints[i] && paints[i].bg);
             const inner = b.querySelectorAll('*');
+            // A descendant on its own fill (a blue badge in a gray button)
+            // is read against that fill, not the button's; one in a box
+            // the meaning step decides (still stripped when this runs
+            // first) is left to it, which decides the text on its fill
+            // (Session 18: Best Buy's white badge text went black on its
+            // blue, in some runs).
+            const ownFill = new Map();
+            const fillOf = n => {
+                if (!n || n === b) return null;
+                if (ownFill.has(n)) return ownFill.get(n);
+                let f = null;
+                try { f = H.parseCssRgb(getComputedStyle(n).backgroundColor); } catch (e) {}
+                let meaning = false;
+                if (!(f && f.a >= 0.5) && MEANING_TAGS[n.tagName]) {
+                    const box = meaningBox(n);
+                    meaning = !!box && H.isMeaningSizedRect(box[0], box[1], passViewport().vw);
+                }
+                const out = f && f.a >= 0.5 ? f : meaning ? MEANING_BOX : fillOf(n.parentElement);
+                ownFill.set(n, out);
+                return out;
+            };
             for (let k = 0, n = 0; k < inner.length && n < BUTTON_MAX_DESCENDANTS; k++) {
                 if (inner[k] instanceof SVGElement) continue;
                 n++;
                 let c = null;
                 try { c = H.parseCssRgb(getComputedStyle(inner[k]).color); } catch (e) {}
-                if (!c || !fill || H.hasPoorContrast(c, fill, 3.0)) els.push(inner[k]);
+                // Its own fill, else what it sits on (an ancestor of it that
+                // is a meaning box hands it to the meaning step).
+                let own = null;
+                try { own = H.parseCssRgb(getComputedStyle(inner[k]).backgroundColor); } catch (e) {}
+                const under = (own && own.a >= 0.5 ? own : fillOf(inner[k].parentElement)) || fill;
+                if (under === MEANING_BOX) continue;
+                if (!c || !under || H.hasPoorContrast(c, under, 3.0)) els.push(inner[k]);
             }
             const label = H.parseCssRgb(d.color) || H.parseHexColor(d.color) || textParsed;
             if (authoredFill && fill && label) layers.push(...controlLayersFor(b, rect, fill, authoredFill, label, themedFill));
             decisions.push(b, d, els, layers);
         }
         // Writes after all reads (one style recalc).
+        for (let i = 0; i < contrastLifted.length; i++) {
+            const [b, c, cp, f, fp, held] = contrastLifted[i];
+            // A decision of ours released above (a key flipped to green)
+            // takes its color with it.
+            if (held && !buttonPaints.has(b)) continue;
+            b.style.setProperty('color', c, cp);
+            if (f) b.style.setProperty('-webkit-text-fill-color', f, fp);
+        }
         for (let i = 0; i < decisions.length; i += 4) {
             const b = decisions[i];
             const d = decisions[i + 1];
@@ -5691,7 +5893,16 @@
             if (cs.position !== 'absolute') continue;
             const layer = controlFillLayer(inner[k], cs, rect);
             if (!layer || !(themedFill || H.hasPoorContrast(label, layer, 3.0))) continue;
-            const shade = distinctButtonFill(fill, label, H.fillContrast(layer, authoredFill));
+            const apart = H.fillContrast(layer, authoredFill);
+            let shade = distinctButtonFill(fill, label, apart);
+            // The label reads over the layer too (Session 18: a progress
+            // bar on a theme-shaded chapter button took the label to
+            // 3.6:1): if stepping toward the label costs it, step away.
+            if (shade && H.hasPoorContrast(label, shade, 4.5)) {
+                const away = H.relativeLuminance(label.r, label.g, label.b) > 0.5 ? { r: 0, g: 0, b: 0, a: 1 } : { r: 255, g: 255, b: 255, a: 1 };
+                const alt = distinctButtonFill(fill, away, apart);
+                if (alt && !H.hasPoorContrast(label, alt, 4.5)) shade = alt;
+            }
             if (shade) out.push([inner[k], 'rgb(' + shade.r + ', ' + shade.g + ', ' + shade.b + ')']);
         }
         return out;
@@ -6183,9 +6394,13 @@
             }
         } catch (e) {}
     }
+    // stateKey -> decision, for the theme in force (cleared with it).
+    const meaningStateDecisions = new Map();
+    const MEANING_STATE_KEYS_MAX = 400;
     function revertMeaningPaints() {
         Array.from(meaningPaints.keys()).forEach(releaseMeaningPaint);
         meaningPaints.clear();
+        meaningStateDecisions.clear();
     }
     // Decides `els` (candidates by meaningCandidate) in one probe batch
     // with their peers. Returns the elements it painted.
@@ -6228,11 +6443,22 @@
             if (!box) continue;
             const key = meaningFillKey(paint);
             const sig = meaningSignature(el);
-            const peerDistinct = peerLists[i].some(p => index.has(p) && meaningFillKey(paints[index.get(p)]) !== key && meaningSignature(p) !== sig);
-            const kind = H.meaningFillKind({ fill, sized: H.isMeaningSizedRect(box[0], box[1], vwNow), peerDistinct });
-            if (!kind) continue;
-            const decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, split });
-            if (!decision) continue;
+            // Same component, same state, same authored fill: the same
+            // paint every time, whichever peers happen to be around
+            // (Session 18, WD-3: one tile of a typed row lighter than the
+            // others).
+            const stateKey = el.tagName + '|' + meaningBaseClasses(el) + '|' + sig + '|' + key;
+            let decision = meaningStateDecisions.get(stateKey);
+            if (!decision) {
+                const peerDistinct = peerLists[i].some(p => index.has(p) && meaningFillKey(paints[index.get(p)]) !== key && meaningSignature(p) !== sig);
+                const kind = H.meaningFillKind({ fill, sized: H.isMeaningSizedRect(box[0], box[1], vwNow), peerDistinct });
+                if (!kind) continue;
+                decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, split });
+                if (!decision) continue;
+                if (meaningStateDecisions.size < MEANING_STATE_KEYS_MAX) meaningStateDecisions.set(stateKey, decision);
+            }
+            // Sat on the page's own color: the theme shows, as the page did.
+            if (decision.mode === 'page') continue;
             const rec = { mode: decision.mode, prev: null, text: false };
             el.setAttribute('data-aura-keep', '');
             let bg = fill;
@@ -6335,7 +6561,13 @@
     let meaningStarts = [];
     let meaningFrame = 0;
     function settleMeaningChanges(records) {
-        if (!fullPassCollected || !currentTheme || !H || !H.meaningFillKind) return;
+        // Until the first screen's text is decided (AMZ-7: on Amazon's
+        // results this path ran a 571 ms frame task at 4x CPU mid first
+        // pass), the pass's own meaning step covers what it collected; the
+        // rest of a long page is decided as a scroll brings it near
+        // (settleMeaningOnScroll). Holding these records instead cost
+        // Amazon's results 2 s of meaning frames (Session 18 A/B).
+        if (!fullPassCollected || !firstScreenReadable || !currentTheme || !H || !H.meaningFillKind) return;
         for (let r = 0; r < records.length && meaningStarts.length < MEANING_FAST_MAX * 4; r++) {
             const rec = records[r];
             if (rec.type === 'attributes') {
@@ -7076,11 +7308,14 @@
     const bgImagePaints = new Map();     // element -> { saved: [value, priority], wrote }
     const bgImageStats = new Map();      // url -> 'pending' | { flat: bool } | null (unreadable)
     const bgImageWaiting = new Map();    // url -> Set of elements
-    const BG_IMAGE_MAX_PER_PASS = 12;
+    const BG_IMAGE_MAX_PER_PASS = 24;
     const BG_IMAGE_MIN_TEXT = 20;
     const BG_IMAGE_FLAT_MAX_SD = 14;
     const BG_IMAGE_SCRIM = 'linear-gradient(color-mix(in srgb, var(--aura-bg) 62%, transparent), color-mix(in srgb, var(--aura-bg) 62%, transparent))';
-    const URL_IN_BG_RE = /url\(\s*["']?([^"')]+)["']?\s*\)/i;
+    // A quoted url keeps everything inside its quotes (a data: SVG holds
+    // quotes of the other kind: xmlns='...').
+    const URL_IN_BG_RE = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/i;
+    const urlInBg = m => m[1] || m[2] || m[3];
 
     // Image fills of bars and controls (Session 12, GM-1, GM-2), decided
     // by the same sampling: a small raster tile repeated across a bar
@@ -7098,6 +7333,8 @@
     const IMAGE_TILE_MAX_PX = 64;
     const IMAGE_FILL_MIN_WIDTH = 40;
     const IMAGE_FILL_MIN_HEIGHT = 16;
+    const IMAGE_LABEL_MAX_TEXT = 120;
+    const IMAGE_LABEL_MAX_HEIGHT = 120;
 
     function visitBackgroundImageElement(el, vh, vw, out) {
         if (out.length >= BG_IMAGE_MAX_PER_PASS) return;
@@ -7121,9 +7358,19 @@
             out.push([el, img]);
             return;
         }
-        if (rect.width < vw * 0.5 || rect.height < 80) return;
         let text = 0;
         try { text = String(el.textContent || '').trim().length; } catch (e) {}
+        // A small box holding a label (Session 18, OAS-1: "sliding door"
+        // tabs, a link and its span each carrying a light tab image; a
+        // panel header's image gradient): its text is themed, light on a
+        // dark theme, so a light flat image stays a light slab under it.
+        if (text >= 1 && text <= IMAGE_LABEL_MAX_TEXT && rect.width >= IMAGE_FILL_MIN_WIDTH / 2 && rect.height >= IMAGE_FILL_MIN_HEIGHT
+            && rect.height <= IMAGE_LABEL_MAX_HEIGHT && rect.width * rect.height <= vw * vh * 0.25) {
+            imageFillKinds.set(el, 'label');
+            out.push([el, img]);
+            return;
+        }
+        if (rect.width < vw * 0.5 || rect.height < 80) return;
         if (text < BG_IMAGE_MIN_TEXT) return;
         imageFillKinds.delete(el);
         out.push([el, img]);
@@ -7228,6 +7475,9 @@
                 try { brec.wrote = getComputedStyle(el).borderImageSource; } catch (e) {}
                 return;
             }
+            // A label's image goes only when it is light and flat (a
+            // sprite sheet or an icon varies).
+            if (kind === 'label' && !(light && stats.flat)) return;
             if (!light && !(stats && stats.flat)) return;
         }
         let rec = bgImagePaints.get(el);
@@ -7249,7 +7499,7 @@
             const m = URL_IN_BG_RE.exec(img);
             if (!m) continue;
             let url;
-            try { url = new URL(m[1], document.baseURI).href; } catch (e) { continue; }
+            try { url = new URL(urlInBg(m), document.baseURI).href; } catch (e) { continue; }
             const stats = bgImageStats.get(url);
             if (stats === undefined || stats === 'pending') {
                 if (!bgImageWaiting.has(url)) bgImageWaiting.set(url, new Set());
@@ -8160,6 +8410,7 @@
         // the first screen (Airbnb's cookie sheet: element 5000 of 5341).
         // The collect step is one rect read per element.
         if (!skipContrast) steps.push(...firstScreenContrastSteps(elements, vh));
+        else firstScreenReadable = true;
         for (let i = 0; i < elements.length; i++) {
             const el = elements[i];
             if (el.shadowRoot) steps.push(() => shadowRootSteps(el));

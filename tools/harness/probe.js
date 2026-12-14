@@ -590,7 +590,11 @@
     // crossing shadow hosts). Low = contrast under 3:1. settledMs = the last
     // sample with more low elements than the final sample has (what's still
     // low at the end is the page's steady state, counted separately).
-    if (cfg.textSettle && cfg.themed) {
+    // Session 18 (AMZ-7): cfg.readable samples the same grid after every
+    // frame instead (time to readable first screen: readableMs, the last
+    // frame with more low text than the end state). Same cost on every
+    // engine compared.
+    if ((cfg.textSettle || cfg.readable) && cfg.themed) {
         var samples = [];
         AH.textSettleSample = function () {
             var t = now(), low = 0, checked = 0, seenEls = new Set(), vw = innerWidth, vh = innerHeight, lowDesc = null;
@@ -613,7 +617,15 @@
         };
         var textStopped = false;
         var textTick = function () { if (textStopped) return; AH.textSettleSample(); if (now() < 8000) origSetTimeout(textTick, 100); };
-        origSetTimeout(textTick, 100);
+        if (cfg.readable) {
+            // After the frame paints: a message task queued from rAF runs
+            // after every rAF callback of that frame (Aura's included).
+            var rch = new MessageChannel();
+            var frameTick = function () { if (textStopped) return; AH.textSettleSample(); if (now() < 8000) origRaf(afterTextFrame); };
+            var afterTextFrame = function () { rch.port2.postMessage(0); };
+            rch.port1.onmessage = frameTick;
+            origRaf(afterTextFrame);
+        } else origSetTimeout(textTick, 100);
         AH.textSettleSummary = function () {
             textStopped = true;
             if (!samples.length) return null;
@@ -621,8 +633,8 @@
             // lowMs: low elements x time (100 ms per sample), the exposure
             // to unreadable text, comparable even when the end state differs.
             var lowMs = 0;
-            samples.forEach(function (s) { if (s[1] > fin) settled = s[0]; if (s[1] > peak) peak = s[1]; lowMs += s[1] * 100; });
-            return { settledMs: settled, finalLow: fin, peakLow: peak, lowMs: lowMs, samples: samples.length, trace: samples.filter(function (x, i) { return i === 0 || x[1] !== samples[i - 1][1]; }).slice(0, 30) };
+            samples.forEach(function (s, i) { if (s[1] > fin) settled = s[0]; if (s[1] > peak) peak = s[1]; lowMs += s[1] * (cfg.readable ? (i ? s[0] - samples[i - 1][0] : s[0]) : 100); });
+            return { settledMs: settled, readableMs: cfg.readable ? settled : undefined, finalLow: fin, peakLow: peak, lowMs: lowMs, samples: samples.length, trace: samples.filter(function (x, i) { return i === 0 || x[1] !== samples[i - 1][1]; }).slice(0, 30) };
         };
     }
 

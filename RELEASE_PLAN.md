@@ -2080,6 +2080,188 @@ Rules (as before):
   - The harness checks the settled state, so timing bugs (AM-1, R-5, A-6) pass it. Fixtures for "shown late" bugs must check the first frames after the reveal or insert.
   - CG-1b and G-9 passed phone-shaped Chromium fixtures and still fail in Safari. Their fixtures have a gap: re-read with the drawer open and the composer mounted, and compare against the screenshots frame by frame.
 
+### Session 18 (Dec 13): theme first. See-through drawer and toast (WD-4, WD-5), Amazon's first screen (AMZ-7), neutral state fills as theme shades (WD-3, WD-2, RD-1), light label images (OAS-1), status hues. Not committed. Baseline `3be829c` (S17, committed at the start; worktree `../Aura-s17`)
+**Reads (view only):**
+- Wordle was read live in Playwright iPhone 15 Pro (dark scheme, P3, Safari computed-style emulation, Aura's blocker lists emulated, the green preset).
+- Guesses were made only in Playwright's signed-out browser, by tapping the on-screen keys the way a phone does. "How To Play" was closed with its X (you approved that, once).
+- Amazon, Best Buy, Target and Wikipedia were read from offline snapshots saved this session.
+- Reddit blocks both Chrome automation ("not allowed due to safety restrictions") and Playwright (network security). RD-1 was read from the Nov 18 snapshot and a new fixture.
+- OASIS was modeled from the shape of the screenshots only. No content was recorded.
+- Nothing was signed into, voted on, dismissed, accepted or submitted.
+
+**Rules bent (your "intent, not absolutes" note):**
+- **"Order" is kept from the surface, not by absolute lightness.** A neutral state takes a theme shade as far from what it sits on as it was from what it sat on (CIE L*). On a light site that becomes a dark theme, a gray that was darker than its white page becomes a shade lighter than the dark theme. States stay apart and keep their order from the surface; absolute light-to-dark flips with the theme. This is what keeps Wordle's unused and used keys the right way round on every preset.
+- **A neutral shade never becomes a slab.** It stops below luminance 0.3 on dark themes and above 0.24 on light ones. So a black CTA on a white page (Depop's "Buy", Reddit's "Join") becomes a mid theme shade, not the theme's text color. Two fills that are both very far from their surface can land on the same capped shade.
+- **Every neutral button is themed site-wide** (one rule with the meaning step, `H.neutralStateShade`). S17 kept the site's gray when it "stood apart"; now it's a theme shade.
+- **Status hues are kept only in plain text.** Green and red text (Amazon's "Arrives before Christmas", "Only 2 left") keeps its hue at 4.5:1. The same hues inside a button, tab or menu item are brand colors and are themed (Urban Plates' green menu buttons, "Ask Target").
+- **Light, flat images under short labels are dropped on dark themes** (OAS-1: sliding-door tab images, gradient headers), so the label sits on the theme. Photos and colored images are kept.
+- **The games-drawer fixture's frame check passes on S17 in Chromium.** S17's backstop catches the drawer in its first frame there, but not on your phone. So a second check fails S17 for leaving the drawer to the backstop at all.
+- **Per-site rules:** none were needed.
+
+**Attribution (S16 vs S17 vs theming off; traces in the scratchpad, by style-write stack):**
+
+| Finding | New in S17? | Step responsible | Fix |
+|---|---|---|---|
+| WD-4 ☰ drawer see-through | No (S16 never filled it; on S17 only the backstop did, at ~1.44 s in Chromium and not at all on the phone) | `decidePopover` released the drawer's `<section>`: a clear absolute layer (z-index > 0) whose fill is on a child that slides in under the header | A clear stacked layer whose fill sits on a child (a covering sheet, or one hanging out of its anchor) is evaluated, not released. A box inserted into an existing stacked layer is decided with that layer in the same frame (`stackedLayerHost`). Live: solid from the drawer's first frame |
+| WD-5 "Not in word list" toast | No | `visitBrightElement` stripped the toast at +344 ms in Chromium, in the first frame on the phone. The toaster is a clear absolute z 1000 host | The same layer rule: decided as a layer, themed in frame 1 (live) |
+| AMZ-7 first screen slow | Mostly no: search results were readable after ~7 s on S16 and ~5.8 s on S17 at 4× CPU. S17 added Aura time and a 1.2 s meaning frame task | The first pass decides text only after its full element collect. The meaning step, icons and the backstop ran before the first screen was readable | First-screen text is decided first, from a 9 × 18 hit-test grid (3 ancestors deep), before the full collect. The meaning frame path and the backstop wait until a pass that collected after parsing has finished (`firstScreenReadable`) |
+| WD-3 keys keep Wordle's grays | No | The button step kept neutral fills that "stood apart" | Theme first: `neutralStateShade` |
+| WD-3 typed-row tile lighter, sometimes | **Yes** | The S17 meaning step read a tile mid "pop" (opacity 0 skipped, then a forced "stand apart" remap) and cached it | The meaning step reads a running CSS animation at its end keyframe (`fadeEndPaint`), keeps one decision per component and state (`meaningStateDecisions`), and a neutral on its own surface paints nothing (`mode: 'page'`) |
+| WD-2 near-black header boxes | No | The button step kept `#121212` boxes on `#121213` | Same rule: a neutral on its surface's own color goes clear |
+| RD-1 vote "bubbles" | Couldn't be told live (Reddit blocked). On the snapshot, all engines keep `#2A3236` on the pill and its buttons | The button step decided a vote button against the pill. A press flipped `aria-pressed` and showed a light circle until the next pass | A button the pill's own color goes clear and shows the themed pill. `aria-pressed` / `-checked` / `-selected` / `-current` / `-expanded`, `data-state` and class flips on a decided button are re-decided in their frame (`settleAddedButtons`). A clear fill of ours is probed with its container |
+| OAS-1 light tabs and gradient header | No | Background images were kept (photos, sprites) under recolored text. Also, a quoted `url("data:…")` broke `URL_IN_BG_RE` | New image kind `label`: a light, flat image under 1–120 characters of text, a label-sized box. Dropped on dark themes. The regex now reads quoted URLs whole |
+| Amazon green status text turns white | No | The contrast step always picks the theme text | `H.statusTextColor`: green or red text (saturation ≥ 0.4) keeps its hue, lightness stepped to 4.5:1. Plain text only |
+
+**Found by the A/B, fixed this session:**
+- **A white or black button in a shadow root went white on dark themes** (Reddit's share and Join buttons, Depop's "Buy"). Theme-first reads every neutral button's container. A shadow root's pass runs before its host's light DOM is themed, so the container still read as the site's white. Now a container that is still a neutral slab against the theme counts as the theme.
+- **A black CTA went all the way to the theme text** (a white slab on dark). Fixed by the cap above.
+- **A progress-bar layer inside a theme-shaded button took its label to 3.6:1** (`fixture-controls`, light). A layer shade that costs the label 4.5:1 now steps away from the label instead.
+- **Status green on Urban Plates' 22 menu buttons and red on "Ask Target"** (brand colors kept as status). Status hues are now plain text only.
+- **Amazon's deal badges far below the fold aren't red at load** (amazon-suggest: 38 at load vs S17). This is a trade-off, kept on purpose:
+  - S17 reached them at load only through the meaning change path running in the middle of the first pass. That path is exactly what cost Amazon's first screen (AMZ-7: a 571 ms frame task at 4× CPU).
+  - Holding those changes for after the first screen cost 2 s of meaning frames on Amazon's results (tried, measured, reverted).
+  - Now the pass decides the 600 candidates nearest the screen, and the rest are decided as a scroll brings them within a screen (S17's own design for the rest).
+  - Visible badges are red at load.
+- **A pressed upvote's orange became black** (the vote-pill fixture, light). Theme-first picked the label's color, and the button step read our own earlier black (the contrast step's, or a kept decision's) as the site's. Now:
+  - our text color on a button is lifted for the read and put back before the writes;
+  - a colored label keeps its hue when it reads at 3:1 on the new shade.
+- **Urban Plates' green "Plates" label kept at 4.1:1:** kept label hues are stepped to 4.5:1 (`readableLinkColor`, hue kept).
+- **Wordle's green keys got black text after their flip:** the lifted color was put back on a key whose paint the button step had just released. Now a released decision takes its color with it.
+- **Best Buy's white badge text went black in some runs:** the button step ran before the meaning step had kept the badge's blue. Text inside a box the meaning step decides is now left to that step.
+- **A positioned button that matched its container went clear** and showed the content it sits over (the corpus: Airbnb's card buttons over a title; the fixtures' carousel arrows). An absolute, fixed or sticky button now takes its container's themed fill, opaque. Only non-positioned ones go clear. Checked after the final round on 17 pages: the only change is the arrows getting S17's theme fill back, and every fixture check passes.
+- **A colored badge inside a theme-shaded button** is read against its own fill. Best Buy's blue "Trending Deal" changed only in inherited color; its text keeps its own white.
+
+**Fixtures (fail on S17, pass now, dark and light, first-frame checks):**
+- `fixture-wordle-board`:
+  - added a typed row with Wordle's `#121213` tile and its PopIn animation, the toolbar boxes and a toast in a clear z 1000 toaster;
+  - S17 fails: neutral fills kept 23/40, header boxes 3/3, toast late 8/8;
+  - now 0, colored tiles kept.
+- `fixture-games-drawer` (a clear absolute section inserted on ☰, its panel sliding in under a z 10 header, 600 rows of weight):
+  - S16: the drawer frames;
+  - S17: left to the backstop;
+  - now 0 / 0.
+- `fixture-vote-pills` (six posts, pill and buttons, two in shadow roots, an `aria-pressed` press at 2.5 s):
+  - S16 and S17: 8 settled and 6 press-frame faults;
+  - now 0.
+- `fixture-sliding-tabs` (light sliding-door tab images, a gradient-image header, generic content):
+  - S16 and S17: 5 faults on the gray preset;
+  - now 0 on gray, dark and light.
+- **Time to readable first screen:**
+  - a new harness metric (`AURA_HARNESS_READABLE`): per-frame, on-screen text under 3:1, time-weighted, until it settles, at 4× CPU;
+  - new offline snapshots: amazon-search, amazon-product, bestbuy-search, target-search. Walmart serves a bot wall offline.
+- **Corpus:**
+  - "meaning lost" no longer counts a neutral fill turned into a theme shade;
+  - new "states collapsed": states that differed as authored now show one fill.
+- Unit tests for `neutralStateShade` (order, distinctness, same paint, clear on own surface, the slab cap), `statusTextColor`, the label kind and URL regex, and the engine wiring. `npm run test:engine`: 360 passed.
+
+**Time to readable first screen (4× CPU, 2 runs each; readable ms / Aura ms):**
+
+| Page | S16 | S17 | S18 (final code, 3 rounds) |
+|---|---|---|---|
+| Amazon search | 6.7 / 7.6 s (Aura 1.4–1.6 s) | 7.5 / 5.6 s (2.3–3.8 s) | **2.8 / 1.7 / 1.6 s** (0.8–1.3 s) |
+| Amazon product | 1.8 / 1.8 s (1.2 s) | 7.8 / 1.9 s (2.1–2.5 s) | **2.9 / 1.1 / 1.0 s** (1.1–1.4 s) |
+| Target search | 0.8 / 0.9 s | 0.4 / 0.8 s | 0.6 / 0.5 s |
+| Best Buy search | 0 | 0 | 0 |
+| Wikipedia | 0 | 0 | 0 |
+
+- "Readable" is the time until on-screen text under 3:1 settles (0 = never below).
+- Walmart serves a bot wall offline, so it isn't in the gate. Check it on the phone.
+- The first S18 round of each Amazon page was a cold start of the batch.
+- **Median vs S16:** search 1.7 vs 7.2 s; product 1.1 vs 1.8 s. The gate passes.
+- Target, Best Buy and Wikipedia are no worse.
+
+**A/B vs `3be829c` (S17) and `c93ba7a` (S16):**
+- Setup:
+  - 73 offline pages (fixtures + snapshots, the 4 new ones included), Aura dark and light themes, visual and typing, `--no-shots`.
+  - Runs: S16, S17, S18, S18, S17, S16, load-gated (< 6), no engine edits during a run.
+  - The A/B found the bugs above, fixed over the S18 reruns `s18c`, `s18d` and `s18h`, each compared against the same S16 and S17 runs. `s18f` is void: a closure in the new descendant check used the loop's `k` out of scope, and `safePass` swallowed the ReferenceError, so the button step stopped on most pages (bright slabs 2 → 22). Fixed and rerun.
+
+**Final round (`s18h`, all fixes) vs S17 (both of its rounds) and S16:**
+- **Layout Δ 0** on every page and theme, except `snapshot-github` 15. It's the same on S17: the detector's sheet toggle re-lays out GitHub's scroll-driven tab bar.
+- **Readability:**
+
+| Detector (73 pages, both themes) | S16 | S17 | S18 |
+|---|---|---|---|
+| Low-contrast text | 9–10 | 16 | 16 |
+| Control text < 4.5:1 | 263 | 66 | **33** |
+| Icons < 3:1 | 26 | 2 | 2 |
+| Bright slabs | 2 | 2 | 2 |
+| Text over text | 8 | 8 | 8 |
+
+  Nothing went up against S17 on any page. The S16 → S17 rises are S17's own (Wordle's own white on yellow; UC Davis's clipped "Menu", a detector false positive).
+- **Late inserts:** 248 / 238 → 234 (S17's two rounds → S18). Wordle and csp-tokens are up against S16 as they were on S17 (restored colored tiles count as inserts; CSP-1's fixture).
+- **Fixtures:** the four new fixtures fail on S17 (and S16) and pass on S18, dark and light. Every older fixture check is the same as S17; the failures carried since earlier sessions are boot-screen KR-1, Gmail light GM-1 and GM-3, and infinite-scroll LT-1 (2 → 1).
+- **`fixture-gmail-mobile` dark: all 0.**
+- **Typing p95 (interleaved tiebreak, S17 / S18 / S16, 2 rounds each):**
+  - AI Mode: 22–25 / 20–25 / 20–23 ms;
+  - AI Mode deep: 19–23 / 21–25 / 20–23 ms;
+  - hydration: 32–33 / 29–36 / 32–35 ms.
+
+  No worse than S17. In single A/B rounds, all four AI Mode pages moved together in one run (45–49 ms for S18, 64–66 ms for S16): machine stalls.
+- **Aura ms (73 pages, both themes):** S16 50.9 / 51.2 s; S17 60.2 / 60.9 s; **S18 61.0 s** (+0.2 to +1.4 % over S17, +19 % over S16). Typing with actions: S17 9.5 / 9.7 s, S18 9.6 s.
+- **Paint diffs vs S17:** 1,372 elements on 155 page views (same-engine noise: 98 on S17, ~100–170 on S18, all of it the hydration fixture's off-screen buttons and Amazon's off-screen badges). All explained:
+  - **Neutral buttons and keys become theme shades** (theme first). Examples: `107,107,107` UA buttons → `148,148,149` with black text on dark; Wordle's `#818384` keys → `140,140,141`, `#3a3a3c` → `71,71,73`; Airbnb's `#222` chips → a mid shade; GitHub's carousel dots; Depop's and Reddit's black CTAs → mid shades.
+  - **Buttons on their own surface's color go clear:** Airbnb's white social buttons, GitHub's `#f6f8fa` ref picker on light, Wordle's `#121212` toolbar boxes, the vote buttons on their pill.
+  - **Status green and red text keep their hue:** Amazon's `a-color-success` → `0,159,0`, `a-color-price` → `255,40,63`.
+  - **Light label images dropped on dark** (the sliding-tabs fixture).
+  - **Colored labels on a theme shade keep their hue at 4.5:1:** the pressed upvote `204,55,0` on light, Urban Plates' "Plates" `37,109,37`.
+  - **Amazon's badges below the fold:** the trade-off above.
+  - **Wikipedia's bar chart:** decided when scrolled to, on S17 and S18 alike (checked live).
+  - **Best Buy's badge container:** inherited color only.
+
+**Corpus rerun (live, phone-shaped, blocker lists emulated, no screenshots):**
+- Sites (14): wordle, connections, spellingbee, amazon, target, bestbuy, walmart, wikipedia, github, airbnb, booking, fullcalendar, lichess, sudoku.
+- Modes: theming off / S17 / S18, dark and light.
+
+Aura-caused items (more than theming off in the same state), summed over the 14 sites:
+
+| Detector | S17 dark | S18 dark | S17 light | S18 light |
+|---|---|---|---|---|
+| Text over text | 7 | 7 | 1 | 6 |
+| Text < 3:1 | 56 | **9** | 6 | 11 |
+| Control < 4.5:1 | 31 | 25 | 20 | 20 |
+| Icons < 3:1 | 25 | 29 | 5 | 4 |
+| Bright slabs | 23 | **16** | 0 | 0 |
+| Meaning lost | 7 | 8 | 7 | 8 |
+| States collapsed | 136 | 141 | 137 | 140 |
+| Layout Δ | 0 | 0 | 0 | 0 |
+
+- **Dark text < 3:1:** the drop is Airbnb's photo-card text (48 → 4).
+- **Light text over text:** Airbnb, from cleared positioned buttons (fixed above). Booking's 2 items are its known late layer; they move between S17 and S18 from run to run (rerun: S17 light 2 / S18 light 0, S17 dark 0 / S18 dark 2). The rest sit over Airbnb's hidden `span#something-id` (seen on S17 too).
+- **Sudoku light** (4 low, 1 meaning lost on S18 only): live, S17 and S18 render the tip and hint label identically. The corpus caught a different moment of the page.
+- **Best Buy dark icons +4:** the site's green `#03721e` check icon, a one-color icon outside S18's changes; content variance.
+- **"States collapsed"** (new this session): about equal to S17 everywhere. Most of it is the same on both engines: Best Buy's chip rows, Booking's menu, Amazon's carousels. Nothing new collapsed.
+- **Wordle in the corpus:** load and scroll only (no guesses there); 0 on every detector.
+
+**Live Wordle after all fixes:** Playwright iPhone, the green preset, dark scheme, blocker lists emulated. Guesses PLANT and SHARD, tapped on the on-screen keys.
+- **Keys:** unused keys `139,149,139` (a theme shade, not `#818384`). Absent keys `70,86,70`, the same as the absent tiles. Yellow `181,159,59` kept on keys and tiles. No green came up in these guesses; the fixture covers green.
+- **Typed row:** WWWWW shows no fill in any frame across the five pops.
+- **Header boxes:** clear.
+- **"Not in word list" toast:** the theme overlay from its first sampled frame.
+- **☰ drawer:** solid (`27,46,27`) from its first sampled frame after the tap (70 ms).
+
+**Not done / carried:**
+- RD-1 is unconfirmed live (Reddit blocks automation). The phone check decides it.
+- OAS-1 is modeled only. The phone check decides it (yes/no or cropped shots only).
+- Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
+- Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
+
+### Plan after the Dec 14 phone check (deadline Dec 18)
+**Dec 14 phone check of S18:** Wordle (menu, toast, rows, keyboard, top bar), Reddit vote arrows (RD-1), Amazon first screen and the regression pass all passed. OASIS not reported yet. New findings (screenshots IMG_0934–0947, dark purple preset):
+- **SCR-1 fast scroll (main):** on high-content feeds (Amazon, Reddit, any infinite feed) a fast flick leaves new content partly unthemed for ~2 s: Amazon cards themed but with the site's dark text, next cards blank; Reddit cards show the site's own near-black fill first, vote pill vs other pills disagree while catching up. Likely: `contrastAddedNodes` queue order fixed at insert time, queued nodes scroll on screen before their 8 ms slice.
+- **GG-1 Google AI Overview with an image** ("dinosaurs"): 3 stages: Google's own dark band and a see-through fade, then unthemed-looking, then themed but the photo shows through the fade and the "Show more" button. Text-only overviews fine.
+- **AMZ-8:** Amazon's "More like this" pill on product photos stays white but its text gets the theme's cream: unreadable.
+- **WD-6:** Wordle unused keys get black letters on the mid shade (the shade is too light for the theme text).
+
+### Session 19 scope (lean, ~2–3 h): the four findings above
+Baseline commit of S18 (pbxproj left out), worktree `../Aura-s18`. SCR-1 measured first (harness fast-scroll mode, 4x CPU) then fixed generally (re-prioritize queued nodes by the current viewport on scroll, surfaces and text in the same frame); GG-1 (scrim ends opaque in the theme background from frame 1); AMZ-8 (text on a kept light fill decided against that fill); WD-6 (shade keeps the theme text at 4.5:1, order and used = absent tiles kept). Tests per fix; one targeted A/B vs S18 at the end (fixtures, the 5 readable-gate snapshots, touched sites). No full A/B or corpus.
+
+### Session 20 scope (may run long): site sweep
+Grow the corpus from ~110 to ~300 mobile sites a typical user visits (search, social, video, news, shopping/grocery, reference, recipes, sports, weather, maps/travel, finance and bank landing pages signed out, webmail landing pages, docs/productivity, forums, gov/edu, streaming, games, plus TEST_SITES). Per site, Playwright iPhone, dark + one light preset, `--no-shots`: the corpus detectors, a scroll pass with a fast flick, the main menu / search opened view-only. Triage by cluster: an engine fix when ≥2 sites share a cause, otherwise the smallest per-site override (`SITE_FIXES`). Batches of ~50 with a status after each. Output: a covered-sites table in TEST_SITES and a 10-site phone spot check. Same safety rules as S18.
+
+### Session 21 scope: release
+Full A/B vs `b66faa4` (Session 8d), dark and light, 2+ rounds; full corpus rerun; CSP-1 full fix only if Mastodon needs it; 15-minute phone check; version bump, release notes, privacy page check (gh-pages); archive and upload (by you). Decide the carried items: A-6 CMP scroll lock, A-7 `WALK_SLICE`, A-8 `SITE_FIXES` class names, A-9 swallowed-error counter, A-10, Booking's late layer, icon fonts, the C12 bright-slab list, Amazon's off-screen badges at load. Target upload Dec 17 to leave room for one review round-trip.
+
 ### Session 17 (Dec 12): meaning colors (WD-1), typing-time dropdowns (RMP-1/2), dark icons (C9, RMP-3), invariant backstop, readable link color; 110-site corpus; code audit. Not committed. Baseline `c93ba7a` (S16, committed at the start; worktree `../Aura-s16`)
 **Reads (view only):** Wordle live in Playwright iPhone 15 Pro (dark scheme, P3, Safari computed-style emulation), guesses typed only in Playwright's signed-out browser; RMP home (typing into the school search) and Add Rating (opening the course dropdown) read live, nothing submitted. Nothing was signed into, dismissed or accepted. Scratch scripts stayed in the scratchpad.
 
@@ -2987,6 +3169,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 16 (Dec 1):** committed S15 (`322cbd8`). SW-1 fixed (a boxless `role=dialog` with fixed children: the fixed panel was "overlay chrome", so nothing decided it and the sheet stripped its fill; now overlay chrome only while the host's box covers it). LH-1/LH-2 fixed for the shapes guessed from the screenshots (same boxless shape; a covering absolute sheet with no role decided like a popover in the next frame; fast-path cap 4 → 8 layers). SW-2 fixed (layer cells). CG-5 one last guess, unverified. New harness detector "text over text"; live popup sweep clean. A/B vs S15 (ab16): layout Δ 0, readability unchanged except text over text 18 → 4 (the two new fixtures), timing within noise (confirmed interleaved). Not committed.
 - **Dec 11 phone findings (S15 or S16 build, IMG_0880–0881, 0891–0894):** WD-1 Wordle guessed rows lose their tile colors (information-carrying color erased; engine-wide), WD-2 header boxes; RMP-1/RMP-2 see-through dropdowns on ratemyprofessors.com (appear while typing), RMP-3 dark icons and lost carousel dots in the sign-up modal. Deadline moved to Dec 18. Read-only audit of the engine, architecture and testing written ("Dec 11 audit"); Session 17 re-planned (meaning colors, typing-time dropdowns, an invariant backstop, a ~100-site interactive corpus, a code audit), Session 18 regression + release. Session 17 prompt written. No code changes.
 - **Session 17 (Dec 12, not committed; baseline `c93ba7a` = S16, committed at the start):** WD-1 meaning colors kept engine-wide (`settleMeaningFills`: small colored or state-distinct boxes keep or get a readable version of their fill, in the flip's own frame; far-down candidates decided on scroll), RMP-1/2 typing-time popups decided in the next frame (`settleFieldTypingPopups`), C9 dark one-color icons (`settleIcons`), the invariant backstop (`runBackstop`, 3 × 20 hit-test grid, +5 % Aura time), the light themes' link color darkened to 4.5:1, CSP-1 tokens inline when a page's CSP blocks Aura's sheet, the button-apart rule; audit fixes A-1 (viewport rewrite removed), A-2 (plain domains apply to subdomains), A-3 (scrollbar rules removed), A-4 (card / captcha frames left alone), A-5 (five broad blocker selectors dropped). 110-site live corpus (`tools/harness/corpus.js`), five new fixtures, 349 engine tests. A/B vs S16 (ab17 found four bugs, ab17b clean, ab17c / ab17d confirm the later changes). WD-2 and CSP-1's full fix carried.
+- **Session 18 (Dec 13, not committed; baseline `3be829c` = S17, committed at the start):** theme first. WD-4 / WD-5 fixed (clear stacked layers whose fill is on a child are evaluated, not released; boxes inserted into a stacked layer decided with it); AMZ-7 fixed (first-screen text from a hit-test grid before the full collect; meaning and backstop wait for it; Amazon results readable in ~1.7 s vs ~7 s on S16 at 4x CPU); WD-3 / WD-2 / RD-1 (`neutralStateShade`: neutral fills become theme shades by L* distance from their surface, clear on their own surface's color, capped below the slab line; one decision per component and state; animations read at their end; button state flips re-decided in their frame); OAS-1 (light flat label images dropped on dark); status green / red text keeps its hue. Fixtures games-drawer, vote-pills, sliding-tabs, wordle-board (updated); readable-first-screen metric; corpus states-collapsed. A/B found and fixed 10 more issues (see the section); final round: layout Δ 0, readability not up vs S17, typing even, Aura time +0.2 to +1.4 % vs S17.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

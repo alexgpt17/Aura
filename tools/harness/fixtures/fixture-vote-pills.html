@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feed - vote pills</title>
+<!--
+  Session 18, RD-1 (Dec 13 phone check, IMG_0920 / 0922 / 0923: lighter
+  circles behind some vote arrows and not others, varying between posts
+  and loads). Reddit blocks both Playwright and Claude in Chrome, so this
+  is modelled on the Nov 18 snapshot (snapshots/reddit-post.html) and
+  the screenshots:
+    - The vote group (.rpl-vote-button-group) is a pill with the neutral
+      secondary fill #2A3236; its two 32 px round buttons
+      (button[aria-pressed]) are either "secondary" (the same #2A3236)
+      or "plain" (clear) depending on the post (Reddit's experiment
+      classes), inside the post's open shadow root or not.
+    - On the phone the pill is themed while some buttons keep a fill of
+      their own: a circle. Here the pill is a <div> (the sheet strips
+      it), its buttons the pill's gray.
+  Checks: a vote button whose shown fill differs from its pill's (a
+  circle), and pills of the same kind that look different across posts;
+  after load and in the first 6 frames after a press (aria-pressed
+  flips, as a vote does).
+-->
+<style>
+  html, body { margin: 0; background: #0e1113; color: #d7dadc; font: 15px -apple-system, system-ui, sans-serif; }
+  article { padding: 12px 16px; border-bottom: 1px solid #2a3236; }
+  h2 { font-size: 17px; margin: 4px 0 10px; }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  .rpl-vote-button-group { display: inline-flex; align-items: center; border-radius: 999px; background-color: #2A3236; height: 32px; }
+  .rpl-vote-button-group .count { padding: 0 4px; font-weight: 600; font-size: 13px; }
+  .vote { width: 32px; height: 32px; border-radius: 999px; border: 0; padding: 0; color: #d7dadc; font-size: 16px; }
+  .button-secondary { background-color: #2A3236; }
+  .button-plain { background-color: transparent; }
+  .vote[aria-pressed="true"] { color: #ff4500; }
+  .chip { display: inline-flex; align-items: center; border-radius: 999px; background-color: #2A3236; height: 32px; padding: 0 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="feed"></div>
+<script>
+  var feed = document.getElementById('feed');
+  var POSTS = [['secondary', false], ['plain', false], ['secondary', true], ['secondary', false], ['plain', true], ['secondary', false]];
+  var PILL = '<div class="rpl-vote-button-group"><button class="vote button-KIND" aria-pressed="false" aria-label="Upvote">&#8679;</button><span class="count">NN</span><button class="vote button-KIND" aria-pressed="false" aria-label="Downvote">&#8681;</button></div> <span class="chip">12</span>';
+  POSTS.forEach(function (p, i) {
+    var a = document.createElement('article');
+    a.innerHTML = '<h2>Post title number ' + (i + 1) + '</h2><p>Some body text for this post, a line or two.</p>';
+    var bar = document.createElement('div');
+    bar.className = 'bar';
+    var html = PILL.replace(/KIND/g, p[0]).replace('NN', String(10 + i * 7));
+    if (p[1]) { var host = document.createElement('div'); host.attachShadow({ mode: 'open' }).innerHTML = '<style>' + document.querySelector('style').textContent + '</style><div class="bar">' + html + '</div>'; bar.appendChild(host); }
+    else bar.innerHTML = html;
+    a.appendChild(bar);
+    feed.appendChild(a);
+  });
+  function rgb(s) { var m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; var p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+  function shown(el) { for (var n = el; n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) { var c = rgb(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.5) return c; } return { r: 255, g: 255, b: 255 }; }
+  function same(a, b) { return Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 4; }
+  function pills() { var out = []; feed.querySelectorAll('.rpl-vote-button-group').forEach(function (g) { out.push(g); }); feed.querySelectorAll('.bar > div').forEach(function (h) { if (h.shadowRoot) out.push(h.shadowRoot.querySelector('.rpl-vote-button-group')); }); return out; }
+  window.__vp = { pressFrames: null };
+  window.__vp.faults = function () {
+    var n = 0, first = {};
+    pills().forEach(function (g) {
+      var gf = shown(g);
+      g.querySelectorAll('button').forEach(function (b) { if (!same(shown(b), gf)) n++; });
+      var kind = g.querySelector('button').className;
+      if (first[kind]) { if (!same(first[kind], gf)) n++; } else first[kind] = gf;
+    });
+    return n;
+  };
+  setTimeout(function () {
+    var b = pills()[0].querySelector('button');
+    b.setAttribute('aria-pressed', 'true');
+    window.__vp.pressFrames = 0;
+    queueMicrotask(function () {
+      var left = 6;
+      (function frame() { requestAnimationFrame(function () { var x = shown(b), y = shown(b.parentElement); (window.__vp.pressLog = window.__vp.pressLog || []).push(JSON.stringify([x, y])); if (!same(x, y)) window.__vp.pressFrames++; if (--left > 0) frame(); }); })();
+    });
+  }, 2500);
+</script>
+</body>
+</html>

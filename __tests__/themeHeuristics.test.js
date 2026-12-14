@@ -2998,6 +2998,106 @@ describe('meaning fills (Session 17, WD-1)', () => {
   });
 });
 
+describe('Session 18: theme first for neutral state fills', () => {
+  const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
+  const green = H.parseHexColor('#1B2E1B');
+  const white = H.parseHexColor('#FFFFFF');
+  test('WD-3: a typed tile on the page color shows the theme (no fill of its own)', () => {
+    // Wordle tbd #121213 on its #121213 page.
+    expect(H.neutralStateShade({ fill: rgb(18, 18, 19), under: rgb(18, 18, 19), themedUnder: green, themeText: white })).toBe(null);
+    expect(H.meaningFillPaint({ fill: rgb(18, 18, 19), kind: 'distinct', themeBg: '#1B2E1B', themeText: '#FFFFFF', pageFill: rgb(18, 18, 19) })).toEqual({ mode: 'page' });
+  });
+  test('WD-3: unused and used keys get distinct theme shades in their order', () => {
+    const page = rgb(18, 18, 19);
+    const unused = H.neutralStateShade({ fill: rgb(129, 131, 132), under: page, themedUnder: green, themeText: white });
+    const absent = H.neutralStateShade({ fill: rgb(58, 58, 60), under: page, themedUnder: green, themeText: white });
+    const L = c => H.relativeLuminance(c.r, c.g, c.b);
+    expect(L(unused)).toBeGreaterThan(L(absent));
+    expect(H.fillStandsApart(unused, absent)).toBe(true);
+    expect(H.fillStandsApart(absent, green)).toBe(true);
+    // Theme shades: mixes of the theme, not the site's gray.
+    expect(unused.g).toBeGreaterThan(unused.r);
+  });
+  test('the same site gray on the same surface maps to the same shade (tile and key)', () => {
+    const page = rgb(18, 18, 19);
+    const tile = H.meaningFillPaint({ fill: rgb(58, 58, 60), kind: 'distinct', themeBg: '#1B2E1B', themeText: '#FFFFFF', pageFill: page });
+    const key = H.neutralStateShade({ fill: rgb(58, 58, 60), under: page, themedUnder: green, themeText: white });
+    expect(tile.bg).toEqual(key);
+  });
+  test('WD-2: a header box the page color goes clear; RD-1: a vote button the pill color too', () => {
+    expect(H.neutralStateShade({ fill: rgb(18, 18, 18), under: rgb(18, 18, 19), themedUnder: green, themeText: white })).toBe(null);
+    expect(H.neutralStateShade({ fill: rgb(42, 50, 54), under: rgb(42, 50, 54), themedUnder: green, themeText: white })).toBe(null);
+  });
+  test('engine wiring: same state same paint; animations read at their end; buttons themed first', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/meaningStateDecisions\.get\(stateKey\)/);
+    expect(src).toMatch(/if \(decision\.mode === 'page'\) continue;/);
+    expect(src).toMatch(/a\.animationName && a\.playState === 'running'/);
+    expect(src).toMatch(/H\.neutralStateShade\(\{ fill: own, under, themedUnder, themeText: textParsed \}\)/);
+    expect(src).toMatch(/BUTTON_STATE_ATTRS\[rec\.attributeName\] && buttonPaints\.has\(t\)/);
+  });
+  test('OAS-1: light flat label images go on dark themes; quoted urls parse whole', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/imageFillKinds\.set\(el, 'label'\)/);
+    expect(src).toMatch(/if \(kind === 'label' && !\(light && stats\.flat\)\) return;/);
+    const m = src.match(/const URL_IN_BG_RE = (\/.*\/i);/);
+    const re = eval(m[1]);
+    const hit = re.exec(`url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E")`);
+    expect(hit[1] || hit[2] || hit[3]).toBe("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E");
+    const plain = re.exec('url(https://x.test/tab_left.gif)');
+    expect(plain[1] || plain[2] || plain[3]).toBe('https://x.test/tab_left.gif');
+  });
+  test('status text (Amazon green) keeps its hue at 4.5:1; other colored text is left to the theme', () => {
+    const bg = H.parseHexColor('#1C1C1E');
+    const g = H.statusTextColor({ r: 0, g: 118, b: 0, a: 1 }, bg);
+    expect(g.g).toBeGreaterThan(g.r + 60);
+    expect(H.contrastRatio(H.relativeLuminance(g.r, g.g, g.b), H.relativeLuminance(bg.r, bg.g, bg.b))).toBeGreaterThanOrEqual(4.5);
+    expect(H.statusTextColor({ r: 29, g: 58, b: 110, a: 1 }, bg)).toBe(null);
+    expect(H.statusTextColor({ r: 230, g: 120, b: 0, a: 1 }, bg)).toBe(null);
+  });
+  test('AMZ-7: first-screen text by hit-testing first; meaning frame path and backstop wait for it', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/document\.elementFromPoint\(\(gx \+ 0\.5\) \* vw \/ FIRST_SCREEN_GRID_COLS/);
+    expect(src).toMatch(/if \(!fullPassCollected \|\| !firstScreenReadable \|\| !currentTheme/);
+    expect(src).toMatch(/!fullPassCollected \|\| !firstScreenReadable\) return;/);
+    expect(src).toMatch(/\(\) => \{ if \(parsed\) firstScreenReadable = true; \}/);
+  });
+  test('A/B: a neutral shade is never a slab against the theme, and far states stay farther', () => {
+    const L = c => H.relativeLuminance(c.r, c.g, c.b);
+    const dark = H.parseHexColor('#121212');
+    const page = rgb(255, 255, 255);
+    // Depop's black "Buy" on its white page, a 107 gray, Reddit's #e5ebee.
+    const black = H.neutralStateShade({ fill: rgb(0, 0, 0), under: page, themedUnder: dark, themeText: white });
+    const gray = H.neutralStateShade({ fill: rgb(107, 107, 107), under: page, themedUnder: dark, themeText: white });
+    const pale = H.neutralStateShade({ fill: rgb(229, 235, 238), under: page, themedUnder: dark, themeText: white });
+    expect(H.fillAgainstTheme(black, '#121212')).toBe(false);
+    expect(L(black)).toBeLessThanOrEqual(0.3);
+    expect(L(black)).toBeGreaterThanOrEqual(L(gray));
+    expect(L(gray)).toBeGreaterThan(L(pale));
+    // Light theme: a near-black chapter button doesn't go near-black.
+    const light = H.neutralStateShade({ fill: rgb(21, 27, 35), under: page, themedUnder: page, themeText: rgb(0, 0, 0) });
+    expect(H.fillAgainstTheme(light, '#FFFFFF')).toBe(false);
+  });
+  test('A/B: a container not themed yet reads as the theme; status hues stay plain text only', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/H\.isNeutralFill\(t\) && H\.fillAgainstTheme\(t, currentTheme\.background \|\| '#121212'\)\) themed = '';/);
+    expect(src).toMatch(/!\(el\.closest && el\.closest\(STATUS_CONTROL_SEL\)\)/);
+  });
+  test('A/B: buttons read the site text, colored labels kept, meaning boxes left to the meaning step', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/const ours = buttonPaints\.has\(b\) \? buttonFillKept\.has\(b\) : contrastModified\.has\(b\);/);
+    expect(src).toMatch(/const keepText = hued && !H\.hasPoorContrast\(H\.parseHexColor\(hued\), distinctFill, 4\.5\)/);
+    expect(src).toMatch(/const under = \(own && own\.a >= 0\.5 \? own : fillOf\(inner\[k\]\.parentElement\)\) \|\| fill;/);
+    expect(src).toMatch(/if \(under === MEANING_BOX\) continue;/);
+    expect(src).toMatch(/if \(held && !buttonPaints\.has\(b\)\) continue;/);
+  });
+  test('WD-4 / WD-5: clear stacked layers painted by a child are evaluated', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/\(isCoveringAbsoluteSheet\(style, rect\) \|\| hangsOutOfAnchor\(el, rect\)\)\) hangingPopovers\.add\(el\)/);
+    expect(src).toMatch(/const host = stackedLayerHost\(starts\[i\], seen\);/);
+  });
+});
+
 describe('Session 17 audit', () => {
   test('A-1: the content scripts never touch the page viewport meta', () => {
     const fs = require('fs');
