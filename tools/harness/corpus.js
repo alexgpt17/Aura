@@ -211,13 +211,23 @@ function meaningLostInPage() {
     const shown = els.map(el => rgb(getComputedStyle(el).backgroundColor));
     const sheets = Array.from(document.querySelectorAll('style[id^="aura"], style[data-aura], #aura-core-engine, #aura-pseudo-overrides')).map(s => s.sheet).filter(Boolean);
     const keep = Array.from(document.querySelectorAll('[data-aura-keep]'));
-    let authored;
+    // What each box sits on (the nearest ancestor with an opaque fill),
+    // as authored and as shown (Session 18: a neutral fill is compared
+    // with what it sat on, not with "transparent").
+    const under = el => { for (let n = el.parentElement; n; n = n.parentElement) { const c = rgb(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.5) return c; } return { r: 255, g: 255, b: 255, a: 1 }; };
+    const shownUnder = els.map(under);
+    let authored, authoredUnder;
     try {
         sheets.forEach(s => { s.disabled = true; });
         authored = els.map(el => rgb(getComputedStyle(el).backgroundColor));
+        authoredUnder = els.map(under);
     } finally {
         sheets.forEach(s => { s.disabled = false; });
     }
+    const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const Lstar = c => { const y = 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b); return y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16; };
+    const near = (a, b) => !!a && !!b && Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 3;
+    const visible = (c, u) => !!c && c.a >= 0.5 && !near(c, u);
     const firstClass = el => (typeof el.className === 'string' ? el.className.trim().split(/\s+/)[0] : '') || '';
     const groups = new Map();
     els.forEach((el, i) => { const k = el.tagName + '.' + firstClass(el) + (firstClass(el) ? '' : '@' + (el.parentElement ? Array.from(el.parentElement.parentElement ? el.parentElement.parentElement.children : []).indexOf(el.parentElement) : 0)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(i); });
@@ -233,13 +243,35 @@ function meaningLostInPage() {
         const base = e => (typeof e.className === 'string' ? e.className.trim().split(/\s+/).filter(t => t && !SC.test(t)).sort().join(' ') : '');
         const distinct = !!firstClass(el) && peers.some(j => j !== i && base(els[j]) === base(el) && key(authored[j]) !== key(a) && sig(els[j]) !== sig(el));
         if (!colored(a) && !distinct) return;
+        // Theme first: a neutral state fill that sat on its surface's own
+        // color showed nothing on the site either.
+        if (!colored(a) && Math.abs(Lstar(a) - Lstar(authoredUnder[i])) < 3) return;
         checked++;
         const s = shown[i];
-        const lost = !s || s.a < 0.5 || (colored(a) && !colored(s));
+        // A neutral fill turned into a theme shade is not a loss; one that
+        // now blends into what it sits on is.
+        const lost = colored(a) ? (!s || s.a < 0.5 || !colored(s)) : !visible(s, shownUnder[i]);
         if (lost) items.push(window.__AH.describeNode(el) + ' ' + key(a) + ' -> ' + key(s));
     });
+    // States collapsed (Session 18): two states of one component (same
+    // base classes, different state) that differed as authored, as fill
+    // or as fill vs nothing, now show the same.
+    const shownAs = i => (shown[i] && shown[i].a >= 0.5) ? shown[i] : shownUnder[i];
+    const authoredAs = i => (authored[i] && authored[i].a >= 0.5) ? authored[i] : authoredUnder[i];
+    const collapsed = [];
+    groups.forEach(idx => {
+        const reps = new Map();
+        idx.forEach(i => { const k = sig(els[i]); if (!reps.has(k)) reps.set(k, i); });
+        const list = Array.from(reps.values()).slice(0, 8);
+        for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
+            const i = list[x], j = list[y];
+            const ai = authoredAs(i), aj = authoredAs(j);
+            const differed = Math.abs(Lstar(ai) - Lstar(aj)) >= 3 || (colored(ai) !== colored(aj)) || Math.max(Math.abs(ai.r - aj.r), Math.abs(ai.g - aj.g), Math.abs(ai.b - aj.b)) >= 40;
+            if (differed && near(shownAs(i), shownAs(j))) collapsed.push(window.__AH.describeNode(els[i]) + ' ~ ' + window.__AH.describeNode(els[j]));
+        }
+    });
     void keep;
-    return { checked, lost: items.length, items: items.slice(0, 12) };
+    return { checked, lost: items.length, items: items.slice(0, 12), collapsed: collapsed.length, collapsedItems: collapsed.slice(0, 8) };
 }
 
 function popupsInPage() {
@@ -484,19 +516,20 @@ function table(dir) {
     const metric = (st, k) => {
         if (!st) return 0;
         if (k === 'meaning') return st.meaning && st.meaning.lost || 0;
+        if (k === 'collapsed') return st.meaning && st.meaning.collapsed || 0;
         if (k === 'layout') return st.layout && st.layout.changed || 0;
         return st.read && st.read[k] || 0;
     };
-    const KEYS = ['overlap', 'low', 'lowControl', 'lowIcon', 'slab', 'meaning', 'layout'];
+    const KEYS = ['overlap', 'low', 'lowControl', 'lowIcon', 'slab', 'meaning', 'collapsed', 'layout'];
     const L = [];
-    L.push('| Site | Cat | Mode | States | Text over text | Text < 3:1 | Control < 4.5 | Icons < 3 | Bright slabs | Meaning lost | Layout Δ | Aura-caused (vs off, by state) |');
-    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+    L.push('| Site | Cat | Mode | States | Text over text | Text < 3:1 | Control < 4.5 | Icons < 3 | Bright slabs | Meaning lost | States collapsed | Layout Δ | Aura-caused (vs off, by state) |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const [site, m] of by) {
         const off = m['off:none'];
         for (const mk of modes) {
             const r = m[mk];
             if (!r) continue;
-            if (r.wall) { L.push(`| ${site} | ${r.cat} | ${mk} | wall | | | | | | | | ${r.notes.join('; ')} |`); continue; }
+            if (r.wall) { L.push(`| ${site} | ${r.cat} | ${mk} | wall | | | | | | | | | ${r.notes.join('; ')} |`); continue; }
             if (r.scrollLock) r.notes.push('scroll locked (' + JSON.stringify(r.scrollLock).slice(0, 120) + ')');
             const sums = KEYS.map(k => Object.values(r.states).reduce((n, st) => n + metric(st, k), 0));
             const caused = [];

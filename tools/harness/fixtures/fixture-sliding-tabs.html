@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal - tabs and panel</title>
+<!--
+  Session 18, OAS-1 (Dec 13 phone check on a signed-in student portal,
+  IMG_0925 theming off, IMG_0924 themed). Built from the screenshots'
+  shapes only; no content from the page is used.
+    - Nav tabs drawn with "sliding door" images: the link carries the
+      right edge image, its inner span the left one, both light yellow;
+      dark text. Themed: the images kept, the text recolored salmon: low
+      contrast.
+    - A floating panel whose header bar is a light blue gradient with
+      dark navy text (an image gradient over a light blue). Themed: the
+      gradient kept, the text recolored light: unreadable.
+  The class: light decorative image or gradient fills kept under text
+  Aura recolored. Check: tab and header labels under 3:1 against every
+  color the fill behind them can show (each gradient stop; an image
+  still showing counts as its light yellow).
+-->
+<style>
+  html, body { margin: 0; background: #ffffff; color: #000; font: 14px Arial, sans-serif; }
+  .banner { background: #fdf5c9; padding: 12px; border-bottom: 1px solid #e0d38a; }
+  .banner b { font-size: 18px; }
+  ul.tabs { list-style: none; margin: 0; padding: 6px 4px 0; display: flex; gap: 2px; border-bottom: 1px solid #c9b25a; }
+  ul.tabs li { margin: 0; }
+  ul.tabs a { display: block; padding-right: 10px; text-decoration: none; color: #222;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='40'%3E%3Crect width='400' height='40' rx='8' fill='%23fff0b3'/%3E%3C/svg%3E") no-repeat right top; }
+  ul.tabs a span { display: block; padding: 6px 4px 6px 12px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='40'%3E%3Crect width='400' height='40' rx='8' fill='%23fff0b3'/%3E%3C/svg%3E") no-repeat left top; }
+  ul.tabs li.current a span, ul.tabs li.current a { background-color: transparent; }
+  .sub { padding: 6px 8px; }
+  .sub a { color: #222; margin-right: 10px; }
+  .panel { position: absolute; top: 150px; right: 8px; width: 230px; border: 1px solid #9db7dc; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .panel .hd { background: #dbe7f8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='30'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23eef4fd'/%3E%3Cstop offset='1' stop-color='%23c9daf2'/%3E%3C/linearGradient%3E%3Crect width='10' height='30' fill='url(%23g)'/%3E%3C/svg%3E") repeat-x; color: #1d3a6e; font-weight: 700; padding: 6px 8px; border-bottom: 1px solid #9db7dc; }
+  .panel .bd { padding: 8px; }
+  table { border-collapse: collapse; margin: 8px; }
+  td { padding: 4px 6px; border-bottom: 1px solid #ddd; }
+  .term { color: #1d4f9a; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="banner"><b>Student Name</b><br>Level: Undergraduate &middot; Major: Example</div>
+<ul class="tabs">
+  <li><a href="#h"><span>Home</span></a></li>
+  <li class="current"><a href="#r"><span>Record</span></a></li>
+  <li><a href="#a"><span>Advising</span></a></li>
+  <li><a href="#w"><span>Worksheets</span></a></li>
+</ul>
+<div class="sub"><a href="#e">Exams</a> | <a href="#o">Holds</a> | <a href="#x">Histories</a></div>
+<table>
+  <tr><td class="term" colspan="3">Spring Term</td></tr>
+  <tr><td>100</td><td>Course one</td><td>A</td></tr>
+  <tr><td>101</td><td>Course two</td><td>B</td></tr>
+  <tr><td class="term" colspan="3">Fall Term</td></tr>
+  <tr><td>102</td><td>Course three</td><td>A</td></tr>
+</table>
+<div class="panel"><div class="hd">Totals</div><div class="bd">Units: 0.00<br>Average: n/a</div></div>
+<script>
+  function rgb(s) { var m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; var p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+  function lum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  var TAB_IMAGE = { r: 255, g: 240, b: 179, a: 1 };
+  var HEADER_IMAGE = { r: 238, g: 244, b: 253, a: 1 };
+  // Every color the fill behind el can show: the nearest box with an
+  // image or an opaque color (gradient: each stop; an image: its color).
+  function fillsBehind(el) {
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var cs = getComputedStyle(n), img = cs.backgroundImage, out = [];
+      if (img && img !== 'none') {
+        if (/url\(/.test(img)) out.push(/eef4fd/i.test(img) ? HEADER_IMAGE : TAB_IMAGE);
+        (img.match(/rgba?\([^)]+\)/g) || []).forEach(function (s) { var c = rgb(s); if (c && c.a >= 0.5) out.push(c); });
+        var base = rgb(cs.backgroundColor);
+        if (base && base.a >= 0.5) out.push(base);
+        if (out.length) return out;
+      }
+      var c = rgb(cs.backgroundColor);
+      if (c && c.a >= 0.5) return [c];
+    }
+    return [{ r: 255, g: 255, b: 255, a: 1 }];
+  }
+  window.__st = {
+    faults: function () {
+      var n = 0;
+      document.querySelectorAll('ul.tabs span, .panel .hd').forEach(function (el) {
+        var cs = getComputedStyle(el), fg = rgb(cs.webkitTextFillColor && /rgb/.test(cs.webkitTextFillColor) ? cs.webkitTextFillColor : cs.color);
+        if (!fg) return;
+        if (fillsBehind(el).some(function (f) { return ratio(fg, f) < 3; })) n++;
+      });
+      return n;
+    },
+  };
+</script>
+</body>
+</html>

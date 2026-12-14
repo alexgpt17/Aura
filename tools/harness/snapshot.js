@@ -77,6 +77,11 @@ const SITES = {
     // "Inspiration for future getaways" tab row with its arrows (A-6).
     'airbnb-explore': { url: 'https://www.airbnb.com/', waitMs: 9000 },
     // Amazon search box with suggestions open (AM-1, AM-2, AM-3): typed, not searched.
+    // Session 18 (AMZ-7): first screens for the time-to-readable gate.
+    'amazon-search': { url: 'https://www.amazon.com/s?k=beanie', waitMs: 6000 },
+    'amazon-product': { url: 'https://www.amazon.com/s?k=beanie', firstLink: 'a[href*="/dp/"]', waitMs: 6000 },
+    'walmart-search': { url: 'https://www.walmart.com/search?q=headphones', waitMs: 6000 },
+    'bestbuy-search': { url: 'https://www.bestbuy.com/site/searchpage.jsp?st=headphones', waitMs: 8000 },
     'amazon-suggest': { url: 'https://www.amazon.com/', actions: [{ click: '#nav-search-keywords, input[name="k"]', wait: 800 }, { type: 'test', wait: 2500 }] },
     // Session 11. ChatGPT logged out with the ☰ drawer open (CG-1); depop.com
     // home with the Buy/Sell toggle (DP-1). View only.

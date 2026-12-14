@@ -29,17 +29,42 @@
   the page behind it, correct and present are chromatic and differ in
   hue, absent is apart from an empty tile, and its letter reads on it
   (>= 2.3:1: large bold letters; the site's own yellow / white is 2.48:1). Checks count tiles or frames without it.
+
+  Session 18 (Dec 13 phone check: WD-2, WD-3, WD-5; theme first), read
+  live the same way, taps on the on-screen keys as on the phone:
+    - A typed tile: [data-state="tbd"] { background-color: tone-7 } (the
+      page color, #121213) and [data-animation="pop"] PopIn 100 ms,
+      opacity 0 -> 1. S17 painted it a lighter shade, and on the phone
+      only some tiles of a row (decided from a frame at opacity 0).
+    - Keys: #818384 unused, #3a3a3c used and absent; header toolbar
+      buttons #121212 (the page color). S17 kept all three as the site's
+      own grays.
+    - The toast: an empty absolute toaster (z-index 1000, pointer-events
+      none) a relative white (#f8f8f8) toast is dropped into, fading in;
+      S16 / S17 cleared its fill, its text sat on the tiles.
+  Expected now: neutral fills are theme shades (never the site's gray),
+  unused and used keys stay apart, a typed row has no fill of its own in
+  any frame of the pop, header boxes don't stand out, the toast is solid
+  with readable text from its first frame.
 -->
 <style>
   :root { --color-correct: #538d4e; --color-present: #b59f3b; --color-absent: #3a3a3c; --tile-text: #f8f8f8; --color-tone-4: #3a3a3c; }
   html, body { margin: 0; background: #121212; color: #f8f8f8; font: 16px -apple-system, system-ui, sans-serif; }
-  header { height: 56px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #3a3a3c; font-weight: 700; font-size: 24px; }
+  header { position: relative; height: 56px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #3a3a3c; font-weight: 700; font-size: 24px; }
   .Board-module_boardContainer { display: flex; justify-content: center; padding: 12px 0; }
   .Board-module_board { display: grid; grid-template-rows: repeat(6, 1fr); gap: 5px; width: 300px; height: 360px; }
   .Row-module_row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
   .Tile-module_tile { width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; text-transform: uppercase; box-sizing: border-box; color: var(--tile-text); border: 2px solid var(--color-tone-4); }
   .Tile-module_tile[data-state="empty"] { border: 2px solid var(--color-tone-4); }
-  .Tile-module_tile[data-state="tbd"] { border: 2px solid #565758; }
+  .Tile-module_tile[data-state="tbd"] { background-color: #121213; border: 2px solid #565758; }
+  .Tile-module_tile[data-animation="pop"] { animation: PopIn 100ms; }
+  @keyframes PopIn { 0% { transform: scale(0.8); opacity: 0; } 40% { transform: scale(1.1); opacity: 1; } }
+  .Toolbar { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: flex; justify-content: space-between; align-items: stretch; }
+  .ToolbarItem-module_toolbar_item { background-color: #121212; color: #f8f8f8; border: 0; width: 44px; font-size: 20px; }
+  .ToastContainer-module_toastContainer { position: relative; }
+  .ToastContainer-module_toaster { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); top: 12px; pointer-events: none; }
+  .Toast-module_toast { position: relative; margin: 16px; background-color: #f8f8f8; color: #121213; padding: 13px; border-radius: 4px; font-weight: 700; font-size: 14px; white-space: nowrap; opacity: 0; transition: opacity 300ms; }
+  .Toast-module_toast.Toast-module_show { opacity: 1; }
   .Tile-module_tile[data-state="correct"] { background-color: var(--color-correct); border: 0; }
   .Tile-module_tile[data-state="present"] { background-color: var(--color-present); border: 0; }
   .Tile-module_tile[data-state="absent"] { background-color: var(--color-absent); color: #fff; border: 0; }
@@ -57,7 +82,8 @@
 </style>
 </head>
 <body>
-<header>Word game</header>
+<header><div class="Toolbar"><button class="ToolbarItem-module_toolbar_item" aria-label="Menu">&#9776;</button><span><button class="ToolbarItem-module_toolbar_item" aria-label="Stats">S</button><button class="ToolbarItem-module_toolbar_item" aria-label="Help">?</button></span></div>Word game</header>
+<div class="ToastContainer-module_toastContainer"><div class="ToastContainer-module_toaster" id="toaster"></div></div>
 <div class="Board-module_boardContainer"><div class="Board-module_board" id="board"></div></div>
 <div class="Keyboard-module_keyboard" id="kb"></div>
 <script>
@@ -232,6 +258,92 @@
       setTimeout(function () { window.__wd.flipLate = boardFaults([2]); window.__wd.keysLate = keyFaults(); }, 5 * 250 + 500 + 1000);
     }, 2000);
   });
+
+  // ---- Session 18 -----------------------------------------------------
+  window.__wd.popFrames = null; window.__wd.popOwnFill = null; window.__wd.toastFrames = null;
+  function shownBehind(el) {
+    for (var n = el.parentElement; n; n = n.parentElement) { var c = rgb(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.5) return c; }
+    return pageBg();
+  }
+  function same(a, b) { return !!a && !!b && Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= 3; }
+  // Neutral fills left as the site's own gray (keys #818384 / #3a3a3c,
+  // absent tiles #3a3a3c), or unused and used keys that look alike.
+  var SITE_GRAYS = [{ r: 129, g: 131, b: 132 }, { r: 58, g: 58, b: 60 }];
+  window.__wd.neutralFaults = function () {
+    var n = 0, unused = null, used = null;
+    var els = Object.keys(keys).map(function (k) { return keys[k]; }).concat([].concat.apply([], rows));
+    els.forEach(function (el) {
+      var st = el.getAttribute('data-state');
+      if (el.tagName === 'DIV' && st !== 'absent') return;
+      if (st === 'correct' || st === 'present') return;
+      var bg = rgb(getComputedStyle(el).backgroundColor);
+      if (bg && bg.a >= 0.5 && SITE_GRAYS.some(function (g) { return same(bg, g); })) n++;
+      if (el.tagName === 'BUTTON') { if (!st) unused = unused || bg; else if (st === 'absent') used = used || bg; }
+    });
+    if (unused && used && !apart(unused, used)) n++;
+    return n;
+  };
+  // Header boxes that stand out from the bar they sit on.
+  window.__wd.headerFaults = function () {
+    var n = 0;
+    document.querySelectorAll('.ToolbarItem-module_toolbar_item').forEach(function (b) {
+      var bg = rgb(getComputedStyle(b).backgroundColor);
+      if (bg && bg.a >= 0.5 && !same(bg, shownBehind(b))) n++;
+    });
+    return n;
+  };
+  // A typed row, letters popping in: in each frame all its typed tiles
+  // look the same, and none has a fill of its own (the site's tile is the
+  // page color).
+  function typedRowFault(tiles) {
+    var typed = tiles.filter(function (t) { return t.getAttribute('data-state') === 'tbd'; });
+    var fills = typed.map(function (t) { var c = rgb(getComputedStyle(t).backgroundColor); return c && c.a >= 0.5 ? c : null; });
+    var mixed = fills.some(function (f) { return !(f === null ? fills[0] === null : same(f, fills[0])); });
+    var own = fills.filter(function (f, i) { return f && !same(f, shownBehind(typed[i])); }).length;
+    return { mixed: mixed ? 1 : 0, own: own };
+  }
+  setTimeout(function () {
+    var tiles = rows[3], word = 'wwwww';
+    window.__wd.popFrames = 0; window.__wd.popOwnFill = 0;
+    tiles.forEach(function (t, ci) {
+      setTimeout(function () {
+        t.textContent = word[ci];
+        t.setAttribute('data-state', 'tbd');
+        t.setAttribute('data-animation', 'pop');
+        queueMicrotask(function () {
+          var left = 8;
+          (function frame() {
+            requestAnimationFrame(function () {
+              var f = typedRowFault(tiles);
+              window.__wd.popFrames += f.mixed; window.__wd.popOwnFill += f.own;
+              if (--left > 0) frame();
+            });
+          })();
+        });
+        t.addEventListener('animationend', function () { t.setAttribute('data-animation', 'idle'); }, { once: true });
+      }, ci * 110);
+    });
+  }, 4000);
+  // The toast: dropped into the toaster, fading in, gone after 1.5 s.
+  setTimeout(function () {
+    var toast = document.createElement('div');
+    toast.className = 'Toast-module_toast';
+    toast.textContent = 'Not in word list';
+    document.getElementById('toaster').appendChild(toast);
+    requestAnimationFrame(function () { toast.classList.add('Toast-module_show'); });
+    window.__wd.toastFrames = 0;
+    queueMicrotask(function () {
+      var left = 8;
+      (function frame() {
+        requestAnimationFrame(function () {
+          var cs = getComputedStyle(toast), bg = rgb(cs.backgroundColor), fg = rgb(cs.webkitTextFillColor && /rgb/.test(cs.webkitTextFillColor) ? cs.webkitTextFillColor : cs.color);
+          if (!bg || bg.a < 0.5 || !fg || ratio(fg, bg) < 4.5) window.__wd.toastFrames++;
+          if (--left > 0) frame();
+        });
+      })();
+    });
+    setTimeout(function () { window.__wd.toastLate = window.__wd.toastFrames; toast.remove(); }, 1500);
+  }, 4900);
 </script>
 </body>
 </html>

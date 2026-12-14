@@ -309,13 +309,49 @@ const SITES = [
     // (rows restored from localStorage after load, a row revealed by
     // flips that set data-state mid-animation).
     {
-        id: 'fixture-wordle-board', rows: ['WD-1'], fixture: true,
+        id: 'fixture-wordle-board', rows: ['WD-1', 'WD-2', 'WD-3', 'WD-5'], fixture: true,
         actions: [{ wait: 5500 },
             { check: { label: 'WD-1 restored rows: tiles without their meaning at 0.2 s and 2 s (of 20)', js: "window.__wd.restore200 == null || window.__wd.restore2000 == null ? 99 : window.__wd.restore200 + window.__wd.restore2000" } },
             { check: { label: 'WD-1 revealed row: frames without the meaning, first 6 after each flip (of 30)', js: "window.__wd.flips < 5 ? 99 : window.__wd.flipFrames" } },
             { check: { label: 'WD-1 revealed row, 1 s after the last flip (of 5)', js: "window.__wd.flipLate == null ? 99 : window.__wd.flipLate" } },
             { check: { label: 'WD-1 keyboard: used keys lost or blending, 1 s after the last flip (of 12)', js: "window.__wd.keysLate == null ? 99 : window.__wd.keysLate" } },
+            { wait: 1500 },
+            { check: { label: 'WD-3 neutral fills left as the site gray, or unused = used key (of 40)', js: 'window.__wd.neutralFaults()' } },
+            { check: { label: 'WD-3 typed row: frames where its tiles differ, first 8 after each letter (of 40)', js: 'window.__wd.popFrames == null ? 99 : window.__wd.popFrames' } },
+            { check: { label: 'WD-3 typed row: tile-frames with a fill of its own (of 200)', js: 'window.__wd.popOwnFill == null ? 99 : window.__wd.popOwnFill' } },
+            { check: { label: 'WD-2 header boxes standing out from the bar (of 3)', js: 'window.__wd.headerFaults()' } },
+            { check: { label: 'WD-5 toast: first 8 frames see-through or unreadable (of 8)', js: 'window.__wd.toastLate == null ? 99 : window.__wd.toastLate' } },
             { shot: 'board', contrast: true }],
+    },
+    // Session 18: WD-4, a games drawer: a clear covering section whose
+    // sliding child holds the fill, inserted on the menu tap.
+    {
+        id: 'fixture-games-drawer', rows: ['WD-4'], fixture: true,
+        actions: [{ wait: 1500 }, { click: '#menu' }, { wait: 1200 },
+            { check: { label: 'WD-4 drawer text over the board, first 8 frames after the tap (of 8)', js: 'window.__gd.frames == null ? 99 : window.__gd.frames' } },
+            // On S17 only the backstop (the safety net, a hit-test sweep
+            // spread over frames) caught it: in Chromium in frame 1 here,
+            // after 1.4 s on the live page, never on the phone (IMG_0927).
+            { check: { label: 'WD-4 drawer left to the backstop, not decided by the layer steps (of 1)', js: "document.querySelector('section.NavDrawer-module_overlayNav[data-aura-backstop]') ? 1 : 0" } },
+            { shot: 'drawer', contrast: true }],
+    },
+    // Session 18: RD-1, vote pills: buttons the pill's own gray, clear
+    // buttons, one post in a shadow root, a press.
+    {
+        id: 'fixture-vote-pills', rows: ['RD-1'], fixture: true,
+        actions: [{ wait: 2200 },
+            { check: { label: 'RD-1 vote circles or pills of one kind that differ, settled (of 30)', js: 'window.__vp.faults()' } },
+            { wait: 1200 },
+            { check: { label: 'RD-1 pressed vote: frames with a circle, first 6 after the press (of 6)', js: 'window.__vp.pressFrames == null ? 99 : window.__vp.pressFrames' } },
+            { shot: 'feed', contrast: true }],
+    },
+    // Session 18: OAS-1, light image tabs and a gradient header kept
+    // under recolored text.
+    {
+        id: 'fixture-sliding-tabs', rows: ['OAS-1'], fixture: true,
+        actions: [{ wait: 3000 },
+            { check: { label: 'OAS-1 tab and panel header labels under 3:1 on their fill (of 5)', js: 'window.__st.faults()' } },
+            { shot: 'tabs', contrast: true }],
     },
     // Session 17: WD-1's class, RMP-3's dots: carousel dots (active one
     // moving), status pills, a heatmap and a calendar.

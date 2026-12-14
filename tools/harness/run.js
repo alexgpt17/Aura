@@ -824,7 +824,7 @@ async function runLoad(browser, opts) {
     // AURA_HARNESS_STORAGE_MS simulates a slow storage.local read (a cold
     // extension process); the default is 5 ms, a warm cache.
     const storageDelayMs = process.env.AURA_HARNESS_STORAGE_MS ? Number(process.env.AURA_HARNESS_STORAGE_MS) : undefined;
-    await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, insertText: scenario === 'visual', watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
+    await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, readable: !!process.env.AURA_HARNESS_READABLE, insertText: scenario === 'visual', watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
     await ctx.addInitScript({ path: path.join(HERE, 'probe.js') });
     if (themed) for (const s of auraScripts()) await ctx.addInitScript({ content: s });
 
@@ -884,7 +884,7 @@ async function runLoad(browser, opts) {
             await shot('5s');
             // Read before actions and scroll (those change what's on screen).
             if (process.env.AURA_HARNESS_WATCH) res.watch = await page.evaluate(() => window.__AH.watchLog || null).catch(() => null);
-            if (themed && process.env.AURA_HARNESS_TEXT) res.textSettle = await page.evaluate(() => window.__AH.textSettleSummary ? window.__AH.textSettleSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));
+            if (themed && (process.env.AURA_HARNESS_TEXT || process.env.AURA_HARNESS_READABLE)) res.textSettle = await page.evaluate(() => window.__AH.textSettleSummary ? window.__AH.textSettleSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));
             if (themed && process.env.AURA_HARNESS_TIMELINE) res.writeCounts = await page.evaluate(() => window.__AH.writeCounts ? window.__AH.writeCounts() : null).catch(() => null);
             if (themed && process.env.AURA_HARNESS_TIMELINE) res.timeline = await page.evaluate(() => window.__AH.timelineSummary ? window.__AH.timelineSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));
             if (themed) res.layout = await page.evaluate(layoutDiffInPage).catch(e => ({ error: String(e).slice(0, 200) }));
@@ -1297,6 +1297,19 @@ function report(results, meta) {
         for (const r of ckRows) for (const [k, v] of Object.entries(r.checks)) L.push(`| ${r.site} | ${r.theme} | ${k} | ${v === 0 ? 0 : '**' + JSON.stringify(v) + '**'} |`);
         L.push('');
     }
+    const rf = results.filter(r => r.textSettle && r.textSettle.readableMs != null);
+    if (rf.length) {
+        L.push('## Time to readable first screen (AURA_HARNESS_READABLE: 9 x 18 grid after every frame to 8 s; low = own text < 3:1 on the fill behind it)');
+        L.push('');
+        L.push('| Site | Theme | CPU | Readable ms | Low el×ms | Peak low | Low at end | First low item |');
+        L.push('|---|---|---|---|---|---|---|---|');
+        for (const r of rf) {
+            const t = r.textSettle;
+            const first = (t.trace || []).find(x => x[3]);
+            L.push(`| ${r.site} | ${r.theme} | ${r.cpu} | ${t.readableMs} | ${Math.round(t.lowMs)} | ${t.peakLow} | ${t.finalLow} | ${first ? String(first[3]).replace(/\|/g, '/').slice(0, 60) : '–'} |`);
+        }
+        L.push('');
+    }
     const itRows = results.filter(r => r.insertText && !r.insertText.error && r.insertText.inserts);
     if (itRows.length) {
         L.push('## Late inserts (LT-1): text in nodes added after load, first 12 frames and 0.5 / 1 / 2 s after each insert');
@@ -1383,6 +1396,8 @@ function compare(dirA, dirB) {
                 ['Late inserts: low el×frames', a.insertText && a.insertText.lowElFrames, b.insertText && b.insertText.lowElFrames],
                 ['Late inserts: below the fold frame 3+', a.insertText && a.insertText.offFrames, b.insertText && b.insertText.offFrames],
                 ['Late inserts: last low ms', a.insertText && a.insertText.settleMs, b.insertText && b.insertText.settleMs]);
+            if (a.textSettle && b.textSettle) rows.push(['Readable first screen ms', a.textSettle.settledMs, b.textSettle.settledMs],
+                ['First screen: low el×ms', a.textSettle.lowMs, b.textSettle.lowMs], ['First screen: low at end', a.textSettle.finalLow, b.textSettle.finalLow]);
         }
         if (a.scenario === 'visual' && a.actionsWindow && b.actionsWindow) {
             rows.push(['Actions: Aura ms', a.actionsWindow.auraMs, b.actionsWindow.auraMs], ['Actions: max Aura task', a.actionsWindow.auraMaxTaskMs, b.actionsWindow.auraMaxTaskMs],
