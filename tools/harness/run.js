@@ -824,7 +824,7 @@ async function runLoad(browser, opts) {
     // AURA_HARNESS_STORAGE_MS simulates a slow storage.local read (a cold
     // extension process); the default is 5 ms, a warm cache.
     const storageDelayMs = process.env.AURA_HARNESS_STORAGE_MS ? Number(process.env.AURA_HARNESS_STORAGE_MS) : undefined;
-    await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, readable: !!process.env.AURA_HARNESS_READABLE, insertText: scenario === 'visual', watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
+    await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, readable: !!process.env.AURA_HARNESS_READABLE, fastScroll: !!process.env.AURA_HARNESS_FASTSCROLL, insertText: scenario === 'visual', watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
     await ctx.addInitScript({ path: path.join(HERE, 'probe.js') });
     if (themed) for (const s of auraScripts()) await ctx.addInitScript({ content: s });
 
@@ -952,8 +952,19 @@ async function runLoad(browser, opts) {
             // Scroll three screens like a thumb flick, then settle.
             await page.evaluate(() => window.__AH.mark && window.__AH.mark('scroll')).catch(() => {});
             const scrollStart = toPage(wallNow());
-            for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 200).catch(() => {}); await page.evaluate(() => window.scrollBy(0, 200)).catch(() => {}); await sleep(60); }
-            await sleep(800);
+            if (themed && process.env.AURA_HARNESS_FASTSCROLL) {
+                // Session 19 (SCR-1): a fast flick, ~3 screens per 150 ms for
+                // 3 s, the grid read after every frame, then 2 s to settle.
+                await page.evaluate(() => window.__AH.fastScrollStart && window.__AH.fastScrollStart()).catch(() => {});
+                const t0 = Date.now();
+                while (Date.now() - t0 < 3000) { await page.evaluate(() => window.scrollBy(0, innerHeight * 3)).catch(() => {}); await sleep(150); }
+                const fsEnd = await page.evaluate(() => performance.now()).catch(() => 0);
+                await sleep(2000);
+                res.fastScroll = await page.evaluate(e => window.__AH.fastScrollSummary ? window.__AH.fastScrollSummary(e) : null, fsEnd).catch(e => ({ error: String(e.message).slice(0, 200) }));
+            } else {
+                for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, 200).catch(() => {}); await page.evaluate(() => window.scrollBy(0, 200)).catch(() => {}); await sleep(60); }
+                await sleep(800);
+            }
             await shot('scrolled');
             // Second paint dump after scrolling: layers must keep their
             // paint through scroll (compare diffs this one too).
@@ -1309,6 +1320,14 @@ function report(results, meta) {
             L.push(`| ${r.site} | ${r.theme} | ${r.cpu} | ${t.readableMs} | ${Math.round(t.lowMs)} | ${t.peakLow} | ${t.finalLow} | ${first ? String(first[3]).replace(/\|/g, '/').slice(0, 60) : '–'} |`);
         }
         L.push('');
+    }
+    const fsRowsR = results.filter(r => r.fastScroll && !r.fastScroll.error);
+    if (fsRowsR.length) {
+        L.push('## Fast scroll (AURA_HARNESS_FASTSCROLL: 3 screens / 150 ms for 3 s, then 2 s; 9 x 18 grid after every frame; low = text < 3:1, light = light fill on a dark theme)');
+        L.push('| Site | Theme | CPU | Frames | Unthemed frames | After scroll | Low pts | Light pts | Final low/light |');
+        L.push('|---|---|---|---|---|---|---|---|---|');
+        for (const r of fsRowsR) { const x = r.fastScroll; L.push(`| ${r.site} | ${r.theme} | ${r.cpu} | ${x.frames} | ${x.badFrames} | ${x.afterScrollBad} | ${x.lowPts} | ${x.lightPts} | ${x.finalLow}/${x.finalLight} |`); }
+        for (const r of fsRowsR) if (r.fastScroll.worst.length) L.push(`- ${r.site}/${r.theme}: ` + r.fastScroll.worst.slice(0, 4).map(w => '`' + String(w).slice(0, 120) + '`').join('; '));
     }
     const itRows = results.filter(r => r.insertText && !r.insertText.error && r.insertText.inserts);
     if (itRows.length) {

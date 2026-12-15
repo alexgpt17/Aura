@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google AI Overview with a photo fixture</title>
+<!--
+  GG-1 (Session 19), from the Dec 14 phone screenshots IMG_0945-0947
+  (google.com search "dinosaurs", dark scheme, dark purple preset; live
+  reads hit Google's captcha, so this is modeled from the screenshots
+  only). A collapsed AI Overview whose media row is a photo in a rounded
+  box: an absolute gradient scrim from clear to the page color covers the
+  photo's lower half, and the "Show more" button sits on the scrim's solid
+  end, a band in the page color over the photo. The phone showed Google's
+  own dark band, then a gray fade, then the photo through the fade and
+  behind the button. Text-only overviews were fine.
+  Checks, from the first frame: at the solid band beside the button and
+  at the scrim's opaque end, the topmost opaque paint is the page
+  background (the theme's, once themed); the photo or the site's own
+  #1f1f1f there is a fault. Frames are counted to 3 s; settled at the end.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #1f1f1f; font: 16px/1.5 Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) {
+    html, body { background: #1f1f1f; color: #e3e3e3; }
+    .fade { background: linear-gradient(to bottom, rgba(31, 31, 31, 0) 0%, rgba(31, 31, 31, 0.85) 45%, #1f1f1f 70%) !important; }
+    .band { background-color: #1f1f1f !important; }
+    .btn { border-color: #5e5e5e !important; color: #e3e3e3 !important; }
+  }
+  header { padding: 12px 16px; font-size: 22px; text-align: center; }
+  .aio { padding: 8px 16px; }
+  .aio h2 { font-size: 14px; margin: 0 0 8px; font-weight: normal; }
+  .expand { position: relative; margin-top: 12px; }
+  .media { height: 200px; border-radius: 16px; overflow: hidden; }
+  .media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.85) 45%, #fff 70%); }
+  .band { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background-color: #fff; display: flex; align-items: center; justify-content: center; }
+  .btn { width: 100%; box-sizing: border-box; margin: 0 4px; border: 1px solid #c4c7c5; border-radius: 24px; padding: 12px; text-align: center; font-size: 14px; color: #1f1f1f; }
+  .qa { padding: 12px 16px; border-top: 1px solid #444; }
+</style>
+</head>
+<body>
+<header>Google</header>
+<div class="aio">
+  <h2>AI Overview</h2>
+  <div>Dinosaurs are a diverse group of reptiles that first appeared around 245 million years ago and still exist today as modern birds. Non-avian dinosaurs lived on land during the Mesozoic Era.</div>
+  <div class="expand">
+    <div class="media"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Crect width='400' height='200' fill='%23d8d2c8'/%3E%3Ccircle cx='120' cy='120' r='70' fill='%236b8f3a'/%3E%3Crect x='220' y='40' width='140' height='160' fill='%23f2efe9'/%3E%3Cpath d='M0 200 L400 120 L400 200 Z' fill='%23a07850'/%3E%3C/svg%3E"></div>
+    <div class="fade"></div>
+    <div class="band"><div class="btn" role="button" tabindex="0">Show more</div></div>
+  </div>
+</div>
+<div class="qa">Types<br><small>What are the different types of dinosaurs?</small></div>
+<div class="qa">Time Period<br><small>When did dinosaurs live?</small></div>
+<script>
+(function () {
+  var parse = function (c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m ? [+m[1], +m[2], +m[3], m[4] == null ? 1 : +m[4]] : null; };
+  var lastStop = function (img) { var all = (img || '').match(/rgba?\([^)]*\)|#[0-9a-f]{3,8}\b/gi); if (!all) return null; var c = all[all.length - 1]; if (c[0] === '#') { var h = c.slice(1); if (h.length === 3) h = h.replace(/./g, '$&$&'); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1]; } return parse(c); };
+  // The topmost opaque paint at a point: a fill, a gradient's last stop
+  // (the points are in the scrim's opaque end), or a photo.
+  var topPaint = function (x, y) {
+    var els = document.elementsFromPoint(x, y);
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.tagName === 'IMG') return 'photo';
+      var cs = getComputedStyle(el);
+      if (/gradient/.test(cs.backgroundImage)) { var s = lastStop(cs.backgroundImage); if (s && s[3] >= 0.95) return s; }
+      var f = parse(cs.backgroundColor);
+      if (f && f[3] >= 0.95) return f;
+    }
+    return parse(getComputedStyle(document.documentElement).backgroundColor);
+  };
+  var pageColor = function () { var c = parse(getComputedStyle(document.body).backgroundColor); if (!c || c[3] < 0.95) c = parse(getComputedStyle(document.documentElement).backgroundColor); return c; };
+  var faultsNow = function () {
+    var band = document.querySelector('.band').getBoundingClientRect(), fade = document.querySelector('.fade').getBoundingClientRect();
+    var page = pageColor(), n = 0;
+    [[band.left + 2, band.top + 4], [fade.left + fade.width / 2, fade.top + fade.height * 0.5]].forEach(function (p) {
+      var t = topPaint(p[0], p[1]);
+      if (t === 'photo' || !t || !page || Math.abs(t[0] - page[0]) + Math.abs(t[1] - page[1]) + Math.abs(t[2] - page[2]) > 12) n++;
+    });
+    return n;
+  };
+  var gg = window.__gg = { frames: 0, badFrames: 0, faults: faultsNow, first: null };
+  gg.detail = function () {
+    var band = document.querySelector('.band').getBoundingClientRect(), fade = document.querySelector('.fade').getBoundingClientRect();
+    return JSON.stringify({ page: pageColor(), band: topPaint(band.left + 2, band.top + 4), fade: topPaint(fade.left + fade.width / 2, fade.top + fade.height * 0.5), fadeImg: getComputedStyle(document.querySelector('.fade')).backgroundImage.slice(0, 160), bandBg: getComputedStyle(document.querySelector('.band')).backgroundColor, first: gg.first });
+  };
+  var start = performance.now();
+  var tick = function () {
+    if (document.body) { gg.frames++; if (faultsNow()) { gg.badFrames++; if (!gg.first) gg.first = gg.detail(); } }
+    if (performance.now() - start < 3000) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
