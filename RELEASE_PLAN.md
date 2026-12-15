@@ -263,7 +263,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   - Cuts: niche passes, time-based rule, Native Dark Mode (only if no shipping UI exposes it).
   - Split themes are kept.
 
-## Schedule (re-dated Nov 13: deadline moved to Nov 23; since re-dated: Dec 18, see "Dec 11 phone findings" and the Session 17/18 list)
+## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check")
 | Session | Date | Scope |
 |---|---|---|
 | 2 | Oct 23 ✓ | Debug HUD + inspect + quick wins (committed Nov 4 as `57b516a`) |
@@ -282,7 +282,12 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | 8d | Nov 19 ✓, committed Nov 20 | ab4 regressions explained, 8c committed (`32e79a8`); X-12 inline var() fills + pseudo arrows; X-11 buttons settled before the next frame; R-4 pseudo-element masks; Gmail and G-8 deferred to v1.0.1 |
 | — | Nov 20 ✓ | Phone check of 8d: all passed (R-4, X-11, X-12, Airbnb Accept all, regression sweep: Google AI Mode, Airbnb, Wikipedia, GitHub, Urban Plates, F-2/F-4) |
 | 9 | Nov 21–22 | Regression + App Store submission |
-| — | Nov 23 | Deadline |
+| — | Nov 23 | Deadline (moved: Dec 18, then Dec 22) |
+| 20 | Dec 15–16 | AMZ-9, AMZ-8, SCR-2, PERF-1 (see "Session 20 prompt"); phone check after |
+| 21 | Dec 17–18 | Site sweep: corpus to ~300 mobile sites, triage by cluster; phone spot check after |
+| 22 | Dec 19–20 | Fix the sweep's clusters and the phone check's findings; full A/B; phone check after |
+| 23 | Dec 21–22 | Release: full A/B and corpus rerun, 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
+| — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
   - the Google token-mode prototype (it was fallback-only)
@@ -2285,23 +2290,30 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 ### Session 19 scope (lean, ~2–3 h): the four findings above
 Baseline commit of S18 (pbxproj left out), worktree `../Aura-s18`. SCR-1 measured first (harness fast-scroll mode, 4x CPU) then fixed generally (re-prioritize queued nodes by the current viewport on scroll, surfaces and text in the same frame); GG-1 (scrim ends opaque in the theme background from frame 1); AMZ-8 (text on a kept light fill decided against that fill); WD-6 (shade keeps the theme text at 4.5:1, order and used = absent tiles kept). Tests per fix; one targeted A/B vs S18 at the end (fixtures, the 5 readable-gate snapshots, touched sites). No full A/B or corpus.
 
-### Session 20 scope (may run long): site sweep
+### Session 20 scope (may run long): site sweep (superseded Dec 15: now Session 21, see "Plan after the Dec 15 phone check")
 Grow the corpus from ~110 to ~300 mobile sites a typical user visits (search, social, video, news, shopping/grocery, reference, recipes, sports, weather, maps/travel, finance and bank landing pages signed out, webmail landing pages, docs/productivity, forums, gov/edu, streaming, games, plus TEST_SITES). Per site, Playwright iPhone, dark + one light preset, `--no-shots`: the corpus detectors, a scroll pass with a fast flick, the main menu / search opened view-only. Triage by cluster: an engine fix when ≥2 sites share a cause, otherwise the smallest per-site override (`SITE_FIXES`). Batches of ~50 with a status after each. Output: a covered-sites table in TEST_SITES and a 10-site phone spot check. Same safety rules as S18.
 
-### Session 21 scope: release
+### Session 21 scope: release (superseded Dec 15: now Session 23)
 Full A/B vs `b66faa4` (Session 8d), dark and light, 2+ rounds; full corpus rerun; CSP-1 full fix only if Mastodon needs it; 15-minute phone check; version bump, release notes, privacy page check (gh-pages); archive and upload (by you). Decide the carried items: A-6 CMP scroll lock, A-7 `WALK_SLICE`, A-8 `SITE_FIXES` class names, A-9 swallowed-error counter, A-10, Booking's late layer, icon fonts, the C12 bright-slab list, Amazon's off-screen badges at load. Target upload Dec 17 to leave room for one review round-trip.
 
-### Plan after the Dec 15 phone check (deadline Dec 18, upload target Dec 17)
+### Plan after the Dec 15 phone check (deadline moved to Dec 22)
 **Dec 15 phone check of S19 (committed `3b77ea4`):** SCR-1 much better (no 2–3 s of dark text in a flick), GG-1 and WD-6 passed, regression items passed. Still failing or new (screenshots ~/Downloads/IMG_0955–0957):
 - **AMZ-8 reproduced on the phone** (IMG_0956, brown preset, search grid): the expanded "More like this" pill is still white with the theme's pale label; collapsed pills are fine. S19's fixture and the snapshot never reproduced it in Chromium, so a phone-only factor is missing.
 - **SCR-2** (IMG_0955 → IMG_0956): when Amazon appends the next cards at the bottom of the results, their text shows briefly in the site's colors on themed cards (dark text, gray secondary lines, Amazon green) before being themed. Much shorter than SCR-1 was. Likely (unverified): S19's scroll-ahead runs only on scroll events, and this batch lands after the user stopped scrolling, so it takes the old queue path.
 - **AMZ-9** (IMG_0957, Amazon home signed out, navy preset): the "41% off" deal badges are a near-black box with dark red text, and "Limited time deal" is dark red on navy. Unreadable. Possibly a meaning fill toned dark with its text not re-decided, and S18's "status red keeps its hue" without lightening to 4.5:1 (unverified).
 - **PERF-1:** heavy sites feel smoother and more natural, but could be smoother. Aura-off Amazon also lags sometimes, so measure against theming off.
 
-**Session 20 re-scoped (agent's recommendation, Dec 15):** these four first; the 300-site sweep shrinks to ~50 top sites if time remains (the rest moves to v1.0.1). Session 21 (release) unchanged.
+**Deadline moved (user, Dec 15): "a few days late is ok as long as the app is perfect."** New target: upload by **Dec 22**, with Dec 23–24 as buffer for one review round-trip. App review can be slower over the holidays, so it's not pushed later. The full sweep stays in. Each session ends in a build and a phone check before the next one starts.
+| Session | Dates | Scope |
+|---|---|---|
+| 20 | Dec 15–16 | The four Dec 15 findings: AMZ-9, AMZ-8, SCR-2, PERF-1. Phone check after. |
+| 21 | Dec 17–18 | Site sweep: corpus from ~110 to ~300 mobile sites (the old Session 20 scope, unchanged), batches of ~50, triage by cluster. 10-site phone spot check after. |
+| 22 | Dec 19–20 | Fixes: the sweep's clusters (engine fix when ≥ 2 sites share a cause, else the smallest `SITE_FIXES` override) and the phone check's findings. Full A/B vs S19. Phone check after. |
+| 23 | Dec 21–22 | Release (the old Session 21 scope): full A/B vs `b66faa4`, dark and light, 2+ rounds; full corpus rerun; 15-minute phone check; version bump, release notes, privacy page check (gh-pages); archive and upload (by you). Decide the carried items (A-6 … A-10, Booking's late layer, icon fonts, the C12 bright-slab list, Amazon's off-screen badges). |
+"Perfect" in practice means: every TEST_SITES row passes on the phone, the corpus detectors are clean or explained, and Aura-on scrolling is as smooth as Aura-off on the heavy sites.
 
 ### Session 20 prompt
-Session 20 of Aura (~/Developer/Aura). Deadline Dec 18, upload target Dec 17, so run lean (~3–4 h) and stop with a status when time runs out.
+Session 20 of Aura (~/Developer/Aura), Dec 15–16. The deadline moved to Dec 22 (upload), so take the time to get each fix right rather than fast. Correct and verified beats done, and a finding that needs a phone read is reported, not guessed. Sessions 21 (site sweep), 22 (fixes) and 23 (release) follow. Keep this session to the four findings below.
 
 **Baseline.** S19 is committed (`3b77ea4`). `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification: leave it alone and never commit it. Remove the old worktree `../Aura-s18` (`git worktree remove`) to free disk, then create `../Aura-s19` at `3b77ea4` for A/B. Disk is ~0.9 GB free.
 
@@ -2312,13 +2324,13 @@ Session 20 of Aura (~/Developer/Aura). Deadline Dec 18, upload target Dec 17, so
 2. **AMZ-8 "More like this" pill (now reproduced on the phone).** Before any code, find the phone-only factor. Run fixture-photo-pill and snapshot-amazon-search under the Safari computed-style emulation (safari-cs.js), with Amazon's real CSS (fills from `var()` tokens; the `aok-is-mode-dark` fixed tokens), with cards added during and after a scroll (the SCR-2 path), and with the expand class flip landing at different times. Once the fixture fails, fix generally: the label on a kept light fill is decided against that fill, also when the fill comes from a token, and also when the label was decided while hidden (opacity 0, width 0) and a class flip shows it.
 3. **SCR-2 cards appended at the end of the page.** Verify the cause first: is the batch inserted while the page isn't scrolling, so S19's scroll-ahead never runs? Fix generally: an added batch that lands in the viewport gets its on-screen surfaces and text decided in the frame it appears (reuse `pullAddedOnScreen` / `decideScreenText`), scrolling or not. Measure with an idle bottom insert (fixture-infinite-scroll; add a mode if needed) and snapshot-amazon-search at 4x CPU: frames with site-colored text on themed cards after the insert. Target ≤ 1.
 4. **PERF-1 smoothness on heavy sites.** Measure before changing. At 4x CPU on snapshot-amazon-search and snapshot-reddit-post, do a normal-speed scroll and a flick, with Aura off vs S19: long tasks (> 50 ms), dropped frames, and Aura's share (longtask observer plus per-step timers, or CDP tracing). Name the top 3 costs (forced layouts from reads after writes, observer callback cost, per-frame hit-tests, style recalc from writes) and fix only what's measured. Goals: no Aura task over 50 ms while scrolling, and scroll frame times within ~10 % of Aura off. The 24 ms scroll budget is an S19 rule bend: keep it, lower it or justify it with numbers.
-5. **Only if time remains:** a trimmed sweep of ~50 top mobile sites (search, social, video, news, shopping), with the corpus detectors and a flick, view only. Make an engine fix only when ≥ 2 sites share a cause. Record everything else in TEST_SITES for v1.0.1.
+5. **Not this session:** the site sweep (Session 21). If you notice a problem on another site while testing, note it in TEST_SITES and move on.
 
 **Testing.** Run `npm run test:engine` after each fix. At the end, one targeted A/B vs `../Aura-s19`: all fixtures plus the new ones, the 5 readable-gate snapshots, and fast-scroll mode on Amazon, Reddit and infinite-scroll. Use Chromium 1243 via AURA_HARNESS_BROWSER_PATH; WebKit hangs in the sandbox. Gates: layout Δ 0; paint diffs explained (rerun the same engine for noisy fixtures like hydration); readability and text-over-text not up; typing, load and scroll long tasks no worse.
 
 **Docs.** A RELEASE_PLAN S20 section (results only), TEST_SITES rows plus a short phone check (AMZ-8, AMZ-9, SCR-2, PERF-1, plus anything the fixes touched), and memory only for non-obvious lessons.
 
-**Commit** when the gates pass (approved Dec 15), as "Session 20: …", never pbxproj. **Final status:** what's fixed, the phone check, what's still broken, and notes for S21.
+**Commit** when the gates pass (approved Dec 15), as "Session 20: …", never pbxproj. **Final status:** what's fixed, the phone check, what's still broken, and notes for S21 (sweep) and S22 (fixes).
 
 **Safety rules (unchanged):**
 - Live capture is view only. Never sign in or up, never submit forms.
@@ -3242,7 +3254,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 18 (Dec 13, not committed; baseline `3be829c` = S17, committed at the start):** theme first. WD-4 / WD-5 fixed (clear stacked layers whose fill is on a child are evaluated, not released; boxes inserted into a stacked layer decided with it); AMZ-7 fixed (first-screen text from a hit-test grid before the full collect; meaning and backstop wait for it; Amazon results readable in ~1.7 s vs ~7 s on S16 at 4x CPU); WD-3 / WD-2 / RD-1 (`neutralStateShade`: neutral fills become theme shades by L* distance from their surface, clear on their own surface's color, capped below the slab line; one decision per component and state; animations read at their end; button state flips re-decided in their frame); OAS-1 (light flat label images dropped on dark); status green / red text keeps its hue. Fixtures games-drawer, vote-pills, sliding-tabs, wordle-board (updated); readable-first-screen metric; corpus states-collapsed. A/B found and fixed 10 more issues (see the section); final round: layout Δ 0, readability not up vs S17, typing even, Aura time +0.2 to +1.4 % vs S17.
 - **Session 19 (Dec 14, committed `3b77ea4` on Dec 14 after the live Wordle run; baseline `a927b61` = S18):** SCR-1 fixed (scroll frames decide on-screen queued and unreached text first; Amazon fast-scroll unthemed frames 45 → ~9), GG-1 fixed generally (first-screen scrims and photo bands at the pass start) plus Google's fade rule; WD-6 fixed (neutral shades keep the theme text at 4.5:1); AMZ-8 not reproduced off the phone (fixture kept). Harness fast-scroll mode; fixtures google-aio-photo, photo-pill, wordle-board WD-6 check. Targeted A/B vs S18 clean.
 
-- **Dec 15 phone check (S19 build, IMG_0955–0957):** SCR-1 much better, GG-1 and WD-6 passed, no regressions. AMZ-8 reproduced on the phone; new SCR-2 (cards appended at the end of Amazon's results briefly in site colors), AMZ-9 (Amazon home deal badges unreadable), PERF-1 (heavy-site smoothness). Session 20 re-scoped (these first, sweep trimmed to ~50 sites); Session 20 prompt written. No code changes.
+- **Dec 15 phone check (S19 build, IMG_0955–0957):** SCR-1 much better, GG-1 and WD-6 passed, no regressions. AMZ-8 reproduced on the phone; new SCR-2 (cards appended at the end of Amazon's results briefly in site colors), AMZ-9 (Amazon home deal badges unreadable), PERF-1 (heavy-site smoothness). Deadline moved to Dec 22 (user: a few days late is fine if the app is perfect): S20 the four findings, S21 site sweep, S22 fixes, S23 release; Session 20 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.
