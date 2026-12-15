@@ -3018,6 +3018,19 @@ describe('Session 18: theme first for neutral state fills', () => {
     // Theme shades: mixes of the theme, not the site's gray.
     expect(unused.g).toBeGreaterThan(unused.r);
   });
+  test('WD-6: the theme text reads at 4.5:1 on every neutral shade, unused keys still lighter than used', () => {
+    const page = rgb(18, 18, 19);
+    const L = c => H.relativeLuminance(c.r, c.g, c.b);
+    const cr = (a, b) => (Math.max(L(a), L(b)) + 0.05) / (Math.min(L(a), L(b)) + 0.05);
+    for (const [bgHex, textHex] of [['#1C0A2E', '#F0E6FF'], ['#3A3A3C', '#F2F2F7'], ['#1C1C1E', '#FFFFFF'], ['#1B2E1B', '#FFFFFF'], ['#F2F2F7', '#000000']]) {
+      const themedUnder = H.parseHexColor(bgHex), themeText = H.parseHexColor(textHex);
+      const unused = H.neutralStateShade({ fill: rgb(129, 131, 132), under: page, themedUnder, themeText });
+      const used = H.neutralStateShade({ fill: rgb(58, 58, 60), under: page, themedUnder, themeText });
+      expect(cr(unused, themeText)).toBeGreaterThanOrEqual(4.5);
+      expect(cr(used, themeText)).toBeGreaterThanOrEqual(4.5);
+      if (L(themedUnder) < 0.5) expect(L(unused)).toBeGreaterThan(L(used) * 1.15);
+    }
+  });
   test('the same site gray on the same surface maps to the same shade (tile and key)', () => {
     const page = rgb(18, 18, 19);
     const tile = H.meaningFillPaint({ fill: rgb(58, 58, 60), kind: 'distinct', themeBg: '#1B2E1B', themeText: '#FFFFFF', pageFill: page });

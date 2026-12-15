@@ -524,9 +524,16 @@
                    contains the expander. Marked by markGoogleAiOverview (was
                    an unscoped div:has(~ div ...):empty, re-checked on every
                    DOM change). */
-                [data-aura-ai-fade] {
+                /* GG-1 (Session 19): with a photo under it, a fade that
+                   was opaque only at its last pixel showed the photo
+                   through its lower half and around "Show more"; and with
+                   no probe exemption settleFades read this gradient as
+                   Google's, so never repainted Google's own stops. Now
+                   the fallback is solid from 60 % and settleFades repaints
+                   Google's gradient (inline) once it has read it. */
+                [data-aura-ai-fade]:where(:not([data-aura-probe])) {
                     background-color: transparent !important;
-                    background-image: linear-gradient(transparent, var(--aura-bg)) !important;
+                    background-image: linear-gradient(transparent, var(--aura-bg) 60%) !important;
                 }
                 [data-aura-ai-more],
                 [aria-controls="m-x-content"],
@@ -4205,6 +4212,7 @@
         const themeBg = H.parseHexColor && H.parseHexColor(currentTheme.background);
         if (!themeBg) return [];
         const onScreen = [];
+        const onScreenEmpty = [];
         const bottom = vh * FIRST_SCREEN_VH;
         const bgCache = new WeakMap();
         const imageCands = [];
@@ -4241,10 +4249,28 @@
             {
                 items: elements,
                 visit(el) {
-                    if (!el.firstChild) return;
                     const r = el.getBoundingClientRect();
-                    if (r.bottom > 0 && r.top < bottom && r.width > 0 && r.height > 0) onScreen.push(el);
+                    if (r.bottom > 0 && r.top < bottom && r.width > 0 && r.height > 0) (el.firstChild ? onScreen : onScreenEmpty).push(el);
                 },
+            },
+            // First-screen scrims and the layers on them (Session 19, GG-1:
+            // Google's AI Overview photo showed the site's dark scrim, then
+            // its stripped solid band, until the walk's fade and popover
+            // steps seconds later): a fade into the page is repainted in
+            // the theme with its own stops, and an absolute box over a
+            // photo (the band under "Show more") is decided by its paint.
+            () => {
+                const fades = [], popovers = [];
+                for (const el of onScreenEmpty) safeVisit(e => visitFadeElement(e, fades, null), el);
+                for (const el of onScreen) {
+                    safeVisit(e => visitFadeElement(e, fades, null), el);
+                    safeVisit(e => visitPopoverElement(e, vh, passViewport().vw, popovers), el);
+                }
+                // Element scrims only: a pseudo-element fade's host is a
+                // control the walk's button steps decide first.
+                const own = fades.filter(f => !f[1]);
+                if (own.length) safePass(() => settleFades(own));
+                return popovers.length ? [() => { readAuthoredPaint(popovers); }, { items: popovers, visit: decidePopover }] : [];
             },
             // The first screen's photo backgrounds start sampling here, not
             // after the element walk (Session 15, PS-1: PlayStation's bright
@@ -4448,6 +4474,121 @@
         if (!bright.length && !text.length && !other.length) return;
         addedQueue.push({ bright, text, other });
         if (!addedContrastTimer) addedContrastTimer = setTimeout(addedContrastSlice, 0);
+    }
+
+    // SCR-1 (Session 19): a fast flick on a big feed scrolled content into
+    // view before its turn: Amazon's results kept the site's dark text for
+    // ~2 s at phone speed (the pass, in 8 ms slices, was still on its
+    // surface steps), and queued added batches kept their insert-time
+    // order. While either has work left, a scroll schedules one step in
+    // the next animation frame, before it paints, within
+    // SCROLL_FRAME_BUDGET_MS: queued added nodes on or near the screen
+    // move to the front of their batch and are decided first (surfaces,
+    // then text, then wrappers); then the text the pass hasn't reached,
+    // found by hit-testing as the first-screen step does and widened to
+    // the card around each hit. Like the first-screen step, only text on
+    // the theme background is written, so the pass agrees later. Never
+    // while typing; no style read in the scroll listener.
+    // Above the slice budget on purpose: during a flick, one longer frame
+    // is better than a screen of the site's text (Amazon at 4x CPU: a
+    // text decision is ~0.2 ms, a screen of results ~250 of them).
+    const SCROLL_FRAME_BUDGET_MS = 24;
+    const SCROLL_BLOCK_MAX_VH = 0.75;
+    const SCROLL_RECT_MAX = 3000;
+    const SCROLL_GRID_COLS = 3;
+    const SCROLL_GRID_ROWS = 8;
+    // Text gets at least this long in a frame the hit-tests used up.
+    const SCROLL_TEXT_MIN_MS = 4;
+    let scrollAheadFrame = 0;
+    let scrollAheadGen = -1;
+    let scrollAheadDone = new WeakSet();
+    let scrollAheadBlocks = new WeakSet();
+    let scrollAheadCarry = [];
+    function scheduleScrollAhead() {
+        if (scrollAheadFrame || !currentTheme || !fullPassCollected || (!walkSliceTimer && !addedQueue.length)) return;
+        scrollAheadFrame = requestAnimationFrame(() => { scrollAheadFrame = 0; safePass(decideScrollAhead); });
+    }
+
+    function decideScrollAhead() {
+        if (!currentTheme || !H || !H.effectiveBackground || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
+        const deadline = performance.now() + SCROLL_FRAME_BUDGET_MS;
+        const { vh, vw } = passViewport();
+        if (addedQueue.length) pullAddedOnScreen(vh, deadline);
+        if (walkSliceTimer && performance.now() < deadline) decideScreenText(vh, vw, deadline);
+        discardOwnMutationRecords();
+    }
+
+    function pullAddedOnScreen(vh, deadline) {
+        let reads = 0;
+        const near = el => {
+            if (++reads > SCROLL_RECT_MAX) return false;
+            const r = el.getBoundingClientRect();
+            return (r.width > 0 || r.height > 0) && r.bottom > -vh * 0.5 && r.top < vh * ADDED_CONTRAST_NEAR_VH;
+        };
+        for (let k = addedQueue.length - 1; k >= 0; k--) {
+            const b = addedQueue[k];
+            for (const key of ['bright', 'text', 'other']) {
+                const now = [], rest = [];
+                for (const el of b[key]) if (el.isConnected) (near(el) ? now : rest).push(el);
+                let done = 0;
+                if (now.length && performance.now() < deadline) {
+                    done = key === 'bright' ? brightAdded(now, deadline) : fastContrast(now, deadline);
+                }
+                b[key] = now.slice(done).concat(rest);
+            }
+        }
+        addedQueue = addedQueue.filter(b => b.bright.length || b.text.length || b.other.length);
+    }
+
+    function decideScreenText(vh, vw, deadline) {
+        if (scrollAheadGen !== walkGeneration) { scrollAheadGen = walkGeneration; scrollAheadDone = new WeakSet(); scrollAheadBlocks = new WeakSet(); scrollAheadCarry = []; }
+        const text = [], blocks = new Set(), seen = new Set();
+        const take = el => { if (!scrollAheadDone.has(el) && !isOwnNode(el) && hasOwnText(el)) { scrollAheadDone.add(el); text.push(el); } };
+        // A sparse grid: a hit-test costs ~1 ms on an 11k-element page at
+        // phone speed, so points inside a card already found are skipped.
+        const found = [];
+        for (let gy = 0; gy < SCROLL_GRID_ROWS; gy++) {
+            for (let gx = 0; gx < SCROLL_GRID_COLS; gx++) {
+                const x = (gx + 0.5) * vw / SCROLL_GRID_COLS, y = (gy + 0.5) * vh / SCROLL_GRID_ROWS;
+                if (found.some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)) continue;
+                let el = null;
+                try { el = document.elementFromPoint(x, y); } catch (e) {}
+                if (!el || seen.has(el) || el === document.body || el === document.documentElement) continue;
+                seen.add(el);
+                let block = el;
+                for (let d = 0; d < 8; d++) {
+                    if (d < FIRST_SCREEN_GRID_DEPTH) take(block);
+                    const up = block.parentElement;
+                    if (!up || up === document.body || up.getBoundingClientRect().height > vh * SCROLL_BLOCK_MAX_VH) break;
+                    block = up;
+                }
+                if (!blocks.has(block)) { blocks.add(block); found.push(block.getBoundingClientRect()); }
+            }
+        }
+        // Text a frame left over, if still on or near the screen, goes
+        // before the cards' text; each card is walked once.
+        const carried = [];
+        for (const el of scrollAheadCarry) {
+            const r = el.isConnected ? el.getBoundingClientRect() : null;
+            if (r && r.bottom > -vh * 0.5 && r.top < vh * ADDED_CONTRAST_NEAR_VH) carried.push(el);
+            else scrollAheadDone.delete(el);
+        }
+        text.push(...carried);
+        for (const block of blocks) {
+            if (scrollAheadBlocks.has(block)) continue;
+            scrollAheadBlocks.add(block);
+            const all = block.getElementsByTagName('*');
+            for (let i = 0; i < all.length && text.length < 1500; i++) take(all[i]);
+        }
+        // On-screen text first; the rest of a card (below the fold) after.
+        const onScreen = [], below = [];
+        for (const el of text) { const r = el.getBoundingClientRect(); (r.bottom > 0 && r.top < vh ? onScreen : below).push(el); }
+        text.length = 0;
+        text.push(...onScreen, ...below);
+        const done = fastContrast(text, Math.max(deadline, performance.now() + SCROLL_TEXT_MIN_MS));
+        // Left over: the next frame, even when the scroll has stopped.
+        scrollAheadCarry = text.slice(done);
+        if (scrollAheadCarry.length) scheduleScrollAhead();
     }
 
     // Never while typing: what's left waits for the pass, as before.
@@ -9766,6 +9907,7 @@
                 };
                 window.addEventListener('scroll', onViewportChange, { passive: true });
                 window.addEventListener('scroll', resetBackstopGap, { passive: true });
+                window.addEventListener('scroll', scheduleScrollAhead, { passive: true });
                 window.addEventListener('resize', onViewportChange, { passive: true });
                 if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange, { passive: true });
             }

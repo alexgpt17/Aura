@@ -320,6 +320,7 @@ const SITES = [
             { check: { label: 'WD-3 typed row: frames where its tiles differ, first 8 after each letter (of 40)', js: 'window.__wd.popFrames == null ? 99 : window.__wd.popFrames' } },
             { check: { label: 'WD-3 typed row: tile-frames with a fill of its own (of 200)', js: 'window.__wd.popOwnFill == null ? 99 : window.__wd.popOwnFill' } },
             { check: { label: 'WD-2 header boxes standing out from the bar (of 3)', js: 'window.__wd.headerFaults()' } },
+            { check: { label: 'WD-6 unused keys with letters under 4.5:1 or dark on a dark page', js: 'window.__wd.unusedKeyTextFaults()' } },
             { check: { label: 'WD-5 toast: first 8 frames see-through or unreadable (of 8)', js: 'window.__wd.toastLate == null ? 99 : window.__wd.toastLate' } },
             { shot: 'board', contrast: true }],
     },
@@ -344,6 +345,24 @@ const SITES = [
             { wait: 1200 },
             { check: { label: 'RD-1 pressed vote: frames with a circle, first 6 after the press (of 6)', js: 'window.__vp.pressFrames == null ? 99 : window.__vp.pressFrames' } },
             { shot: 'feed', contrast: true }],
+    },
+    // Session 19: GG-1, Google's AI Overview with a photo: a scrim into
+    // the page color over the photo and "Show more" on its solid end.
+    {
+        id: 'fixture-google-aio-photo', rows: ['GG-1'], fixture: true,
+        actions: [{ wait: 3200 },
+            { check: { label: 'GG-1 frames to 3 s where the band or scrim end is the photo or not the page color', js: 'window.__gg.frames < 10 ? 99 : window.__gg.badFrames' } },
+            { check: { label: 'GG-1 settled faults (of 2)', js: 'window.__gg.faults()' } },
+            { shot: 'aio', contrast: true }],
+    },
+    // Session 19: AMZ-8, Amazon's white "More like this" pill on a
+    // product photo, expanded by a class flip a moment after load.
+    {
+        id: 'fixture-photo-pill', rows: ['AMZ-8'], fixture: true,
+        actions: [{ wait: 4200 },
+            { check: { label: 'AMZ-8 frames in the 1 s after the expand with a pill label under 4.5:1', js: 'window.__pp.frames < 10 ? 99 : window.__pp.badFrames' } },
+            { check: { label: 'AMZ-8 pill labels under 4.5:1, settled (of 4)', js: 'window.__pp.faults()' } },
+            { shot: 'pills', contrast: true }],
     },
     // Session 18: OAS-1, light image tabs and a gradient header kept
     // under recolored text.

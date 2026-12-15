@@ -3035,6 +3035,7 @@
     // Inside the slab lines of fillAgainstTheme (0.45 / 0.2), with margin.
     var NEUTRAL_SHADE_MAX_LUM = 0.3;
     var NEUTRAL_SHADE_MIN_LUM = 0.24;
+    var NEUTRAL_SHADE_TEXT_MIN = 4.5;
     function neutralStateShade(info) {
         if (!info || !info.fill || !info.themedUnder || !info.themeText) return null;
         var under = info.under && info.under.a >= 0.5 ? info.under : { r: 255, g: 255, b: 255, a: 1 };
@@ -3050,8 +3051,14 @@
         // all the way to the theme text, a white button on a dark theme:
         // Depop's "Buy"): the mix backs off just below the slab line, in
         // small steps so the far states never read nearer than the near.
+        // Session 19 (WD-6): and the theme text reads on it at 4.5:1
+        // (Wordle's unused keys, #818384, mixed to a mid shade where the
+        // purple theme's cream was 3.5:1 and black letters were picked).
         var darkSurface = relativeLuminance(info.themedUnder.r, info.themedUnder.g, info.themedUnder.b) < 0.5;
-        var slab = function (c) { var L = relativeLuminance(c.r, c.g, c.b); return darkSurface ? L > NEUTRAL_SHADE_MAX_LUM : L < NEUTRAL_SHADE_MIN_LUM; };
+        var Lt = relativeLuminance(info.themeText.r, info.themeText.g, info.themeText.b);
+        var maxL = Math.min(NEUTRAL_SHADE_MAX_LUM, (Lt + 0.05) / NEUTRAL_SHADE_TEXT_MIN - 0.05);
+        var minL = Math.max(NEUTRAL_SHADE_MIN_LUM, (Lt + 0.05) * NEUTRAL_SHADE_TEXT_MIN - 0.05);
+        var slab = function (c) { var L = relativeLuminance(c.r, c.g, c.b); return darkSurface ? L > maxL : L < minL; };
         while (slab(bg) && t > NEUTRAL_SHADE_MIN_MIX) {
             t -= 0.01;
             bg = mixRgb(info.themedUnder, info.themeText, t);

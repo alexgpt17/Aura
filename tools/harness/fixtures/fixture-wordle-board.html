@@ -207,6 +207,19 @@
     return n;
   }
   window.__wd.keyFaults = keyFaults;
+  // WD-6 (Session 19): an unused key's letter under 4.5:1 on its fill,
+  // or on a dark page darker than its fill (black letters picked on a
+  // mid shade too light for the theme text).
+  window.__wd.unusedKeyTextFaults = function () {
+    var n = 0;
+    Object.keys(keys).forEach(function (ch) {
+      var b = keys[ch];
+      if (b.hasAttribute('data-state')) return;
+      var cs = getComputedStyle(b), bg = rgb(cs.backgroundColor), fg = rgb(cs.color);
+      if (!bg || !fg || bg.a < 0.5 || ratio(bg, fg) < 4.5 || (lum(pageBg()) < 0.2 && lum(fg) < lum(bg))) n++;
+    });
+    return n;
+  };
   window.__wd.boardFaults = boardFaults;
 
   // Rows 1-2: an earlier visit, restored from localStorage after load.

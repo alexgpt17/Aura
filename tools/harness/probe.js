@@ -732,6 +732,62 @@
         };
     }
 
+    // ---- fast scroll (Session 19, SCR-1; AURA_HARNESS_FASTSCROLL) ------
+    // "A fast flick leaves new content partly unthemed for ~2 s." While
+    // run.js flicks ~3 screens per 150 ms, the 9 x 18 grid is read after
+    // every frame: low = own text under 3:1 on the fill behind it; light =
+    // on a dark theme, a point whose first opaque fill is light (L > 0.4;
+    // images and gradients skipped). A frame with either is unthemed.
+    if (cfg.fastScroll && cfg.themed) {
+        var fsOn = false, fsRows = [], fsDark = false;
+        var fsSample = function () {
+            var low = 0, light = 0, seenEls = new Set(), seenFill = new Set(), vw = innerWidth, vh = innerHeight, desc = null;
+            try {
+                for (var gy = 0; gy < 18; gy++) for (var gx = 0; gx < 9; gx++) {
+                    var x = (gx + 0.5) * vw / 9, y = (gy + 0.5) * vh / 18;
+                    var el = document.elementFromPoint(x, y);
+                    while (el && el.shadowRoot) { var inner = el.shadowRoot.elementFromPoint(x, y); if (!inner || inner === el) break; el = inner; }
+                    if (!el || seenEls.has(el)) continue;
+                    seenEls.add(el);
+                    if (fsDark && !/^(IMG|VIDEO|CANVAS|PICTURE|svg|IFRAME)$/.test(el.tagName)) {
+                        for (var n = el, d = 0; n && n.nodeType === 1 && d < 40; d++, n = n.parentElement) {
+                            var ncs = getComputedStyle(n);
+                            if (ncs.backgroundImage !== 'none') break;
+                            var c = tLum(ncs.backgroundColor);
+                            if (c && c.a >= 0.5) { var ch = /(\d+),\s*(\d+),\s*(\d+)/.exec(ncs.backgroundColor), neutral = ch && Math.max(+ch[1], +ch[2], +ch[3]) - Math.min(+ch[1], +ch[2], +ch[3]) < 24; if (c.l > 0.4 && neutral && !seenFill.has(n)) { seenFill.add(n); light++; if (!desc) desc = 'fill ' + describeShort(n, ncs); } break; }
+                        }
+                    }
+                    if (!ownText(el)) continue;
+                    var cs = getComputedStyle(el);
+                    if (cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.3) continue;
+                    var fg = tLum(cs.color), bg = fillBehind(el);
+                    if (!fg || bg == null) continue;
+                    var hi = Math.max(fg.l, bg), lo = Math.min(fg.l, bg);
+                    if ((hi + 0.05) / (lo + 0.05) < 3) { low++; if (!desc || desc.indexOf('fill') === 0) desc = describeShort(el, cs); }
+                }
+            } catch (e) {}
+            fsRows.push([Math.round(now()), low, light, desc]);
+        };
+        var fsCh = new MessageChannel();
+        var fsAfter = function () { fsCh.port2.postMessage(0); };
+        fsCh.port1.onmessage = function () { if (!fsOn) return; fsSample(); origRaf(fsAfter); };
+        AH.fastScrollStart = function () {
+            var bg = tLum(getComputedStyle(document.body || document.documentElement).backgroundColor) || tLum(getComputedStyle(document.documentElement).backgroundColor);
+            fsDark = !!(bg && bg.a >= 0.5 && bg.l < 0.2);
+            fsOn = true; fsRows = []; origRaf(fsAfter);
+        };
+        AH.fastScrollSummary = function (scrollEndMs) {
+            fsOn = false;
+            var bad = 0, low = 0, light = 0, after = 0, worst = [];
+            fsRows.forEach(function (r) {
+                if (r[1] || r[2]) { bad++; if (r[0] > scrollEndMs) after++; if (r[3] && worst.length < 6 && worst.indexOf(r[3]) < 0) worst.push(r[3]); }
+                low += r[1]; light += r[2];
+            });
+            var last = fsRows[fsRows.length - 1];
+            return { frames: fsRows.length, badFrames: bad, afterScrollBad: after, lowPts: low, lightPts: light, finalLow: last ? last[1] : 0, finalLight: last ? last[2] : 0, worst: worst };
+        };
+    }
+
     // ---- element watch (debug; AURA_HARNESS_WATCH=<exact text>) ----------
     // Logs [ms, color, nearest ancestor fill, inline style] for the first
     // element whose trimmed text is the given text, every 100 ms to 8 s and

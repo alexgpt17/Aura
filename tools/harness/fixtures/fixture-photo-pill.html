@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo pill fixture</title>
+<!--
+  AMZ-8 (Session 19), from the Dec 14 phone screenshots (amazon.com
+  search, dark purple preset) and snapshots/amazon-search.html: the
+  "More like this" control on each product photo is a white 32 px circle
+  (div.mlt-icon-container, role=button, absolute) holding an icon and a
+  p.mlt-text-icon at opacity 0 and width 0. A moment after load
+  Amazon's script expands it (class flips, width 119 px, a 0.3 s
+  transition) and the label fades in, #0f1111 authored. On the phone the
+  white pill was kept and its label turned the theme's cream:
+  unreadable. CSS copied from the snapshot (fallback values); with a
+  dark scheme the page takes Amazon's dark mode around the white pill.
+  Four more cards are inserted at 1 s; pills on half the cards
+  expand at 2.5 s. Checks: after the expand, each expanded label (4) under 4.5:1 on the fill
+  behind it, per frame for 1 s from the flip and settled.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #0f1111; font: 14px Arial, sans-serif; }
+  .card { display: flex; gap: 8px; padding: 8px; border-bottom: 1px solid #ddd; }
+  .photo { position: relative; width: 150px; height: 180px; flex: none; background: #f7f7f7; }
+  .photo img { display: block; width: 150px; height: 180px; object-fit: cover; }
+  .mlt-icon-container { width: 32px; height: 32px; border-radius: 16px; background: #fff; box-shadow: 0 0 4px 0 rgba(17,17,17,.3); position: absolute; top: 9px; left: 8px; }
+  .mlt-icon-container-text-transition-single-line { transition: width cubic-bezier(.42,0,.58,1) .3s; }
+  .mlt-icon-container-expanded { width: 119px; }
+  .mlt-image-icon img { position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; }
+  .mlt-text-icon { color: #0f1111; position: absolute; left: 30px; top: 15px; opacity: 0; margin: 0; font-size: 13px; line-height: 18px; text-align: center; overflow: hidden; width: 0; white-space: nowrap; transition: opacity cubic-bezier(.42,0,.58,1) .3s, top cubic-bezier(.42,0,.58,1) .3s; }
+  .mlt-text-icon-expanded { width: 80px; opacity: 1; top: 7px; }
+  .info { flex: 1; }
+  /* Amazon's own dark mode on a dark-scheme phone (html.aok-is-mode-dark):
+     the page and cards go dark; the pill's "fixed" tokens keep it white
+     with #0f1111 text. */
+  @media (prefers-color-scheme: dark) {
+    html, body { background: #181a1a; color: #e3e6e6; }
+    .card { border-bottom-color: #333; }
+    .photo { background: #fff; }
+  }
+</style>
+</head>
+<body>
+<div id="list"></div>
+<script>
+(function () {
+  var photo = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='180'%3E%3Crect width='150' height='180' fill='%23e9e4dc'/%3E%3Cellipse cx='75' cy='100' rx='55' ry='60' fill='%23243b55'/%3E%3C/svg%3E";
+  var icon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect x='4' y='4' width='7' height='7' fill='%230f1111'/%3E%3Crect x='13' y='13' width='7' height='7' fill='%230f1111'/%3E%3C/svg%3E";
+  var html = '';
+  for (var i = 0; i < 4; i++) html += '<div class="card"><div class="photo"><img alt="" src="' + photo + '"><div class="mlt-icon-container" aria-label="More like this" role="button" tabindex="0"><div class="mlt-image-icon"><img alt="More like this" src="' + icon + '"> <p class="mlt-text-icon">More like this</p></div></div></div><div class="info"><div>Winter Beanie, cuffed knit hat</div><div>$12.99</div></div></div>';
+  document.getElementById('list').innerHTML = html;
+  // Cards loaded while scrolling (the phone's grid): 4 more, inserted
+  // after load in one batch.
+  setTimeout(function () { var d = document.createElement('div'); d.innerHTML = html; document.getElementById('list').appendChild(d); }, 1000);
+  var lum = function (c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m) return null; var ch = [m[1], m[2], m[3]].map(function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return { l: 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2], a: m[4] == null ? 1 : +m[4] }; };
+  var faults = function () {
+    var n = 0;
+    document.querySelectorAll('.mlt-text-icon.mlt-text-icon-expanded').forEach(function (p) {
+      var fg = lum(getComputedStyle(p).color), bg = null;
+      for (var e = p; e && !bg; e = e.parentElement) { var b = lum(getComputedStyle(e).backgroundColor); if (b && b.a >= 0.5) bg = b; }
+      if (!fg || !bg) { n++; return; }
+      var hi = Math.max(fg.l, bg.l), lo = Math.min(fg.l, bg.l);
+      if ((hi + 0.05) / (lo + 0.05) < 4.5) n++;
+    });
+    return n;
+  };
+  var pp = window.__pp = { faults: faults, frames: -1, badFrames: 0 };
+  setTimeout(function () {
+    // Amazon expands the pills one card at a time: two of four here, so
+    // expanded and collapsed peers coexist.
+    var cs = document.querySelectorAll('.mlt-icon-container'), ps = document.querySelectorAll('.mlt-text-icon');
+    [0, 2, 4, 6].forEach(function (i) { cs[i].classList.add('mlt-icon-container-text-transition-single-line', 'mlt-icon-container-expanded'); ps[i].classList.add('mlt-text-icon-expanded'); });
+    var t0 = performance.now(); pp.frames = 0;
+    var tick = function () { pp.frames++; if (faults()) pp.badFrames++; if (performance.now() - t0 < 1000) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }, 2500);
+})();
+</script>
+</body>
+</html>
