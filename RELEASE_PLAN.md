@@ -263,7 +263,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   - Cuts: niche passes, time-based rule, Native Dark Mode (only if no shipping UI exposes it).
   - Split themes are kept.
 
-## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check")
+## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check")
 | Session | Date | Scope |
 |---|---|---|
 | 2 | Oct 23 ✓ | Debug HUD + inspect + quick wins (committed Nov 4 as `57b516a`) |
@@ -283,10 +283,10 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | — | Nov 20 ✓ | Phone check of 8d: all passed (R-4, X-11, X-12, Airbnb Accept all, regression sweep: Google AI Mode, Airbnb, Wikipedia, GitHub, Urban Plates, F-2/F-4) |
 | 9 | Nov 21–22 | Regression + App Store submission |
 | — | Nov 23 | Deadline (moved: Dec 18, then Dec 22) |
-| 20 | Dec 15–16 | AMZ-9, AMZ-8, SCR-2, PERF-1 (see "Session 20 prompt"); phone check after |
-| 21 | Dec 17–18 | Site sweep: corpus to ~300 mobile sites, triage by cluster; phone spot check after |
-| 22 | Dec 19–20 | Fix the sweep's clusters and the phone check's findings; full A/B; phone check after |
-| 23 | Dec 21–22 | Release: full A/B and corpus rerun, 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
+| 20 | Dec 15–16 ✓ | AMZ-9, AMZ-8, SCR-2, PERF-1 (see "Session 20 prompt"); committed `a954055`; phone check Dec 16 passed; new Load-7 (SEL-1, Type-4 also happen with theming off) |
+| 21 | Dec 16–18 | PERF-2 performance pass on the heavy sites (fix the top measured costs), then the site sweep: corpus to ~300 mobile sites with per-site performance, triage by cluster (see "Session 21 prompt"); phone spot check after |
+| 22 | Dec 19–20 | Fix the sweep's theming clusters and performance outliers, the rest of PERF-2, and the phone check's findings; full A/B; phone check after |
+| 23 | Dec 21–22 | Release: full A/B (load, scroll and typing gates included) and corpus rerun, 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
@@ -2331,7 +2331,79 @@ Grow the corpus from ~110 to ~300 mobile sites a typical user visits (search, so
 ### Session 21 scope: release (superseded Dec 15: now Session 23)
 Full A/B vs `b66faa4` (Session 8d), dark and light, 2+ rounds; full corpus rerun; CSP-1 full fix only if Mastodon needs it; 15-minute phone check; version bump, release notes, privacy page check (gh-pages); archive and upload (by you). Decide the carried items: A-6 CMP scroll lock, A-7 `WALK_SLICE`, A-8 `SITE_FIXES` class names, A-9 swallowed-error counter, A-10, Booking's late layer, icon fonts, the C12 bright-slab list, Amazon's off-screen badges at load. Target upload Dec 17 to leave room for one review round-trip.
 
-### Plan after the Dec 15 phone check (deadline moved to Dec 22)
+### Plan after the Dec 16 phone check (upload still Dec 22)
+**Dec 16 phone check of S20 (committed `a954055`):** "Looks good, didn't really notice any issues." AMZ-9, AMZ-8, SCR-2 and the scrolling half of PERF-1 passed. Also noted (screenshot ~/Downloads/IMG_0972):
+- **SEL-1** (IMG_0972, Google AI Mode composer): selection handles can't be dragged. **Same with theming off: not Aura's, closed.**
+- **Type-4:** the first few words typed lag a little before typing settles (Google's AI chat, milder on Reddit). **Also with theming off**, so there's no specific Aura input-lag bug. Folded into PERF-2: Aura must add nothing measurable on top of the site's own lag.
+- **Load-7:** a very slight loading delay with theming on that isn't there with it off (Amazon). Some cost from injecting may be unavoidable, but the user wants it as small as it can be.
+- **Asked for:** keep the planned sweep, and add a general performance pass (**PERF-2**) on top: themes should feel smoother. Measure load, scroll and typing against theming off, then cut the biggest measured costs.
+
+**Schedule (re-planned Dec 16): the Dec 15 plan stands, with performance added to every remaining session.**
+- **S21** starts with a bounded performance pass on the heavy sites (measure, then fix the top measured costs). The sweep then runs on the faster engine and records per-site performance next to the theming detectors, so slow sites surface across ~300 sites, not only the ones we already know.
+- **S22** fixes the sweep's theming clusters and its performance outliers.
+- **S23** release; its A/B gates include load, scroll and typing against theming off.
+- If S21 runs long, the remaining sweep batches move to the start of S22. The upload doesn't move past Dec 22, since holiday review times are the risk.
+
+| Session | Dates | Scope |
+|---|---|---|
+| 21 | Dec 16–18 | PERF-2 first (heavy sites, Aura off vs S20; fix the top measured costs), then the site sweep: corpus from ~110 to ~300 mobile sites with per-site performance columns, batches of ~50, triage by cluster. 10-site phone spot check after. |
+| 22 | Dec 19–20 | Fixes: the sweep's theming clusters (engine fix when ≥ 2 sites share a cause, else the smallest `SITE_FIXES` override), its performance outliers, the rest of the PERF-2 list, and the phone check's findings. Full A/B vs S20. Phone check after. |
+| 23 | Dec 21–22 | Release (the Dec 15 plan's scope, unchanged), with load, scroll and typing in the A/B gates. Upload by Dec 22 (user). |
+
+### Session 21 prompt
+Session 21 of Aura (~/Developer/Aura), Dec 16–18. Upload is Dec 22. Two parts: a bounded performance pass (PERF-2), then the site sweep. Correct and verified beats done: measure before changing, keep only changes that measure better, and report what needs a phone read rather than guess. Sessions 22 (fixes) and 23 (release) follow.
+
+**Baseline.**
+- S20 is committed (`a954055`). The Dec 16 notes and this prompt are uncommitted in RELEASE_PLAN.md and TEST_SITES.md: commit those two files first as "Dec 16 phone check of S20: …" (docs only).
+- `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification: leave it alone and never commit it.
+- Before removing `../Aura-s19`, finish S20's two A/B rounds that the disk stopped: the typing round, and fast-scroll mode on Reddit and infinite-scroll, S20 vs S19. Add the results to the S20 section. Then `git worktree remove ../Aura-s19` and create `../Aura-s20` at `a954055`.
+- Disk is ~1.1 GB free; `tools/harness/out` is empty.
+
+**Read first:** RELEASE_PLAN "Plan after the Dec 16 phone check", the S20 section (PERF-1 method and numbers) and "Session 20 scope (may run long): site sweep" (the sweep's scope); TEST_SITES rows PERF-1, Load-7, Load-6, Type-1/2/3 and "Phone check after Session 20 — Dec 16 result"; memory notes scroll-frame-lessons, late-content-first-frame, theme-first-engine-lessons, computed-style-lies, meaning-colors-and-backstop, see-through-layers, never-cancel-site-transitions.
+
+**Context from the phone (Dec 16):** S20 looked good, and scrolling is close to theming off. What's left is a very slight loading delay on heavy sites (Amazon) that isn't there with theming off. I want themes to feel smoother overall. The first words typed lag a little on Google's AI chat and Reddit, but with theming off too, so there's no Aura-specific input bug: the goal is that Aura adds nothing measurable.
+
+**Part 1: PERF-2 performance pass (about a third of the session; stop at 3 fixes or when the top costs are gone).**
+1. **Measure first, no code changes.**
+   - **Phases:** load (first contentful paint, time to readable, the delay of a first input during load), scroll (S20's perf.js method: normal scroll and a flick), typing (keydown to next frame, the first 5 keys after focus and the rest).
+   - **Pages, signed out:** Amazon home and search, Reddit feed and post (snapshots; live Reddit is blocked), Google AI Mode and a search with an AI Overview, YouTube mobile, one news site, Airbnb, Walmart (offline snapshot if the bot wall blocks it). Aura off vs S20, 4x CPU, 3 interleaved runs.
+   - **Per phase and page:** Aura's total time and longest task, its top steps (AH.tasks, subPasses), and the browser work Aura causes that its own timers miss: style recalc from the static sheet (selector cost; CDP tracing), forced layouts from reads after writes, the MutationObserver callback, compositing and repaint from inline writes. Also the cost before first paint: the `document_start` sheet, the theme cache lookup and the message round-trip to the background page.
+   - **Engine:** try Playwright WebKit outside the sandbox for load and typing (Safari is WebKit). If it hangs, say so and use Chromium 1243.
+   - Write the top costs per phase, ranked by measured time, before fixing anything.
+2. **Fix the biggest measured costs, biggest first.** Each change gets a before and after on the pages it affects, and a fixture, metric or test that shows it. General changes only; no speculative rewrites; drop any change that doesn't measure better. Costs you don't get to go on a ranked list for S22.
+3. **Goals:** load within ~5 % of Aura off, with no Aura task over 50 ms before first paint; scroll at least S20's (within ~10 % of Aura off), better if found; typing within one frame of Aura off, no Aura task over 16 ms while typing.
+4. **Quality holds:** speed must not come from leaving things unthemed longer. The readable-first-screen gate and "nothing shows the site's own colors first" stay. If a real trade turns up, state it with numbers and ask me.
+5. **Checkpoint:** a targeted A/B vs `../Aura-s20` (all fixtures, the 5 readable-gate snapshots, the typing round, fast-scroll mode on Amazon, Reddit and infinite-scroll, the load metrics). Gates below. Commit as "Session 21a: …" when they pass, so the sweep runs on it.
+
+**Part 2: site sweep (the rest of the session).**
+- Grow the corpus from ~110 to ~300 mobile sites a typical user visits: search, social, video, news, shopping and grocery, reference, recipes, sports, weather, maps and travel, finance and bank landing pages signed out, webmail landing pages, docs and productivity, forums, gov and edu, streaming, games, plus TEST_SITES.
+- **Per site:** Playwright iPhone 15 Pro, a dark preset and one light preset, `--no-shots`: the corpus detectors, a scroll pass with a fast flick, the main menu or search opened view only.
+- **Per-site performance columns:** Aura's total time and longest task at load and during the scroll, and scroll frame time. Run Aura off on a sample (every 5th site, plus any site whose Aura time or longest task is in the top 10 %) to get the load and scroll delta against theming off.
+- **Triage by cluster**, for theming and for performance: an engine fix when ≥ 2 sites share a cause, otherwise the smallest per-site override (`SITE_FIXES`). Write the clusters with their cause and evidence; the fixes are S22's, unless one is small, general and clearly safe.
+- Batches of ~50, with a short status after each. Delete each batch's output folder once its results are written down.
+- **Output:** a covered-sites table in TEST_SITES (theming and performance), a ranked cluster list for S22, and a 10-site phone spot check, chosen from the worst sites for theming and for smoothness.
+
+**Not this session:** fixing the sweep's clusters (S22), release work (S23). Note anything else you see in TEST_SITES and move on.
+
+**Testing.** Run `npm run test:engine` after each change. Use Chromium 1243 via AURA_HARNESS_BROWSER_PATH (plus WebKit where it runs). Gates for any code change: layout Δ 0; paint diffs explained (rerun the same engine for noisy fixtures like hydration); readability and text-over-text not up; load, typing and scroll better or explained, never worse.
+
+**Docs.** A RELEASE_PLAN S21 section (results only): the performance table (phase by page, Aura off vs S20 vs S21), the sweep summary and the ranked cluster list. TEST_SITES: the covered-sites table, rows for new findings, and a phone check (Load-7, a PERF-1 recheck, typing on Google AI Mode and Reddit vs theming off, the 10 spot-check sites). Memory only for non-obvious lessons.
+
+**Commit** the performance part as "Session 21a: …" at its checkpoint and the sweep as "Session 21: …", never pbxproj. **Final status:** what got faster (with numbers), what the sweep found (theming and performance clusters, ranked), the phone check, what's still slower than theming off, and notes for S22 (fixes) and S23 (release).
+
+**Safety rules (unchanged):**
+- Live capture is view only. Never sign in or up, never submit forms.
+- Never accept or dismiss site popups; ask me. Typing in a search box or opening a menu to read it is fine.
+- Reddit: never vote, join, post or dismiss.
+- Gmail: structure and computed styles only, never content.
+- Games: view only in my Chrome; guesses only in Playwright's signed-out browser.
+- No system settings, no App Store Connect, no Simulator builds, no browser downloads.
+- Disk ~1.1 GB free: --no-shots except failures you need to see; delete your own harness output folders.
+- Leave project.pbxproj alone.
+
+**Standing rules:** theme everything; nothing shows the site's own colors first; no see-through covering layers; no layout change; general fix first; when bending a rule, say which and why.
+
+### Plan after the Dec 15 phone check (deadline moved to Dec 22; Sessions 21–23 re-planned Dec 16, see "Plan after the Dec 16 phone check")
 **Dec 15 phone check of S19 (committed `3b77ea4`):** SCR-1 much better (no 2–3 s of dark text in a flick), GG-1 and WD-6 passed, regression items passed. Still failing or new (screenshots ~/Downloads/IMG_0955–0957):
 - **AMZ-8 reproduced on the phone** (IMG_0956, brown preset, search grid): the expanded "More like this" pill is still white with the theme's pale label; collapsed pills are fine. S19's fixture and the snapshot never reproduced it in Chromium, so a phone-only factor is missing.
 - **SCR-2** (IMG_0955 → IMG_0956): when Amazon appends the next cards at the bottom of the results, their text shows briefly in the site's colors on themed cards (dark text, gray secondary lines, Amazon green) before being themed. Much shorter than SCR-1 was. Likely (unverified): S19's scroll-ahead runs only on scroll events, and this batch lands after the user stopped scrolling, so it takes the old queue path.
@@ -3292,6 +3364,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Dec 15 phone check (S19 build, IMG_0955–0957):** SCR-1 much better, GG-1 and WD-6 passed, no regressions. AMZ-8 reproduced on the phone; new SCR-2 (cards appended at the end of Amazon's results briefly in site colors), AMZ-9 (Amazon home deal badges unreadable), PERF-1 (heavy-site smoothness). Deadline moved to Dec 22 (user: a few days late is fine if the app is perfect): S20 the four findings, S21 site sweep, S22 fixes, S23 release; Session 20 prompt written. No code changes.
 
 - **Session 20 (Dec 15, baseline `3b77ea4` = S19, worktree `../Aura-s19`):** AMZ-9 fixed (darkening blends on text are neutral on dark themes; status red/green lifted to 4.5:1, also in card links), AMZ-8 fixed (not phone-only: `<noscript>` text hid the pill from the icon heuristic; added batches decide icon controls; decided icons kept when they expand), SCR-2 fixed (added batches decide on-screen first in their frame, leftovers in the next frames, scrolling or not; screen-reader twins don't hide the visible copy), PERF-1 (scroll frames skip walked cards; the pass yields while scrolling: Amazon at 4x 23 → 18 ms a frame vs 16.7 off). Fixtures deal-badge (new), photo-pill (rebuilt), infinite-scroll (idle batch). Targeted A/B vs S19 passed its gates; typing round not run (disk).
+- **Dec 16 phone check (S20 build, IMG_0972):** AMZ-9, AMZ-8, SCR-2 and PERF-1 scrolling passed ("looks good"). New Load-7 (very slight load delay vs theming off). SEL-1 (Google AI Mode selection handles can't be dragged) and Type-4 (first words lag a little) also happen with theming off: not Aura's. User asked for a general performance pass (PERF-2) on top of the planned sessions. Re-planned: S21 PERF-2 then the ~300-site sweep with per-site performance; S22 fixes (theming clusters and performance outliers); S23 release, upload still Dec 22. Session 21 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.
