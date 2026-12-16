@@ -237,6 +237,9 @@ const SITES = [
             { check: { label: 'LT-1 low-contrast text below the fold from frame 3 on (batch-frames)', js: 'window.__ltOffFrames' } },
             { check: { label: 'LT-1 batches still low-contrast 1 s after the insert', js: 'window.__ltLate' } },
             { check: { label: 'LT-1/AM-5 white buttons on screen in the first 6 frames after each insert (batch-frames)', js: 'window.__ltSlabFrames' } },
+            { wait: 1500 }, { eval: 'window.__ltIdle()' }, { wait: 2000 },
+            { check: { label: 'SCR-2 idle insert at the end: frames with low-contrast text on screen, first 6 (idle-frames)', js: "window.__ltBatches.length < 6 ? 99 : window.__ltIdleFrames" } },
+            { check: { label: 'SCR-2 idle insert still low-contrast 1 s after', js: "(window.__ltBatches[5] || {}).late == null ? 99 : window.__ltBatches[5].late" } },
             { eval: 'JSON.stringify(window.__ltBatches)' },
 
             { shot: 'scrolled-in', contrast: true }],
@@ -359,10 +362,24 @@ const SITES = [
     // product photo, expanded by a class flip a moment after load.
     {
         id: 'fixture-photo-pill', rows: ['AMZ-8'], fixture: true,
-        actions: [{ wait: 4200 },
+        actions: [{ wait: 3700 },
             { check: { label: 'AMZ-8 frames in the 1 s after the expand with a pill label under 4.5:1', js: 'window.__pp.frames < 10 ? 99 : window.__pp.badFrames' } },
-            { check: { label: 'AMZ-8 pill labels under 4.5:1, settled (of 4)', js: 'window.__pp.faults()' } },
+            { wait: 4800 },
+            { check: { label: 'AMZ-8 first 6 frames after the idle append with a see-through pill on screen', js: 'window.__pp.appendFrames < 6 ? 99 : window.__pp.appendBad' } },
+            { check: { label: 'AMZ-8 see-through pills + expanded labels under 4.5:1, settled (of 40 + 6)', js: 'window.__pp.faults()' } },
+            { check: { label: 'AMZ-8 frames from the first expand with an expanded pill see-through', js: 'window.__pp.expandedClearFrames' } },
             { shot: 'pills', contrast: true }],
+    },
+    // Session 20: AMZ-9, Amazon's home deal badges in a multiply-blended
+    // column on a stripped tile, below the first screen (scrolled to),
+    // and a second card inserted at 1.5 s.
+    {
+        id: 'fixture-deal-badge', rows: ['AMZ-9'], fixture: true,
+        actions: [{ wait: 2000 }, { eval: "document.querySelector('.a-cardui').scrollIntoView()" }, { wait: 1500 },
+            { check: { label: 'AMZ-9 badge text under 4.5:1 on the badge as shown (of 8)', js: 'window.__db.badgeText()' } },
+            { check: { label: 'AMZ-9 badge not red as shown (of 8)', js: 'window.__db.badgeRed()' } },
+            { check: { label: 'AMZ-9 "Limited time deal" under 4.5:1 as shown (of 8)', js: 'window.__db.label()' } },
+            { shot: 'deals', contrast: true }],
     },
     // Session 18: OAS-1, light image tabs and a gradient header kept
     // under recolored text.

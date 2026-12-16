@@ -412,7 +412,11 @@
         function slice() {
             walkSliceTimer = 0;
             if (gen !== walkGeneration) return;
-            const typing = isUserTyping();
+            // PERF-1 (Session 20): while the page scrolls, the pass yields
+            // like it does to typing; what comes on screen meanwhile is the
+            // scroll-ahead step's (Amazon at 4x CPU: back-to-back 8 ms
+            // slices took ~1.1 s of a 4 s scroll, frames 23 ms vs 16.7).
+            const typing = isUserTyping() || isUserScrolling();
             const deadline = performance.now() + (typing ? TYPING_SLICE_BUDGET_MS : SLICE_BUDGET_MS);
             while (s < steps.length) {
                 const step = steps[s];
@@ -2978,7 +2982,18 @@
             out.push(el);
             return;
         }
+        // Decided once, it stays one while it floats (Session 20, AMZ-8:
+        // Amazon's pill expands from a 32 px circle to 119 x 32 with its
+        // label; the next pass no longer saw an icon's shape and released
+        // it, see-through over the photo until another pass painted it as
+        // a popover). Its own paint still decides, as for a popover.
+        if (entry && isStillFloating(el)) { out.push(el); return; }
         if (entry) releaseLayerRoot(el, 'icon');
+    }
+    function isStillFloating(el) {
+        let st;
+        try { st = getComputedStyle(el); } catch (e) { return false; }
+        return (st.position === 'absolute' || st.position === 'fixed') && st.display !== 'none' && st.visibility !== 'hidden';
     }
 
     // A layer inside a button is part of the control (a progress band, a
@@ -4430,14 +4445,28 @@
         addedBigBatch = [];
         if (!els.length || !currentTheme || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
         const split = H.splitAddedByViewport(els, el => el.getBoundingClientRect(), window.innerHeight || 800, ADDED_CONTRAST_NEAR_VH, hasOwnText);
-        const deadline = performance.now() + ADDED_CONTRAST_SYNC_MS;
-        // Light surfaces first: text on a card that clears is decided on
-        // the theme, as the pass decides it (one change, not two).
-        const lit = brightAdded(split.now, deadline);
-        const done = lit < split.now.length ? 0 : fastContrast(split.now, deadline);
+        // SCR-2 (Session 20): what lands on the screen is decided first, in
+        // this frame, scrolling or not: Amazon appends its next results at
+        // the end of the page after the scroll has stopped, and the near
+        // and below-screen nodes (the cards' wrappers among them) used up
+        // the frame before any on-screen text, which then waited in the
+        // slice queue behind the pass. Light surfaces and icon controls
+        // first: text on a card that clears is decided on the theme, as
+        // the pass decides it (one change, not two). An on-screen batch
+        // gets the scroll frame's budget; what's left on or near the
+        // screen goes on in the next frames (pullAddedOnScreen).
+        const screen = split.now.slice(0, split.screen);
+        const nearNow = split.now.slice(split.screen);
+        const deadline = performance.now() + (screen.length ? SCROLL_FRAME_BUDGET_MS : ADDED_CONTRAST_SYNC_MS);
+        const lit = brightAdded(screen, deadline);
+        const screenText = screen.filter(hasOwnText);
+        const done = lit < screen.length ? 0 : fastContrast(screenText, deadline);
+        const screenLeft = screenText.slice(done);
         // Text left from any batch goes ahead of the wrappers left.
-        const rest = split.now.slice(done);
-        queueAddedContrast(split.now.slice(lit).concat(split.later), rest.filter(hasOwnText).concat(split.later.slice(0, split.laterText)), rest.filter(el => !hasOwnText(el)).concat(split.later.slice(split.laterText)));
+        queueAddedContrast(screen.slice(lit).concat(nearNow, split.later),
+            screenLeft.concat(nearNow.filter(hasOwnText), split.later.slice(0, split.laterText)),
+            screen.filter(el => !hasOwnText(el)).concat(nearNow.filter(el => !hasOwnText(el)), split.later.slice(split.laterText)));
+        if (screen.length || nearNow.length) scheduleScrollAhead();
     }
 
     function hasOwnText(el) {
@@ -4450,14 +4479,48 @@
     // white `span.a-button` around a link) kept its fill, under the
     // theme's link color, until a pass reached it: seconds on a page that
     // mutates as much as Amazon's. Returns how many were visited.
+    // Session 20 (AMZ-8): and their floating icon controls, on any theme.
+    // Amazon's "More like this" pill (a white 32 px circle over each
+    // product photo) was painted only by a pass; the sheet strips it, so
+    // in the cards Amazon appends at the end of the results it showed the
+    // photo through for as long as a pass took to reach it (93 of 93 after
+    // 18 s, live), and its theme-colored label sat on the photo once it
+    // expanded. Decided here, in the same frame and before the text.
+    const addedIconTried = new WeakSet();
+    function isActionableMarkup(el) {
+        const tag = el.tagName;
+        if (tag === 'A' || tag === 'BUTTON') return true;
+        const role = el.getAttribute('role');
+        return role === 'button' || role === 'link';
+    }
     function brightAdded(els, deadline) {
-        if (!els.length || H.isThemeBackgroundLight(currentTheme.background || '#121212')) return els.length;
+        if (!els.length) return els.length;
+        const dark = !H.isThemeBackgroundLight(currentTheme.background || '#121212');
         const { vh, vw } = passViewport();
         const cards = new WeakMap();
+        const icons = [];
+        // Icon controls by their markup (a link, a button, role button or
+        // link: no style read for the rest), each once, all before the
+        // light-surface writes: read after a write, a box read forces a
+        // layout, and reading every node's style cost the added path 4x on
+        // Amazon-shaped cards. A control that is one only by its cursor is
+        // left to the pass.
+        for (let k = 0; k < els.length; k++) {
+            const el = els[k];
+            if (addedIconTried.has(el) || !isActionableMarkup(el)) continue;
+            addedIconTried.add(el);
+            safeVisit(e => visitFloatingIconControlElement(e, vh, vw, icons), el);
+        }
         let i = 0;
-        for (; i < els.length; i++) {
-            if (deadline && (i & 15) === 15 && performance.now() >= deadline) break;
-            safeVisit(el => visitBrightElement(el, vh, vw, cards), els[i]);
+        if (dark) {
+            for (; i < els.length; i++) {
+                if (deadline && (i & 15) === 15 && performance.now() >= deadline) break;
+                safeVisit(el => visitBrightElement(el, vh, vw, cards), els[i]);
+            }
+        } else i = els.length;
+        if (icons.length) {
+            safePass(() => readAuthoredPaint(icons));
+            for (let k = 0; k < icons.length; k++) safeVisit(el => evaluateAuthoredLayer(el, 'overlay', 'icon'), icons[k]);
         }
         discardOwnMutationRecords();
         return i;
@@ -4509,44 +4572,93 @@
         scrollAheadFrame = requestAnimationFrame(() => { scrollAheadFrame = 0; safePass(decideScrollAhead); });
     }
 
+    // The hit-test search for text the pass hasn't reached runs for a
+    // scroll (and its own leftovers), not for an added batch's frames.
+    let scrollAheadScrolled = false;
+    let lastScrollAt = -1e9;
+    const SCROLL_IDLE_MS = 150;
+    function onScrollAhead() {
+        scrollAheadScrolled = true;
+        lastScrollAt = performance.now();
+        scheduleScrollAhead();
+    }
+    function isUserScrolling() {
+        return performance.now() - lastScrollAt < SCROLL_IDLE_MS;
+    }
+
     function decideScrollAhead() {
+        const scrolled = scrollAheadScrolled;
+        scrollAheadScrolled = false;
         if (!currentTheme || !H || !H.effectiveBackground || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
         const deadline = performance.now() + SCROLL_FRAME_BUDGET_MS;
         const { vh, vw } = passViewport();
-        if (addedQueue.length) pullAddedOnScreen(vh, deadline);
-        if (walkSliceTimer && performance.now() < deadline) decideScreenText(vh, vw, deadline);
+        // Added nodes on or near the screen not done in this frame go on
+        // in the next one, scrolling or not (SCR-2).
+        const left = addedQueue.length ? pullAddedOnScreen(vh, deadline) : false;
+        if (walkSliceTimer && (scrolled || scrollAheadCarry.length) && performance.now() < deadline) decideScreenText(vh, vw, deadline);
         discardOwnMutationRecords();
+        if (left) scheduleScrollAhead();
     }
 
+    // Returns whether work on or near the screen is left. On screen first,
+    // then near: each tier's light surfaces, then its text (text waits
+    // for the surfaces it may sit on, not for those further down), then
+    // the wrappers (SCR-2: on-screen text left from a batch's first frame
+    // waited behind every near card's surfaces).
     function pullAddedOnScreen(vh, deadline) {
-        let reads = 0;
-        const near = el => {
-            if (++reads > SCROLL_RECT_MAX) return false;
+        let reads = 0, left = false;
+        const tierOf = el => {
+            if (++reads > SCROLL_RECT_MAX) return 2;
             const r = el.getBoundingClientRect();
-            return (r.width > 0 || r.height > 0) && r.bottom > -vh * 0.5 && r.top < vh * ADDED_CONTRAST_NEAR_VH;
+            if (!(r.width > 0 || r.height > 0)) return 2;
+            if (r.bottom > 0 && r.top < vh) return 0;
+            return r.bottom > -vh * 0.5 && r.top < vh * ADDED_CONTRAST_NEAR_VH ? 1 : 2;
         };
         for (let k = addedQueue.length - 1; k >= 0; k--) {
             const b = addedQueue[k];
+            const parts = {};
             for (const key of ['bright', 'text', 'other']) {
-                const now = [], rest = [];
-                for (const el of b[key]) if (el.isConnected) (near(el) ? now : rest).push(el);
-                let done = 0;
-                if (now.length && performance.now() < deadline) {
-                    done = key === 'bright' ? brightAdded(now, deadline) : fastContrast(now, deadline);
-                }
-                b[key] = now.slice(done).concat(rest);
+                const p = [[], [], []];
+                for (const el of b[key]) if (el.isConnected) p[tierOf(el)].push(el);
+                parts[key] = p;
             }
+            const run = (key, tier) => {
+                const list = parts[key][tier];
+                if (!list.length) return true;
+                if (performance.now() >= deadline) { left = true; return false; }
+                const done = key === 'bright' ? brightAdded(list, deadline) : fastContrast(list, deadline);
+                parts[key][tier] = list.slice(done);
+                if (done < list.length) { left = true; return false; }
+                return true;
+            };
+            for (const tier of [0, 1]) if (run('bright', tier)) run('text', tier);
+            run('other', 0);
+            run('other', 1);
+            for (const key of ['bright', 'text', 'other']) b[key] = parts[key][0].concat(parts[key][1], parts[key][2]);
         }
         addedQueue = addedQueue.filter(b => b.bright.length || b.text.length || b.other.length);
+        return left;
     }
 
+    // PERF-1 (Session 20): cards this pass generation has walked, newest
+    // last. A grid point inside one isn't hit-tested again: on Amazon at
+    // 4x CPU, 148 of 184 scroll frames hit-tested the whole grid (~1 ms a
+    // point) and found nothing new.
+    let scrollAheadKnown = [];
+    const SCROLL_KNOWN_MAX = 80;
     function decideScreenText(vh, vw, deadline) {
-        if (scrollAheadGen !== walkGeneration) { scrollAheadGen = walkGeneration; scrollAheadDone = new WeakSet(); scrollAheadBlocks = new WeakSet(); scrollAheadCarry = []; }
+        if (scrollAheadGen !== walkGeneration) { scrollAheadGen = walkGeneration; scrollAheadDone = new WeakSet(); scrollAheadBlocks = new WeakSet(); scrollAheadCarry = []; scrollAheadKnown = []; }
         const text = [], blocks = new Set(), seen = new Set();
         const take = el => { if (!scrollAheadDone.has(el) && !isOwnNode(el) && hasOwnText(el)) { scrollAheadDone.add(el); text.push(el); } };
         // A sparse grid: a hit-test costs ~1 ms on an 11k-element page at
-        // phone speed, so points inside a card already found are skipped.
+        // phone speed, so points inside a card already found, this frame
+        // or before, are skipped.
         const found = [];
+        for (const b of scrollAheadKnown) {
+            if (!b.isConnected) continue;
+            const r = b.getBoundingClientRect();
+            if (r.bottom > 0 && r.top < vh) found.push(r);
+        }
         for (let gy = 0; gy < SCROLL_GRID_ROWS; gy++) {
             for (let gx = 0; gx < SCROLL_GRID_COLS; gx++) {
                 const x = (gx + 0.5) * vw / SCROLL_GRID_COLS, y = (gy + 0.5) * vh / SCROLL_GRID_ROWS;
@@ -4578,7 +4690,12 @@
             if (scrollAheadBlocks.has(block)) continue;
             scrollAheadBlocks.add(block);
             const all = block.getElementsByTagName('*');
-            for (let i = 0; i < all.length && text.length < 1500; i++) take(all[i]);
+            let i = 0;
+            for (; i < all.length && text.length < 1500; i++) take(all[i]);
+            if (i === all.length) {
+                scrollAheadKnown.push(block);
+                if (scrollAheadKnown.length > SCROLL_KNOWN_MAX) scrollAheadKnown.shift();
+            }
         }
         // On-screen text first; the rest of a card (below the fold) after.
         const onScreen = [], below = [];
@@ -5321,6 +5438,35 @@
         return id.indexOf('aura-') === 0 || node.hasAttribute('data-aura-shadow') || node.hasAttribute('data-aura-iframe');
     }
 
+    // Text whose status hue is its own: not inside a control (there it's a
+    // brand color), and not a link's color. A colored span inside a card
+    // link (Amazon's home deal tiles wrap the whole column in one <a>)
+    // is status text; the link's own color isn't (Session 20, AMZ-9).
+    function isStatusPlainText(el, tag, style) {
+        if (tag === 'A' || !el.closest || el.closest(STATUS_CONTROL_SEL)) return false;
+        const a = el.closest('a');
+        if (!a) return true;
+        try { return getComputedStyle(a).color !== style.color; } catch (e) { return false; }
+    }
+
+    // The same text twice under one parent, one copy for screen readers
+    // only (Amazon's prices: span.a-offscreen, absolute at opacity 0, beside
+    // the visible aria-hidden copy; elsewhere clipped to 1 px): the
+    // visible one isn't a stacked label
+    // and is decided (Session 20, SCR-2: a struck "$14.99" kept the
+    // site's gray on themed cards).
+    function hasScreenReaderTwin(el) {
+        const p = el.parentElement;
+        if (!p) return false;
+        const text = (el.textContent || '').trim();
+        for (let k = p.firstElementChild; k; k = k.nextElementSibling) {
+            if (k === el || (k.textContent || '').trim() !== text) continue;
+            const r = k.getBoundingClientRect();
+            if (r.width <= 1 || r.height <= 1 || getComputedStyle(k).opacity === '0') return true;
+        }
+        return false;
+    }
+
     function contrastDecision(el, effectiveBgCache, dupCache) {
         if (!el || el.nodeType !== 1 || !H || !H.hasPoorContrast || !currentTheme) return null;
         if (isActiveSplitTheme(currentTheme)) return null;
@@ -5404,7 +5550,14 @@
             : (H.parseHexColor && H.parseHexColor(currentTheme.background));
         if (!fg || !bgParsed) return null;
         const themeBgParsed = H.parseHexColor(currentTheme.background || '#121212');
-        if (!H.hasPoorContrast(fg, bgParsed, 3.0)) {
+        // Session 20 (AMZ-9): a status hue that clears 3:1 but not 4.5:1
+        // (Amazon's #CC0C39 "Limited time deal", its white fill stripped,
+        // 3.1:1 on a navy theme) is lifted too, its hue kept. Plain text
+        // only, as below.
+        const statusLift = !H.hasPoorContrast(fg, bgParsed, 3.0) && H.statusTextColor
+            && H.hasPoorContrast(fg, bgParsed, 4.5) && isStatusPlainText(el, tag, style)
+            ? H.statusTextColor(fg, bgParsed) : null;
+        if (!statusLift && !H.hasPoorContrast(fg, bgParsed, 3.0)) {
             // Dark text that reads on a fill still fading to the theme
             // (Urban Plates' white store cards) is unreadable once the
             // fade ends: decide it then.
@@ -5423,7 +5576,7 @@
         // Last, for the few elements with poor contrast: it reads the
         // element's and its siblings' text (Session 8c: it ran first, for
         // every element, <head> and <body> included).
-        if (H.isStackedDuplicateLabel && H.isStackedDuplicateLabel(el, dupCache || duplicateLabelCache)) return null;
+        if (H.isStackedDuplicateLabel && H.isStackedDuplicateLabel(el, dupCache || duplicateLabelCache) && !hasScreenReaderTwin(el)) return null;
         const themeText = currentTheme.text || '#ffffff';
         const themeLink = themeLinkColor(currentTheme);
         const isLink = tag === 'A' || (el.closest && el.closest('a'));
@@ -5431,8 +5584,8 @@
         // A status hue (Amazon's green "In Stock", red "Only 2 left") is
         // plain text; inside a control it's a brand color and is themed
         // (Session 18: Urban Plates' green menu buttons, "Ask Target").
-        const status = !isLink && H.statusTextColor && !(el.closest && el.closest(STATUS_CONTROL_SEL))
-            ? H.statusTextColor(fg, bgParsed) : null;
+        const status = statusLift || (H.statusTextColor && isStatusPlainText(el, tag, style)
+            ? H.statusTextColor(fg, bgParsed) : null);
         const picked = status ? 'rgb(' + status.r + ', ' + status.g + ', ' + status.b + ')'
             : H.pickReadableAgainstSurface
             ? H.pickReadableAgainstSurface(bgParsed, preferred, 3.0)
@@ -6968,6 +7121,12 @@
     // gets the same here, so the photo shows on its own white background
     // like a bare <img>. Light themes keep the blend (it still drops out
     // into a light page, as with Aura off).
+    // Session 20 (AMZ-9): text too. Amazon's home deal tiles multiply
+    // their whole text column (title, red "41% off" badge, "Limited time
+    // deal") onto the stripped #f7f7f7 tile: on a dark page white text
+    // became the page color and the red badge near-black. Multiplied onto
+    // a dark page, no text reads. A box with neither (a tint layer over a
+    // photo) keeps its blend.
     const blendNeutralized = new Set();
     const DARKENING_BLENDS = { multiply: 1, darken: 1, 'color-burn': 1 };
     const BLEND_MEDIA_SELECTOR = 'img, picture, video, canvas, svg';
@@ -6986,7 +7145,7 @@
         if (!DARKENING_BLENDS[mode]) return;
         if (H.isThemeBackgroundLight && H.isThemeBackgroundLight(currentTheme.background || '#121212')) return;
         let media = el.tagName === 'PICTURE';
-        try { media = media || !!el.querySelector(BLEND_MEDIA_SELECTOR); } catch (e) {}
+        try { media = media || !!el.querySelector(BLEND_MEDIA_SELECTOR) || /\S/.test(el.textContent || ''); } catch (e) {}
         if (!media) return;
         el.style.setProperty('mix-blend-mode', 'normal', 'important');
         blendNeutralized.add(el);
@@ -9907,7 +10066,7 @@
                 };
                 window.addEventListener('scroll', onViewportChange, { passive: true });
                 window.addEventListener('scroll', resetBackstopGap, { passive: true });
-                window.addEventListener('scroll', scheduleScrollAhead, { passive: true });
+                window.addEventListener('scroll', onScrollAhead, { passive: true });
                 window.addEventListener('resize', onViewportChange, { passive: true });
                 if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange, { passive: true });
             }

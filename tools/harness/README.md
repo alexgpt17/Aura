@@ -57,6 +57,7 @@ Environment variables:
 - `AURA_HARNESS_TIMELINE=1` records the color timeline (see below). Off by default: it captures a stack per Aura style write, which slows the engine.
 - `AURA_HARNESS_TEXT=1` (Session 8c, Load-6): every 100 ms to 8 s, the text in a 9 × 18 grid is checked against the first opaque fill behind it. `results.json` → `textSettle`: `settledMs` (last sample with more low-contrast text than the end state), `lowMs` (low elements × time: the exposure to unreadable text), `peakLow`, `finalLow`, and a `trace` naming the first low element at each change.
 - `AURA_HARNESS_WATCH=<exact text>` (debug): logs the color, nearest fill, position and inline style of the element with that text every 100 ms and on each change (`results.json` → `watch`). It slows the page enough to hide some races.
+- `AURA_HARNESS_SAFARI_CS=1` (Session 20): runs the page under Safari's computed style (custom properties readable by name, not listed; `safari-cs.js`, CG-1b).
 - `AURA_HARNESS_TRACE=1` (debug): saves a Chromium timeline trace of the first 6 s next to the results (style recalcs and layouts with the JS stack that forced them).
 
 `results.json` → `subPasses` times each sliced step per element, with the slowest element (`maxEl`) and when it ran (`maxAt`).
