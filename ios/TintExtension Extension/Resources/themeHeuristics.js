@@ -157,7 +157,7 @@
      * holds its text elements first, `laterText` of them.
      */
     function splitAddedByViewport(els, rectOf, vh, nearVh, hasText) {
-        var screenText = [], nearText = [], nowOther = [], laterText = [], laterOther = [];
+        var screenText = [], screenOther = [], nearText = [], nowOther = [], laterText = [], laterOther = [];
         for (var i = 0; i < els.length; i++) {
             var r = rectOf(els[i]);
             if (!r || (!r.width && !r.height)) continue;
@@ -165,12 +165,13 @@
             var onScreen = r.bottom > 0 && r.top < vh;
             var near = onScreen || (r.bottom > -vh * 0.5 && r.top < vh * nearVh);
             if (onScreen && text) screenText.push(els[i]);
+            else if (onScreen) screenOther.push(els[i]);
             else if (near && text) nearText.push(els[i]);
             else if (near) nowOther.push(els[i]);
             else if (text) laterText.push(els[i]);
             else laterOther.push(els[i]);
         }
-        return { now: screenText.concat(nearText, nowOther), later: laterText.concat(laterOther), laterText: laterText.length };
+        return { now: screenText.concat(screenOther, nearText, nowOther), screen: screenText.length + screenOther.length, later: laterText.concat(laterOther), laterText: laterText.length };
     }
 
 
@@ -2042,6 +2043,32 @@
         return false;
     }
 
+    // The text a box shows, whitespace collapsed, stopping once it passes
+    // `limit` characters (the rest isn't read). Script, style, template
+    // and <noscript> content are not shown: with scripts on, a <noscript>
+    // fallback is raw text (Session 20, AMZ-8: Amazon's "More like this"
+    // pill holds `<noscript><img …/></noscript>`, so its textContent was
+    // 127 characters and the 32 px pill never counted as an icon control).
+    var HIDDEN_TEXT_TAGS = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1 };
+    var ICON_CONTROL_TEXT_SCAN = 64;
+    function shownText(node, limit) {
+        var out = '';
+        var n = node.firstChild;
+        while (n) {
+            if (n.nodeType === 3) {
+                out += n.data;
+                if (out.length > limit * 2 && out.replace(/\s+/g, ' ').trim().length > limit) break;
+            } else if (n.nodeType === 1 && n.firstChild && !HIDDEN_TEXT_TAGS[String(n.tagName).toUpperCase()]) {
+                n = n.firstChild;
+                continue;
+            }
+            while (n && n !== node && !n.nextSibling) n = n.parentNode;
+            if (!n || n === node) break;
+            n = n.nextSibling;
+        }
+        return out.replace(/\s+/g, ' ').trim();
+    }
+
     function isLikelyFloatingIconControl(el, getStyle, viewport) {
         if (!el || el.nodeType !== 1) return false;
         var styleFn = resolveStyleFn(getStyle);
@@ -2061,7 +2088,7 @@
         var rect;
         try { rect = el.getBoundingClientRect(); } catch (e2) { return false; }
         var text = '';
-        try { text = String(el.textContent || '').replace(/\s+/g, ' ').trim(); } catch (e3) {}
+        try { text = shownText(el, ICON_CONTROL_TEXT_SCAN); } catch (e3) {}
         var tag = (el.tagName || '').toUpperCase();
         var role = el.getAttribute ? el.getAttribute('role') : null;
         var isActionable = tag === 'A' || tag === 'BUTTON' || role === 'button' || role === 'link'
@@ -3522,6 +3549,7 @@
         stateControlDecision: stateControlDecision,
         isChromaticFill: isChromaticFill,
         isMeaningSizedRect: isMeaningSizedRect,
+        shownText: shownText,
         meaningFillKind: meaningFillKind,
         meaningFillPaint: meaningFillPaint,
         meaningTextColor: meaningTextColor,

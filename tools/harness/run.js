@@ -825,6 +825,9 @@ async function runLoad(browser, opts) {
     // extension process); the default is 5 ms, a warm cache.
     const storageDelayMs = process.env.AURA_HARNESS_STORAGE_MS ? Number(process.env.AURA_HARNESS_STORAGE_MS) : undefined;
     await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? themeData(THEMES[theme]) : null, storageDelayMs, timeline: !!process.env.AURA_HARNESS_TIMELINE, flash: !!process.env.AURA_HARNESS_FLASH, textSettle: !!process.env.AURA_HARNESS_TEXT, readable: !!process.env.AURA_HARNESS_READABLE, fastScroll: !!process.env.AURA_HARNESS_FASTSCROLL, insertText: scenario === 'visual', watchText: process.env.AURA_HARNESS_WATCH || null }) + ';' });
+    // Session 20: AURA_HARNESS_SAFARI_CS=1 runs the page under Safari's
+    // computed style (custom properties not listed; safari-cs.js, CG-1b).
+    if (process.env.AURA_HARNESS_SAFARI_CS) await ctx.addInitScript({ path: path.join(HERE, 'safari-cs.js') });
     await ctx.addInitScript({ path: path.join(HERE, 'probe.js') });
     if (themed) for (const s of auraScripts()) await ctx.addInitScript({ content: s });
 

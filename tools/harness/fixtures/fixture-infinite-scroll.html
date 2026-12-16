@@ -26,6 +26,10 @@
   before it can be scrolled to); and anywhere at 1 s. AM-5 (Session 14):
   each Amazon card has AmazonUI's white "See options" button; on a dark
   page, a white one on screen in the first 6 frames counts (slab-frames).
+  SCR-2 (Session 20, IMG_0955): Amazon's next results land at the end of
+  the page after the scrolling has stopped. __ltIdle() scrolls to the
+  end (a loading area one screen tall), waits 600 ms with no scroll,
+  then appends 16 cards there, in view (batch F, idle-frames).
 -->
 <style>
   html, body { margin: 0; background: #fff; color: #0f1111; font: 14px "Amazon Ember", -apple-system, system-ui, sans-serif; }
@@ -127,7 +131,7 @@
         var cs = getComputedStyle(e), fg = rgb(cs.color);
         if (!fg || (fg.length > 3 && fg[3] < 0.3) || cs.visibility === 'hidden') return;
         var a = lum(fg), b = lum(fill(e));
-        if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3) low++;
+        if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 3) { low++; if (!window.__ltWhat || window.__ltWhat.length < 4) (window.__ltWhat = window.__ltWhat || []).push(e.className + ' ' + cs.color + ' on ' + fill(e).join(',') + ' ' + (e.getAttribute('style') || '').slice(0, 80)); }
       });
     });
     return low;
@@ -150,7 +154,8 @@
     return n;
   }
   window.__ltBatches = [];
-  function follow(name, roots) {
+  window.__ltIdleFrames = 0;
+  function follow(name, roots, idle) {
     var rec = { name: name, els: roots.reduce(function (a, r) { return a + 1 + r.getElementsByTagName('*').length; }, 0), frames: [], seen: [] };
     window.__ltBatches.push(rec);
     var f = 0, t0 = performance.now();
@@ -164,11 +169,13 @@
       rec.seen.push(vis);
       (rec.slabs = rec.slabs || []).push(slab);
       if (slab && document.documentElement && lum(rgb(getComputedStyle(document.body).backgroundColor)) < 0.2) window.__ltSlabFrames++;
-      if (vis) window.__ltFrames++;
+      if (vis) { if (idle) window.__ltIdleFrames++; else window.__ltFrames++; }
       if (low && f >= 2) window.__ltOffFrames++;
       if (++f < 6) requestAnimationFrame(tick);
     }); });
-    setTimeout(function () { var low = lowIn(roots); rec.late = low; window.__ltLate += low ? 1 : 0; }, 1000);
+    setTimeout(function () { window.__ltWhat = []; var low = lowIn(roots); rec.late = low; rec.lateWhat = window.__ltWhat; window.__ltLate += low ? 1 : 0; }, 1000);
+    // When the whole batch first reads (50 ms polls, to 5 s).
+    (function poll() { if (!lowIn(roots)) { rec.doneMs = Math.round(performance.now() - t0); return; } if (performance.now() - t0 < 5000) setTimeout(poll, 50); else { window.__ltWhat = []; rec.stuck = lowIn(roots); rec.stuckWhat = window.__ltWhat; } })();
   }
   var step = 0, busy = false;
   var batches = [
@@ -201,6 +208,15 @@
     setTimeout(function () { busy = false; maybeLoad(); }, 400);
   }
   addEventListener('scroll', maybeLoad, { passive: true });
+  window.__ltIdle = function () {
+    var end = document.getElementById('end'); end.style.height = innerHeight + 'px';
+    scrollTo(0, document.documentElement.scrollHeight);
+    setTimeout(function () {
+      var cards = ''; for (var i = 0; i < 16; i++) cards += amzCard(); var g = group(cards);
+      list.appendChild(g); end.style.height = '40px';
+      follow('F idle x16', [g], true);
+    }, 600);
+  };
   window.__ltNext = function () { if (step < batches.length) { busy = true; batches[step++](); setTimeout(function () { busy = false; }, 400); } };
 </script>
 </body>

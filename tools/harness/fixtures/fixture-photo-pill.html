@@ -18,6 +18,16 @@
   Four more cards are inserted at 1 s; pills on half the cards
   expand at 2.5 s. Checks: after the expand, each expanded label (4) under 4.5:1 on the fill
   behind it, per frame for 1 s from the flip and settled.
+  Session 20 (AMZ-8 reproduced on the phone, IMG_0955-0956: the pills
+  showed exactly the photo behind them, i.e. see-through, read live in
+  Amazon's grid results): Amazon re-renders the cards after the expand
+  (3.8 s), so a later pass visits the expanded 119 px pill, which no
+  longer has an icon's shape; then the page is scrolled to the end and
+  the next 4 cards are appended there while idle (5.6 s), two of their
+  pills expanding at 6.6 s. The pill holds Amazon's <noscript> image
+  fallback (raw text with scripts on: 127 characters of textContent).
+  A pill whose fill shows the photo through
+  (alpha < .5) counts as a fault: its label is then on the photo.
 -->
 <style>
   html, body { margin: 0; background: #fff; color: #0f1111; font: 14px Arial, sans-serif; }
@@ -48,7 +58,7 @@
   var photo = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='180'%3E%3Crect width='150' height='180' fill='%23e9e4dc'/%3E%3Cellipse cx='75' cy='100' rx='55' ry='60' fill='%23243b55'/%3E%3C/svg%3E";
   var icon = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect x='4' y='4' width='7' height='7' fill='%230f1111'/%3E%3Crect x='13' y='13' width='7' height='7' fill='%230f1111'/%3E%3C/svg%3E";
   var html = '';
-  for (var i = 0; i < 4; i++) html += '<div class="card"><div class="photo"><img alt="" src="' + photo + '"><div class="mlt-icon-container" aria-label="More like this" role="button" tabindex="0"><div class="mlt-image-icon"><img alt="More like this" src="' + icon + '"> <p class="mlt-text-icon">More like this</p></div></div></div><div class="info"><div>Winter Beanie, cuffed knit hat</div><div>$12.99</div></div></div>';
+  for (var i = 0; i < 4; i++) html += '<div class="card"><div class="photo"><img alt="" src="' + photo + '"><div class="mlt-icon-container" aria-label="More like this" role="button" tabindex="0"><div class="mlt-image-icon"><span class="faceout-image-view"></span><img alt="More like this" src="' + icon + '" height="24px" width="24px"><noscript><img alt="More like this" src="' + icon + '" height="24px" width="24px"/></noscript> <p class="mlt-text-icon">More like this</p></div></div></div><div class="info"><div>Winter Beanie, cuffed knit hat</div><div>$12.99</div></div></div>';
   document.getElementById('list').innerHTML = html;
   // Cards loaded while scrolling (the phone's grid): 4 more, inserted
   // after load in one batch.
@@ -56,6 +66,7 @@
   var lum = function (c) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); if (!m) return null; var ch = [m[1], m[2], m[3]].map(function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return { l: 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2], a: m[4] == null ? 1 : +m[4] }; };
   var faults = function () {
     var n = 0;
+    document.querySelectorAll('.mlt-icon-container').forEach(function (c) { var b = lum(getComputedStyle(c).backgroundColor); if (!b || b.a < 0.5) n++; });
     document.querySelectorAll('.mlt-text-icon.mlt-text-icon-expanded').forEach(function (p) {
       var fg = lum(getComputedStyle(p).color), bg = null;
       for (var e = p; e && !bg; e = e.parentElement) { var b = lum(getComputedStyle(e).backgroundColor); if (b && b.a >= 0.5) bg = b; }
@@ -65,7 +76,7 @@
     });
     return n;
   };
-  var pp = window.__pp = { faults: faults, frames: -1, badFrames: 0 };
+  var pp = window.__pp = { faults: faults, frames: -1, badFrames: 0, appendFrames: -1, appendBad: 0 };
   setTimeout(function () {
     // Amazon expands the pills one card at a time: two of four here, so
     // expanded and collapsed peers coexist.
@@ -75,6 +86,26 @@
     var tick = function () { pp.frames++; if (faults()) pp.badFrames++; if (performance.now() - t0 < 1000) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }, 2500);
+  // Every frame from the first expand on: an expanded pill showing the
+  // photo through (a pass that no longer sees an icon released it).
+  pp.expandedClearFrames = 0;
+  setTimeout(function () { var tick = function () { var n = 0; document.querySelectorAll('.mlt-icon-container-expanded').forEach(function (c) { var b = lum(getComputedStyle(c).backgroundColor); if (!b || b.a < 0.5) n++; }); if (n) pp.expandedClearFrames++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); }, 2500);
+  var expand = function (c) { c.classList.add('mlt-icon-container-text-transition-single-line', 'mlt-icon-container-expanded'); c.querySelector('.mlt-text-icon').classList.add('mlt-text-icon-expanded'); };
+  // The re-render after the expand: Amazon rewrites each card's data.
+  setTimeout(function () { document.querySelectorAll('.card').forEach(function (c, i) { c.classList.add('puis-rendered'); c.querySelector('.info div:last-child').textContent = '$1' + i + '.49'; }); }, 3800);
+  // Amazon's loading area at the end of the results: the next batch (32
+  // cards here, over the big-batch line) takes its place, in view.
+  var spacer = document.createElement('div'); spacer.style.height = '900px'; document.body.appendChild(spacer);
+  setTimeout(function () { scrollTo(0, document.documentElement.scrollHeight); }, 4800);
+  setTimeout(function () {
+    var d = document.createElement('div'); d.className = 'batch'; d.innerHTML = html + html + html + html + html + html + html + html; document.getElementById('list').appendChild(d); spacer.style.height = '0px';
+    var t0 = performance.now(); pp.appendFrames = 0; pp.appendBad = 0;
+    var tick = function () { pp.appendFrames++; var n = 0; d.querySelectorAll('.mlt-icon-container').forEach(function (c) { var b = lum(getComputedStyle(c).backgroundColor); var r = c.getBoundingClientRect(); if (r.bottom > 0 && r.top < innerHeight && (!b || b.a < 0.5)) n++; }); if (n) pp.appendBad++; if (pp.appendFrames < 6) requestAnimationFrame(tick); };
+    // After Aura's observer callback has queued its frame (it runs in an
+    // earlier microtask), so the first sample sees that frame's writes.
+    queueMicrotask(function () { requestAnimationFrame(tick); });
+  }, 5600);
+  setTimeout(function () { var cs = document.querySelectorAll('.batch .mlt-icon-container'); expand(cs[0]); expand(cs[2]); }, 6600);
 })();
 </script>
 </body>

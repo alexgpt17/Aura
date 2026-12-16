@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deal badge fixture</title>
+<!--
+  AMZ-9 (Session 20), from amazon.com's home page read live, signed out
+  (Dec 15, iPhone 15 Pro profile, dark scheme) and IMG_0957 (navy
+  preset): the "Save on Amazon Devices" four-pack. Each tile is a
+  #f7f7f7 container (`var(--aok-sfs-color-page-secondary-normal-bg)`)
+  holding the photo and a metadata column with `mix-blend-mode:
+  multiply`. The deal badge inside it is two inline-styled boxes: "41%
+  off" (`background-color:#CC0C39;color:#ffffff`) and "Limited time
+  deal" (`background-color:#ffffff;color:#CC0C39`). With the tile
+  stripped on a dark theme the metadata column multiplies into the page:
+  the red badge turns near-black (9,1,9 on #0B1A2A), its white text
+  turns the page color, and the label's red is 3.1:1 on the page.
+  Computed styles still say red on white; the checks composite the
+  blend. The card sits below the first screen (scrolled to by the
+  action), and a second card is inserted at 1.5 s, also below.
+  Checks: badge text under 4.5:1 on the badge as shown, badge fill not
+  red as shown, label under 4.5:1 on what it shows on.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #0f1111; font: 14px Arial, sans-serif; }
+  h2 { font-size: 22px; margin: 12px 16px; }
+  .hero { height: 900px; margin: 0 16px; background: #e3e6e6; }
+  .a-section { margin-bottom: 1.3rem; }
+  .a-spacing-none { margin-bottom: 0 !important; }
+  .a-section:last-child { margin-bottom: 0; }
+  .a-cardui { margin-top: .2rem; margin-bottom: .2rem; background-color: var(--__dChNmAmGoMXsPxT, #fff); overflow: auto; padding: 1.2rem 1.5rem; }
+  .a-size-mini { font-size: 12px !important; line-height: 1.3334 !important; }
+  .aok-offscreen { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(1px, 1px, 1px, 1px); }
+  a { color: inherit; text-decoration: none; }
+  ._bnBhY_tile-grid { display: grid; gap: 8px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); overflow: hidden; width: 100%; height: 100%; }
+  ._bnBhY_flex-height { height: 100%; min-height: 0; }
+  ._bnBhY_tile-content-wrapper { display: grid; grid-template-rows: 1fr auto; }
+  ._bnBhY_asin-container { display: flex; flex-direction: column; background: #f7f7f7; background: var(--aok-sfs-color-page-secondary-normal-bg, #f7f7f7); border-radius: 12px; height: 100%; margin: 0; padding: 8px 4px 4px; position: relative; width: 100%; box-sizing: border-box; gap: 4px; }
+  ._bnBhY_asin-image-wrapper { display: flex; flex-direction: column; flex: 1 1 0; height: 100%; margin: 0; padding: 0 4px; position: relative; min-height: 0; }
+  ._bnBhY_asin-image { height: 140px; width: 100%; mix-blend-mode: multiply; object-fit: contain; }
+  ._bnBhY_asin-metadata { display: flex; flex-direction: column; mix-blend-mode: multiply; }
+  ._bnBhY_asin-deal-badge { padding: 0 4px 4px; }
+  ._bnBhY_badgeContainer { align-items: center; column-gap: 6px; display: flex; flex-wrap: wrap; row-gap: 4px; }
+  ._bnBhY_badgeLabel { border-radius: 4px; display: inline-block; font-weight: 400; line-height: 12px; min-width: fit-content; padding: 4px 6px; }
+  ._bnBhY_badgeMessage { flex: 1; display: inline-block; font-weight: 700; line-height: 12px; }
+</style>
+</head>
+<body>
+<h2>Sign in for the best experience</h2>
+<div class="hero"></div>
+<div id="cards"></div>
+<script>
+(function () {
+  var photo = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Crect width='150' height='150' fill='%23ffffff'/%3E%3Crect x='40' y='20' width='70' height='110' rx='10' fill='%23232f3e'/%3E%3C/svg%3E";
+  var deals = [['41% off'], ['71% off'], ['50% off'], ['20% off']];
+  var card = function (title) {
+    var tiles = deals.map(function (d) {
+      return '<div role="listitem" class="_bnBhY_flex-height"><div class="a-section a-spacing-none _bnBhY_flex-height _bnBhY_tile-content-wrapper"><div class="_bnBhY_faceout-wrapper">'
+        + '<div class="a-section _bnBhY_asin-container"><div class="a-section _bnBhY_asin-image-wrapper"><a aria-hidden="true" tabindex="-1" href="#"><img alt="" class="_bnBhY_asin-image" src="' + photo + '"></a></div>'
+        + '<div class="a-section a-spacing-none _bnBhY_asin-metadata"><a class="_bnBhY_asin-metadata-link" href="#"><span class="aok-offscreen">Echo device</span>'
+        + '<div class="a-section a-spacing-none _bnBhY_asin-deal-badge"><div class="_bnBhY_badgeContainer" data-component="dui-badge">'
+        + '<div style="background-color:#CC0C39;color:#ffffff" class="_bnBhY_badgeLabel" role="presentation"><span class="a-size-mini">' + d[0] + '</span></div>'
+        + '<div style="background-color:#ffffff;color:#CC0C39" class="_bnBhY_badgeMessage" role="presentation"><span class="a-size-mini">Limited time deal</span></div>'
+        + '</div></div></a></div></div></div></div></div>';
+    }).join('');
+    return '<div class="a-cardui"><h2>' + title + '</h2><div class="a-cardui-body"><div class="a-section a-spacing-none _bnBhY_tile-grid" role="list">' + tiles + '</div></div></div>';
+  };
+  document.getElementById('cards').innerHTML = card('Save on Amazon Devices');
+  setTimeout(function () { var d = document.createElement('div'); d.innerHTML = card('Today’s deals'); document.getElementById('cards').appendChild(d.firstChild); }, 1500);
+
+  // What the screen shows: a color composited through the darkening
+  // blends above it (multiply / darken onto the first opaque fill behind
+  // the blended box), which computed styles never report.
+  var rgb = function (s) { var m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(s || ''); return m ? [+m[1], +m[2], +m[3], m[4] == null ? 1 : +m[4]] : null; };
+  var fillBehind = function (el) { for (var e = el; e; e = e.parentElement) { var c = rgb(getComputedStyle(e).backgroundColor); if (c && c[3] >= .5) return c; } return [255, 255, 255, 1]; };
+  var shown = function (c, el) {
+    for (var e = el; e && e !== document.documentElement; e = e.parentElement) {
+      var m = getComputedStyle(e).mixBlendMode;
+      if (m !== 'multiply' && m !== 'darken') continue;
+      var b = fillBehind(e.parentElement);
+      c = [0, 1, 2].map(function (i) { return m === 'multiply' ? c[i] * b[i] / 255 : Math.min(c[i], b[i]); });
+    }
+    return c;
+  };
+  var lum = function (c) { var ch = c.slice(0, 3).map(function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]; };
+  var cr = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  window.__db = {
+    badgeText: function () { var n = 0; document.querySelectorAll('._bnBhY_badgeLabel span').forEach(function (s) { var box = s.parentElement; if (cr(shown(rgb(getComputedStyle(s).color), s), shown(fillBehind(box), box)) < 4.5) n++; }); return n; },
+    badgeRed: function () { var n = 0; document.querySelectorAll('._bnBhY_badgeLabel').forEach(function (b) { var c = shown(fillBehind(b), b); if (!(c[0] > 120 && c[0] - Math.max(c[1], c[2]) > 80)) n++; }); return n; },
+    label: function () { var n = 0; document.querySelectorAll('._bnBhY_badgeMessage span').forEach(function (s) { if (cr(shown(rgb(getComputedStyle(s).color), s), shown(fillBehind(s), s)) < 4.5) n++; }); return n; },
+  };
+})();
+</script>
+</body>
+</html>

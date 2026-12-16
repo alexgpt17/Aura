@@ -2780,12 +2780,13 @@ describe('LT-1 late content: collectAddedElements / splitAddedByViewport (jsdom)
     expect(out.laterText).toBe(2);
   });
 
-  test('text elements first: on-screen text, near text, then wrappers; the same for the rest', () => {
+  test('on screen first (text, then wrappers: SCR-2), then near text, then near wrappers; the same for the rest', () => {
     const rects = new Map();
     const el = (name, top, text) => { const e = { name, text }; rects.set(e, { top, bottom: top + 20, width: 100, height: 20 }); return e; };
     const els = [el('wrapOn', 10, false), el('nearText', 900, true), el('textOn', 40, true), el('farWrap', 4000, false), el('farText', 4100, true)];
     const out = H.splitAddedByViewport(els, e => rects.get(e), 800, 1.5, e => e.text);
-    expect(out.now.map(e => e.name)).toEqual(['textOn', 'nearText', 'wrapOn']);
+    expect(out.now.map(e => e.name)).toEqual(['textOn', 'wrapOn', 'nearText']);
+    expect(out.screen).toBe(2);
     expect(out.later.map(e => e.name)).toEqual(['farText', 'farWrap']);
     expect(out.laterText).toBe(1);
   });
@@ -3094,7 +3095,53 @@ describe('Session 18: theme first for neutral state fills', () => {
   test('A/B: a container not themed yet reads as the theme; status hues stay plain text only', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
     expect(src).toMatch(/H\.isNeutralFill\(t\) && H\.fillAgainstTheme\(t, currentTheme\.background \|\| '#121212'\)\) themed = '';/);
-    expect(src).toMatch(/!\(el\.closest && el\.closest\(STATUS_CONTROL_SEL\)\)/);
+    expect(src).toMatch(/if \(tag === 'A' \|\| !el\.closest \|\| el\.closest\(STATUS_CONTROL_SEL\)\) return false;/);
+  });
+  test('AMZ-9: darkening blends on text are neutral on dark; status hues lifted to 4.5:1; card-link spans are status text', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/media = media \|\| !!el\.querySelector\(BLEND_MEDIA_SELECTOR\) \|\| \/\\S\/\.test\(el\.textContent \|\| ''\);/);
+    expect(src).toMatch(/H\.hasPoorContrast\(fg, bgParsed, 4\.5\) && isStatusPlainText\(el, tag, style\)/);
+    expect(src).toMatch(/return getComputedStyle\(a\)\.color !== style\.color;/);
+  });
+  test('AMZ-8: shownText skips noscript, script, style and template text', () => {
+    const mk = (tag, kids) => { const n = { nodeType: 1, tagName: tag, firstChild: null, nextSibling: null, parentNode: null }; let prev = null; kids.forEach(k => { k.parentNode = n; if (prev) prev.nextSibling = k; else n.firstChild = k; prev = k; }); return n; };
+    const tx = d => ({ nodeType: 3, data: d, nextSibling: null, parentNode: null });
+    const pill = mk('DIV', [mk('DIV', [mk('SPAN', []), mk('IMG', []),
+      mk('NOSCRIPT', [tx('<img alt="More like this" src="https://m.media-amazon.com/images/I/01rrzVoKd5L.svg" height="24px" width="24px"/>')]),
+      tx(' '), mk('P', [tx('More like this')]), mk('SCRIPT', [tx('var a = 1;')]), mk('STYLE', [tx('.x{}')]), mk('TEMPLATE', [tx('hidden')])])]);
+    expect(H.shownText(pill, 64)).toBe('More like this');
+    expect(H.shownText(mk('DIV', [tx('x'.repeat(500))]), 64).length).toBeGreaterThan(64);
+  });
+  test('AMZ-8: added batches decide their icon controls; a decided icon stays one while it floats', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/safeVisit\(e => visitFloatingIconControlElement\(e, vh, vw, icons\), el\);/);
+    expect(src).toMatch(/if \(entry && isStillFloating\(el\)\) \{ out\.push\(el\); return; \}/);
+  });
+  test('SCR-2: an added batch decides what is on screen first, in its frame; leftovers go on in the next frames, scrolling or not', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/const deadline = performance\.now\(\) \+ \(screen\.length \? SCROLL_FRAME_BUDGET_MS : ADDED_CONTRAST_SYNC_MS\);/);
+    expect(src).toMatch(/if \(screen\.length \|\| nearNow\.length\) scheduleScrollAhead\(\);/);
+    expect(src).toMatch(/for \(const tier of \[0, 1\]\) if \(run\('bright', tier\)\) run\('text', tier\);/);
+    expect(src).toMatch(/if \(left\) scheduleScrollAhead\(\);/);
+    expect(src).toMatch(/if \(walkSliceTimer && \(scrolled \|\| scrollAheadCarry\.length\)/);
+    expect(src).toMatch(/!hasScreenReaderTwin\(el\)\) return null;/);
+    expect(src).toMatch(/if \(addedIconTried\.has\(el\) \|\| !isActionableMarkup\(el\)\) continue;/);
+  });
+  test('PERF-1: the pass yields while the page scrolls; scroll frames skip hit-tests inside walked cards', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/const typing = isUserTyping\(\) \|\| isUserScrolling\(\);/);
+    expect(src).toMatch(/return performance\.now\(\) - lastScrollAt < SCROLL_IDLE_MS;/);
+    expect(src).toMatch(/for \(const b of scrollAheadKnown\) \{/);
+    expect(src).toMatch(/window\.addEventListener\('scroll', onScrollAhead, \{ passive: true \}\);/);
+  });
+  test('AMZ-9: Amazon red lifted to 4.5:1 on a navy theme, hue kept', () => {
+    const bg = { r: 11, g: 26, b: 42, a: 1 };
+    const red = { r: 204, g: 12, b: 57, a: 1 };
+    const lum = c => H.relativeLuminance(c.r, c.g, c.b);
+    expect(H.contrastRatio(lum(red), lum(bg))).toBeGreaterThan(3);
+    const out = H.statusTextColor(red, bg);
+    expect(H.contrastRatio(lum(out), lum(bg))).toBeGreaterThanOrEqual(4.5);
+    expect(out.r).toBeGreaterThan(out.g + 80);
   });
   test('A/B: buttons read the site text, colored labels kept, meaning boxes left to the meaning step', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
