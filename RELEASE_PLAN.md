@@ -263,7 +263,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   - Cuts: niche passes, time-based rule, Native Dark Mode (only if no shipping UI exposes it).
   - Split themes are kept.
 
-## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check")
+## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check"; Dec 17 blockers, see "Plan after the Dec 17 phone check")
 | Session | Date | Scope |
 |---|---|---|
 | 2 | Oct 23 ✓ | Debug HUD + inspect + quick wins (committed Nov 4 as `57b516a`) |
@@ -285,8 +285,9 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | — | Nov 23 | Deadline (moved: Dec 18, then Dec 22) |
 | 20 | Dec 15–16 ✓ | AMZ-9, AMZ-8, SCR-2, PERF-1 (see "Session 20 prompt"); committed `a954055`; phone check Dec 16 passed; new Load-7 (SEL-1, Type-4 also happen with theming off) |
 | 21 | Dec 16 ✓ | PERF-2 (3 fixes, committed `8426d3e` as Session 21a) and the site sweep (330 sites, 274 reached; 8 theming and 5 performance clusters ranked for S22). 10-site phone spot check after. |
-| 22 | Dec 19–20 | Fix the sweep's theming clusters and performance outliers, the rest of PERF-2, and the phone check's findings; full A/B; phone check after |
-| 23 | Dec 21–22 | Release: full A/B (load, scroll and typing gates included) and corpus rerun, 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
+| — | Dec 17 ✓ | Phone check of S21: load, smoothness, typing and most spot-check sites passed; blockers SM-1 (smudged text) and SEE-1 (see-through menu); TB-1, AMZ-10, FAN-1, SOFI-1, NFL slower (see "Plan after the Dec 17 phone check") |
+| 22 | Dec 18–20 | Blockers to zero (smudged text, see-through layers) over the 330-site rerun, then TB-1, AMZ-10, smoothness (P-1 first), the remaining clusters; full A/B vs S21; phone check after (see "Session 22 prompt") |
+| 23 | Dec 21–22 | Release: full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
@@ -2445,6 +2446,109 @@ Grow the corpus from ~110 to ~300 mobile sites a typical user visits (search, so
 ### Session 21 scope: release (superseded Dec 15: now Session 23)
 Full A/B vs `b66faa4` (Session 8d), dark and light, 2+ rounds; full corpus rerun; CSP-1 full fix only if Mastodon needs it; 15-minute phone check; version bump, release notes, privacy page check (gh-pages); archive and upload (by you). Decide the carried items: A-6 CMP scroll lock, A-7 `WALK_SLICE`, A-8 `SITE_FIXES` class names, A-9 swallowed-error counter, A-10, Booking's late layer, icon fonts, the C12 bright-slab list, Amazon's off-screen badges at load. Target upload Dec 17 to leave room for one review round-trip.
 
+### Plan after the Dec 17 phone check (upload still Dec 22)
+**Dec 17 phone check of S21 (committed `cd37144`; screenshots ~/Downloads/IMG_0976–0982, a dark preset):** "Overall pretty good, close to App Store ready." Load, smoothness, typing and most of the 10 spot-check sites passed (CNN, Airbnb, Bluesky light, Steam, Rotten Tomatoes, NPR). The user's bar for release: **no smudged text and no see-through elements (menus) on any site.** These are blockers: "it would be really bad if a user visited a site and saw that." Smoothness stays a priority: as close to standard Safari as possible.
+
+Found (my reading of the screenshots; causes unverified):
+- **SM-1 Smudged text (blocker; SWP-1 on the phone).** Two copies of the same text drawn over each other, slightly offset:
+  - music.apple.com (IMG_0979), editorial cards: the eyebrow "THE TENNESSEE KID", a blue copy of the link text, and the black title all overlap.
+  - amctheatres.com showtimes (IMG_0982): every filter label is doubled ("AMC La Jolla 12", "Today", "All Movies", "Premium Offerings").
+  - Likely shape: a copy the site keeps invisible (transparent text, a native `<select>` laid over its label, a screen-reader twin, a full-card link with hidden text) gets a visible color from Aura. The sweep found text over text on 18 sites, Aura-caused on all 19 sampled.
+- **SEE-1 See-through menu (blocker).** music.apple.com ☰ (IMG_0978): the open menu's items sit directly over the page ("New" over the "New" heading, "Radio" over the card text). Likely: the menu's own fill is translucent plus `backdrop-filter`, and Aura's sheet removes `backdrop-filter` (the same rule that moves Steam's fixed box, SWP-7), so nothing covers the page.
+- **TB-1 Safari toolbar takes an ad's color.** nextchessmove.com (IMG_0976 vs 0977) and minecraft.fandom.com (IMG_0981): with an ad anchored at the bottom, Safari's bottom toolbar turns white. With no ad it's dark. Safari tints the toolbar from what's fixed at the bottom edge, so the ad's container (or the frame around it) is left unthemed. The ad image itself stays as it is.
+- **FAN-1** minecraft.fandom.com (IMG_0981): the top bar's "Minecraft Wiki / MINECRAFT WIKI" is dark purple on black, unreadable (SWP-4 is still there on the phone). Between the bottom "Utility / Just for You / Popular Pages" bar and the ad, the article's text shows through: check whether that's see-through or a gap in the site's layout.
+- **SOFI-1** sofi.com (IMG_0980): the hero's blue fill stops in the middle of the disclaimer, so its last line sits half on black. The user isn't sure whether it's Aura's; compare with theming off. Also check that "Personal Loans" (navy on the dark card, near the toolbar) reads, and whether the floating shield badge over "Check out…" is the site's own.
+- **AMZ-10 Amazon flash.** New content still flashes dark text for a very short moment. S20 passed SCR-2 on Dec 16 ("not even briefly"), so this may be a regression from S21a's heavy-page path, which decides nodes a site inserts from its own animation-frame callback one frame late, and sends off-screen inserted text to the slice queue. The user asked whether to fix it for Amazon or in general: **in the engine** (Amazon is the test case; LT-1 and SCR-2 are general).
+- **PERF-3 nfl.com:** noticeably slower than plain Safari, though still usable. Matches the sweep's P-1, where reading the viewport inside per-element loops costs 0.7 s of forced recalcs.
+- nextchessmove.com's top ad covering "Enable RTX 2080 GPU" is the site's own anchor ad: not Aura's.
+
+**Decisions (Dec 17):**
+- **Blockers:** smudged text and see-through layers go to zero across the whole sweep. General fixes first. If a site is still left at the end of S22, it gets the smallest `SITE_FIXES` override, and the upload stays on Dec 22.
+- **Minify:** approved for S23. Add one Release build phase to `project.pbxproj`, like the `auraDebug.js` stub, and commit it. Revert it if the Release build or the phone check breaks. This is the only change to pbxproj that's allowed.
+- **Amazon flash:** fix it in the engine, not with a per-site rule.
+
+| Session | Dates | Scope |
+|---|---|---|
+| 22 | Dec 18–20 | Blockers first: SM-1 and SWP-1 to zero, SEE-1 and see-through layers to zero. Then TB-1, AMZ-10, the smoothness list (P-1 first, NFL), FAN-1, SOFI-1, and the rest of the sweep clusters by rank. A 330-site rerun as the gate. Full A/B vs S21. Phone check after. |
+| 23 | Dec 21–22 | Release, with load, scroll and typing gates, plus the Release minify (pbxproj approved). Upload by Dec 22 (user). |
+
+### Session 22 prompt
+Session 22 of Aura (~/Developer/Aura), Dec 18–20. Upload is Dec 22 (S23 is release). The user's bar for release: **no smudged text and no see-through elements on any site.** Those two come first and go to zero. Smoothness close to plain Safari comes next. Correct and verified beats done: reproduce before fixing, and measure before and after.
+
+**Baseline.**
+- S21 is committed (`cd37144`). The Dec 17 notes and this prompt are uncommitted in RELEASE_PLAN.md and TEST_SITES.md: commit those two files first as "Dec 17 phone check of S21: …" (docs only).
+- `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification: leave it alone and never commit it.
+- Create `../Aura-s21` at `cd37144` for A/B, then `git worktree remove ../Aura-s20`.
+- Disk is ~1.0 GB free; `tools/harness/out` is empty. The sweep's raw results (`sweep/*.jsonl`) were in S21's scratchpad and are gone. Rerun what you need.
+
+**Read first:** RELEASE_PLAN "Plan after the Dec 17 phone check", the S21 section (PERF-2 results, "Site sweep (Session 21): results" and its ranked clusters); TEST_SITES rows SM-1, SEE-1, TB-1, FAN-1, SOFI-1, AMZ-10, SWP-1 … SWP-8, PERF-3, LT-1, SCR-2; memory notes sweep-lessons, perf-measurement-lessons, see-through-layers, computed-style-lies, late-content-first-frame, scroll-frame-lessons, never-cancel-site-transitions; `tools/harness/README.md` (corpus and `AURA_SWEEP`). Look at the screenshots ~/Downloads/IMG_0976–0982.
+
+**1. Blockers: smudged text (SM-1, SWP-1) and see-through layers (SEE-1). Most of the session if needed.**
+- **Reproduce first, on the live markup.** music.apple.com (editorial cards, then the ☰ menu), amctheatres.com showtimes (the filter bar), the other SWP-1 sites. Use Playwright with the iPhone 15 Pro profile and `AURA_HARNESS_SAFARI_CS`, dark, Aura on and off. For each doubled text, find both copies and say how the site hides one of them with theming off (transparent color or text fill, opacity, clip, a native control over its label, a screen-reader class, `font-size: 0`…). Say what Aura writes that reveals it. For the menu, read its fill and `backdrop-filter` with Aura on and off, and the pixels behind its items.
+- **General fixes.**
+  - Text the site keeps invisible stays invisible.
+  - A covering layer (menu, drawer, sheet, popup, bar over content) is never see-through after Aura: if the site's own layer covers, Aura's does too. One idea to test: keep `backdrop-filter` and make the fill opaque, instead of removing the filter. That would also fix SWP-7 (Steam), since the frosted ancestor stays the containing block. Measure what removing the filter was protecting first (performance, a tint over themed content) before changing it.
+- **Detectors.** Make the corpus catch both blockers so the gate means something:
+  - Text over text, including a copy that's exactly or nearly on top of the other.
+  - A see-through covering layer: an opened menu or sheet whose items have page text or an image showing behind them, read from screenshot pixels where computed styles lie.
+  - Prove each detector on the phone cases (Apple Music and AMC must fail on S21) before trusting a clean result.
+- **Gate:** the full 330-site rerun (dark and one light preset, menus and search opened, view only) has **zero Aura-caused text over text and zero see-through covering layers**. Every remaining finding needs evidence that it's the site's own (the same with theming off). If a site is still failing after the general fixes, give it the smallest `SITE_FIXES` override, and list it. Decided Dec 17: the upload doesn't move.
+
+**2. Safari toolbar color (TB-1).** nextchessmove.com and minecraft.fandom.com, with a bottom anchor ad, view only (don't close the ad). Find what Safari samples at the bottom edge (the fixed container, its padding, an iframe's own background) and why Aura leaves it light. The general rule: what's fixed at the top or bottom edge gets the theme fill, so Safari's toolbar stays themed. The ad's own image and content stay as they are. If the light part is inside a cross-origin ad frame that Aura can't theme, say so and theme the box around it.
+
+**3. Amazon flash (AMZ-10), in the engine.**
+- Reproduce on Amazon search with infinite scroll (the S20 SCR-2 method). Run first-frame samplers registered after Aura's animation-frame callback, S20 vs S21.
+- If S21a's heavy-page path brought the frame back, fix it there without losing the CNN and Amazon scroll gains. Nodes a site inserts from its own animation-frame callback are the first suspect.
+- Goal: inserted text is themed in the frame it first paints, on Amazon and the infinite-scroll fixture.
+
+**4. Smoothness (the rest of the time; keep the S21 method: Chromium 1243, 4x CPU, Aura off vs S21, 3 interleaved rounds, CDP traces).** In order:
+- **P-1:** viewport reads in per-element loops (NFL, Rotten Tomatoes, CNN).
+- **P-2:** passes that never reach their last steps on heavy pages. Icons and on-screen button text belong with the first screen, which also covers SWP-2 and SWP-5.
+- **P-3:** single steps that can't be split (Reddit's 456 ms meaning step).
+- Long tasks before first paint: Airbnb 61–63 ms, YouTube 54 ms.
+- Typing tasks over 16 ms on the Reddit-shaped fixture.
+- Goals are S21's: scroll within ~10 % of theming off, no Aura task over 50 ms before first paint, none over 16 ms while typing. NFL must feel like plain Safari on the phone. Drop any change that doesn't measure better.
+
+**5. Then, by rank:**
+- **FAN-1:** Fandom's title bar, and the strip of the bottom bar where the page shows through.
+- **SOFI-1:** compare with theming off first. If the crop is the site's own, close it.
+- The remaining sweep clusters: SWP-3 bright slabs, SWP-4, SWP-6, SWP-7 if not already fixed by step 1, and SWP-8.
+- Use an engine fix when 2 or more sites share a cause, otherwise the smallest `SITE_FIXES` override.
+
+**Not this session:** release work, the minify build phase (S23; approved Dec 17), anything else in TEST_SITES (note it and move on).
+
+**Testing.**
+- Run `npm run test:engine` after each change.
+- Add a fixture for each blocker shape (a hidden twin, a native select over its label, a frosted menu) built from the live markup.
+- Gates: layout Δ 0; paint diffs explained; readability, text-over-text and see-through layers not up anywhere, and down to zero on the sweep; load, scroll and typing better or explained, never worse. Full A/B vs `../Aura-s21`, dark and light, then the 330-site rerun.
+
+**Docs.**
+- A RELEASE_PLAN S22 section (results only): causes, fixes, the before and after per finding, the sweep rerun totals vs S21, and the performance table (Aura off / S21 / S22).
+- TEST_SITES: update the rows, and add a phone check:
+  - The 7 screenshot cases.
+  - The Apple Music menu.
+  - AMC filters.
+  - Fandom's toolbar.
+  - Amazon new cards.
+  - NFL and two other heavy sites vs theming off.
+  - 10 sites from the rerun that changed most.
+- Memory only for non-obvious lessons.
+
+**Commit** as "Session 22: …" when the gates pass, never pbxproj. **Final status:** blockers (sweep counts S21 → S22, what's left and why), what got smoother (with numbers), the other fixes, the phone check, and notes for S23.
+
+**Safety rules (unchanged):**
+- Live capture is view only. Never sign in or up, never submit forms.
+- Never accept or dismiss site popups; ask me. Typing in a search box or opening a menu to read it is fine.
+- Never close or click ads.
+- Reddit: never vote, join, post or dismiss.
+- Gmail: structure and computed styles only, never content.
+- Games: view only in my Chrome; guesses only in Playwright's signed-out browser.
+- No system settings, no App Store Connect, no Simulator builds, no browser downloads.
+- Disk ~1.0 GB free: --no-shots except failures you need to see; delete your own harness output folders.
+- Leave project.pbxproj alone.
+
+**Standing rules:** theme everything; nothing shows the site's own colors first; no see-through covering layers; no smudged text; no layout change; general fix first; when bending a rule, say which and why.
+
 ### Plan after the Dec 16 phone check (upload still Dec 22)
 **Dec 16 phone check of S20 (committed `a954055`):** "Looks good, didn't really notice any issues." AMZ-9, AMZ-8, SCR-2 and the scrolling half of PERF-1 passed. Also noted (screenshot ~/Downloads/IMG_0972):
 - **SEL-1** (IMG_0972, Google AI Mode composer): selection handles can't be dragged. **Same with theming off: not Aura's, closed.**
@@ -3480,6 +3584,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 20 (Dec 15, baseline `3b77ea4` = S19, worktree `../Aura-s19`):** AMZ-9 fixed (darkening blends on text are neutral on dark themes; status red/green lifted to 4.5:1, also in card links), AMZ-8 fixed (not phone-only: `<noscript>` text hid the pill from the icon heuristic; added batches decide icon controls; decided icons kept when they expand), SCR-2 fixed (added batches decide on-screen first in their frame, leftovers in the next frames, scrolling or not; screen-reader twins don't hide the visible copy), PERF-1 (scroll frames skip walked cards; the pass yields while scrolling: Amazon at 4x 23 → 18 ms a frame vs 16.7 off). Fixtures deal-badge (new), photo-pill (rebuilt), infinite-scroll (idle batch). Targeted A/B vs S19 passed its gates; typing round not run (disk).
 - **Session 21 (Dec 16, baseline `a954055` = S20, worktree `../Aura-s20`):** S20's leftover A/B rounds finished (even). PERF-2 measured first (Chromium, 4x, Aura off vs S20, CDP traces; WebKit still hangs), three general fixes committed as Session 21a (`8426d3e`): the `!important`-background scan and chunked query (Amazon longest task 706 -> 454 ms, scroll 23 -> 19 ms a frame), heavy-page observer work once per frame (CNN Aura -25 %, scroll 42 -> 29 ms), pseudo rules written per slice (CNN 1.5-1.9 -> 0.2 s). Load-7 is mostly script compile and the first slice (minify in S23). Site sweep: 330 sites, 274 reached; 8 theming clusters (text over text on 18 sites, Aura-caused on all sampled; icons; slabs; text and fill out of step; button links; muted controls; Steam layout Δ; meaning fills) and 5 performance clusters (viewport reads in loops first) ranked for S22; 10-site phone spot check written.
 - **Dec 16 phone check (S20 build, IMG_0972):** AMZ-9, AMZ-8, SCR-2 and PERF-1 scrolling passed ("looks good"). New Load-7 (very slight load delay vs theming off). SEL-1 (Google AI Mode selection handles can't be dragged) and Type-4 (first words lag a little) also happen with theming off: not Aura's. User asked for a general performance pass (PERF-2) on top of the planned sessions. Re-planned: S21 PERF-2 then the ~300-site sweep with per-site performance; S22 fixes (theming clusters and performance outliers); S23 release, upload still Dec 22. Session 21 prompt written. No code changes.
+- **Dec 17 phone check (S21 build, IMG_0976–0982):** "close to App Store ready"; load, smoothness, typing and most spot-check sites passed. Blockers (user: must be zero before submitting): SM-1 smudged text (Apple Music cards, AMC filters; SWP-1 on the phone) and SEE-1 see-through menu (Apple Music). Also TB-1 (Safari toolbar takes a bottom ad's white), AMZ-10 (brief dark-text flash on new Amazon content, a possible S21a regression), FAN-1, SOFI-1, NFL slower than plain Safari. Decided: blockers to zero with overrides as the fallback, upload stays Dec 22; Release minify approved for S23 (pbxproj); Amazon flash fixed in the engine. Session 22 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.
