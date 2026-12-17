@@ -158,3 +158,7 @@ After every frame (rAF, then a message, so it reads what the frame showed) until
 `AURA_HARNESS_STORAGE_MS=<ms>` delays the stubbed `storage.local.get` (default 5 ms, a warm cache) to model a cold extension process. `results.json` → `themeTiming` has `firstPaint`, `storageResolved` and `cssApplied`; the report's "Unthemed ms" column is `cssApplied − firstPaint` (0 when the sheet landed first): how long the page showed without Aura's stylesheet. With the theme cache, measure the second load: `--keep-storage --repeat 3`.
 
 Note: Chromium runs init scripts before `<html>` exists; Safari runs document_start scripts after it. The engine waits for `<html>` either way.
+
+## Live corpus (`corpus.js`, Session 17; 330 sites since Session 21)
+`node corpus.js --run new:dark,new:light --sites a,b --workers 3 --out out/<name>` drives each site through load, a scroll and a fast flick, the search field, the ☰ menu and any popup that shows on its own, with every detector in each state, and writes `results.jsonl` plus a triage table and a performance table (Aura's time and longest task at load and while scrolling, frame time). `--run none` is theming off, for Aura-caused counts and performance deltas. `AURA_SWEEP=1` keeps it view only (no select fields, accordions or Escape key). Outside the sandbox only (live sites); signed out; nothing is submitted, accepted or dismissed.
+

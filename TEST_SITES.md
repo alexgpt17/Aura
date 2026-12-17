@@ -159,6 +159,15 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | Type-4 | google.com AI Mode composer, then a reddit.com comment box: tap the field and type the first few letters right away | The first letters appear as fast as the later ones, as with theming off (new Dec 16: the first few letters feel laggy before typing stabilizes; worst in Google's AI chat, milder on Reddit) **Dec 16 (user):** a little lag on the first words with theming off too, so no specific Aura input-lag issue. Folded into the general performance work (PERF-2): Aura must add nothing measurable on top of it. **S21 (measured):** keydown -> next frame within a frame of theming off on the AI Mode and hydration fixtures (first 5 keys 18-23 vs 20 ms; 61-70 vs 70 ms). AI Mode: no Aura task over 16 ms while typing. Hydration-heavy pages (Reddit-shaped): 7-8 Aura tasks of 17-36 ms while typing, single pass steps a typing slice can't split (S22 list). | folded into PERF-2 | |
 | Load-7 | amazon.com home and search, reddit.com, google.com AI Mode: cold load, theming on vs off | The page is usable as quickly with Aura as without it: no extra beat before content shows or responds (new Dec 16: "very slight loading delays unlike with no theme", Amazon; Amazon otherwise looked good) **S21 (measured, 4x CPU, Chromium):** with a cached theme, first paint is +10 to +18 % on the Amazon search and Reddit snapshots (live pages too noisy to rank). Most of it is fixed per-page cost: compiling 745 KB of content scripts before the page parses (~35-40 ms at 4x; a minified Release build would recover about half, needs an Xcode build phase: S23, your call) and Aura's first pass slice just before the first paint (~45 ms). S21a cut Aura's longest load tasks (Amazon search 706 -> 454 ms) and its total work on heavy pages (CNN -25 %, Amazon search -11 %). Phone read after S21a. | ❌ Dec 16 (slight) | |
 | PERF-2 | amazon.com search and home, reddit.com feed, cnn.com, google.com AI Mode: cold load, scroll, flick, type; theming on vs off | Load, scroll and typing feel the same as theming off (new Dec 16: "themes should feel smoother overall"). **S21a (4x CPU, medians of 3, Aura off / S20 / S21):** Amazon search longest Aura task 706 -> 454 ms, normal scroll 23 -> 19 ms a frame (off 17), dropped 65 -> 25; CNN Aura per load 4.3 -> 3.2 s, scroll 42 -> 29 ms (off 18); Reddit unchanged (its 456 ms meaning step is on the S22 list); typing unchanged and within a frame of off. Felt smoothness is phone-only. | | |
+| SWP-1 | music.apple.com (menu, editorial cards), sofi.com (menu), pluto.tv (footer, mini-player), homedepot.com, apnews.com (footer), archive.org, notion.so, shein.com, stanford.edu, tumblr.com, kayak.com, booking.com, lemonde.fr, progressive.com, openstreetmap.org, primevideo.com, temu.com, time.com | No layer's text draws over another's (new Dec 16, S21 sweep: "text over text" on 18 sites on dark and 16 on light; Aura-caused on all 19 sampled with theming off). An open menu covers the page with its own fill. | ❌ sweep | S22 |
+| SWP-2 | cnn.com, aljazeera.com, abcnews.go.com, airbnb.com, amazon.com, applemusic, bbcgoodfood.com, fandom.com, guardian, + 33 more (dark); 30 sites on light | Icons read on the theme: no black ☰ or arrow on the dark theme, no white icon on the light one (S21 sweep: 42 sites dark, 16 of 20 sampled Aura-caused; 30 light, 11 of 16). Cause read on CNN and Al Jazeera: the icon step is the last step of a pass that runs 9-15 s or never finishes on heavy pages. | ❌ sweep | S22 |
+| SWP-3 | airbnb.com, amtrak.com, maps.apple.com, archive.org, asana.com, bbcgoodfood.com, buzzfeed.com, calendly.com, crazygames.com, deepl.com, dev.to, dictionary.com, geico.com, nbcnews.com, target.com + 14 more | No bright slab on the dark theme (S21 sweep: 29 sites, 11 of 14 sampled Aura-caused). | ❌ sweep | S22 |
+| SWP-4 | airbnb.com (search popup "Where?"), ikea.com (search "Close"), target.com, harvard.edu, vanguard.com; music.apple.com "PLAY" (light); fandom.com nav and community bar (dark) | Text and the fill it sits on change together: no theme-white text on a fill that stayed white, no site-white label on a stripped dark button on the light theme, no site-dark text left on the dark theme (S21 sweep: 17 / 20 / 15 sites; 8 of 9, 10 of 11, 8 of 8 sampled Aura-caused). | ❌ sweep | S22 |
+| SWP-5 | amazon.com "Sign in securely", budgetbytes.com "Sign Up", lichess.org "Register", duolingo.com "Get started", tumblr tags; dark: amtrak, poki, vanguard | A link styled as a button keeps a readable label on its own fill: not the theme's link color on a yellow, green or blue button (S21 sweep: 17 sites light, 7 of 8 sampled Aura-caused; 18 dark). Lichess read: fixed a few seconds later, when the pass reaches the button. | ❌ sweep | S22 |
+| SWP-6 | airbnb.com, cnn.com, newegg.com, nfl.com, notion.so, weather.com + 14 more | On the dark theme, small gray or colored control text reads at 4.5:1 (S21 sweep: 20 sites at 3-4.5:1; 5 of 10 sampled Aura-caused: the site's gray, 5:1 on white, kept on the dark theme). On light the same counts are the sites' own (0 of 6). | ❌ sweep | S22 |
+| SWP-7 | store.steampowered.com: open the page, look at the top | The page lays out as with theming off (S21 sweep: the search-suggestions box jumps 62 px to the top of the screen with Aura on, both themes: Aura's sheet removes the frosted header's `backdrop-filter`, which was the containing block of that fixed box). | ❌ sweep | S22 |
+| SWP-8 | bsky.app (light), dictionary.com, fullcalendar.io, urbanplates.com, twitch.tv | Colored state fills (selected tabs, counters, calendar events) keep their color (S21 sweep: meaning-lost counts 71 / 42 / 30 / 10). | ❌ sweep | S22 |
+| PERF-3 | nfl.com, rottentomatoes.com, npr.org, cnn.com, chatgpt.com, wikipedia.org portal, macrumors.com, espn.com: load, then scroll | No stall while the page loads or scrolls that theming off doesn't have (S21 sweep, 1x CPU: scroll frames vs theming off NFL 19 -> 779 ms, Wikipedia portal 17 -> 621, NPR 17 -> 611, MacRumors 18 -> 467; longest Aura tasks ChatGPT 1.4 s, Epicurious 1.4 s, WebMD 1.3 s; Rotten Tomatoes a 5 s DOMContentLoaded task in a rerun). Causes measured: viewport reads in per-element loops forcing recalcs (NFL 0.7 s, Rotten Tomatoes 3.0 s), the meaning step, the remaining unsliced steps. | ❌ sweep | S22 |
 
 ## Phone check after Session 12 (purple and one dark preset; one light preset where noted)
 1. **Gmail** (`mail.google.com`, mobile web): GM-1 (☰ menu account selector; open an email: "Primary" back button), GM-2 (☰ menu bottom strip and second selector), GM-3 (email → Details → "To:"), GM-4 (scroll the menu and the inbox up and down: banner and toolbar stay opaque).
@@ -432,6 +441,344 @@ Plain-language: what to open, what to do, what passes. "Slab" = a bright white o
 4. **Wordle keyboard (WD-6).** Purple, then the gray preset. Passes: unused keys have your theme's light letters (not black) on a shade a bit lighter than the used keys. Used "not in the word" keys match the gray tiles. Yellow and green are unchanged.
 
 
+## Site sweep (Session 21, Dec 16): covered sites
+Playwright Chromium 1243, iPhone 15 Pro, dark scheme, P3, the content blocker emulated, signed out, view only (AURA_SWEEP: no select fields, no accordions, no Escape). Per site and preset (dark, light): load, 2 s of scroll at 20 px a frame, a flick (3 screens per 150 ms for 1 s), the detectors at load, after the flick and after one screen, the main search with 3 letters typed, the ☰ menu opened and closed with the same control, and any popup that showed on its own (read only). Performance at 1x CPU with 3 sites in parallel: compare sites with each other, not with the phone. Aura off ran on 100 sites (every 5th, the top 10 % by Aura time or longest task, and the 25 worst for theming): FCP and scroll frame deltas, and "Aura-caused" = more findings than with theming off in the same state.
+
+Counts are summed over the states each site reached; "over" = text over text, "low" = text under 3:1, "control" = control text under 4.5:1, "icon" = icons under 3:1, "slab" = bright slabs on dark, "meaning" = colored state fills lost, "layout" = layout Δ. A wall is a bot wall, a login wall or an error page (56 of 330).
+
+| Site | Category | Dark (over / low / control / icon / slab / meaning / layout) | Light (same) | Aura-caused, dark vs off | Aura at load ms (longest task) | Scroll frame ms normal / flick | vs off: FCP, normal, flick | Notes |
+|---|---|---|---|---|---|---|---|---|
+| nytimes | news | wall | wall | | | | | bot wall / error 403 |
+| bbc | news | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1141 (98) | 17.2 / 17.5 |  | no search field |
+| guardian | news | 0 / 1 / 20 / 5 / 0 / 9 / 0 | 0 / 20 / 0 / 0 / 0 / 9 / 0 | load:lowIcon+5 flick:lowControl+5 scroll:lowControl+5 search:lowControl+5 | 3431 (361) | 18.7 / 16.7 | -6 %, +11 %, +0 % | no menu |
+| cnn | news | 0 / 0 / 6 / 6 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1726 (148) | 34.7 / 29.8 |  |  |
+| apnews | news | 3 / 0 / 0 / 5 / 0 / 1 / 0 | 0 / 0 / 14 / 0 / 0 / 0 / 0 | load:overlap+3 load:lowIcon+1 scroll:lowIcon+4 | 7670 (680) | 230.5 / 82.6 | +140 %, +885 %, +120 % | no search field; no menu |
+| npr | news | 0 / 0 / 0 / 3 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 4150 (259) | 611.1 / 440.3 | +5 %, +3559 %, +2537 % | no search field |
+| nbcnews | news | 0 / 0 / 0 / 2 / 1 / 0 / 0 | 0 / 0 / 0 / 1 / 0 / 0 / 0 | flick:lowIcon+1 scroll:lowIcon+1 menu:slab+1 | 2230 (423) | 114.8 / 214.3 | +139 %, -40 %, +36 % |  |
+| aljazeera | news | 0 / 0 / 0 / 4 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2181 (90) | 29.3 / 26.2 |  | no search field |
+| washpost | news | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 103 (49) | 16.7 / 16.7 |  | goto: page.goto: net::ERR_HTTP2_PROTOCOL |
+| amazon | shopping | 0 / 0 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 1 / 0 |  | 1739 (215) | 110.5 / 61.6 |  | no menu |
+| target | shopping | 0 / 1 / 0 / 9 / 2 / 0 / 0 | 0 / 1 / 1 / 0 / 0 / 0 / 0 | load:lowIcon+7 load:slab+1 flick:lowIcon+2 flick:slab+1 | 2629 (500) | 353.7 / 201.4 | +98 %, +15 %, -25 % | no search field; no menu |
+| ebay | shopping | wall | wall | | | | | bot wall / error 403 |
+| etsy | shopping | wall | wall | | | | | bot wall / error 403 |
+| bestbuy | shopping | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1873 (88) | 17.4 / 20.7 |  | goto: page.goto: Timeout 30000ms exceede |
+| ikea | shopping | 0 / 1 / 1 / 11 / 0 / 0 / 0 | 0 / 3 / 1 / 0 / 0 / 4 / 0 | search:lowControl+1 search:lowIcon+11 | 5708 (463) | 70.7 / 65.5 | -45 %, +113 %, +49 % |  |
+| homedepot | shopping | 2 / 0 / 0 / 9 / 0 / 0 / 0 | 0 / 0 / 0 / 3 / 0 / 0 / 0 | load:overlap+2 load:lowIcon+7 search:lowIcon+2 | 1215 (144) | 113 / 153.7 | +34 %, +528 %, +134 % | no menu |
+| zara | shopping | wall | wall | | | | | bot wall / error 403 |
+| costco | shopping | 0 / 0 / 0 / 3 / 0 / 2 / 0 | 0 / 0 / 0 / 0 / 0 / 2 / 0 |  | 1409 (112) |  /  |  | no menu |
+| walmart | shopping | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 1809 (173) | 57.4 / 28.4 |  |  |
+| bing | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1051 (108) |  /  |  | no search field |
+| duckduckgo | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 8 / 0 / 0 / 0 |  | 251 (15) | 16.7 / 16.7 | +15 %, +0 %, +0 % | no menu |
+| ecosia | search | wall | wall | | | | | bot wall / error 403 |
+| reddit | social | wall | wall | | | | | bot wall / error 200 |
+| yahoo | search | 0 / 1 / 2 / 0 / 3 / 0 / 0 | 0 / 0 / 0 / 1 / 0 / 0 / 0 |  | 2058 (113) | 17.4 / 18.4 |  |  |
+| tumblr | social | 2 / 3 / 3 / 27 / 0 / 0 / 0 | 2 / 31 / 11 / 0 / 0 / 0 / 0 | load:overlap+2 | 2781 (278) | 35.3 / 208.3 | +7 %, +110 %, +621 % |  |
+| mastodon | social | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 5 / 0 / 0 / 0 / 0 |  | 1655 (259) | 42.7 / 48 | +52 %, +156 %, +70 % | no menu |
+| bluesky | social | 0 / 0 / 21 / 5 / 0 / 12 / 0 | 0 / 0 / 23 / 3 / 0 / 71 / 0 |  | 2367 (164) | 31.7 / 29.8 | -27 %, +29 %, -48 % | no search field |
+| quora | social | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 452 (59) | 16.7 / 16.7 |  | no search field; no menu |
+| youtube | video | 0 / 0 / 3 / 0 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 1192 (161) | 16.7 / 16.7 |  | no menu |
+| vimeo | video | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1549 (62) | 16.7 / 16.7 |  | no menu |
+| twitch | video | 0 / 0 / 0 / 0 / 0 / 16 / 0 | 0 / 0 / 3 / 9 / 0 / 12 / 0 |  | 965 (177) | 44.5 / 193.8 | +30 %, -6 %, +827 % | no search field; no menu |
+| wordle | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1214 (231) | 16.7 / 17.9 |  | no search field; no menu |
+| dailymotion | video | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1205 (177) | 71.1 / 41.1 |  |  |
+| connections | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1122 (113) | 16.8 / 16.7 |  | no search field |
+| spellingbee | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 908 (89) | 16.9 / 16.7 |  | no search field |
+| minicrossword | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1070 (142) | 16.7 / 16.7 | +28 %, +0 %, +0 % | no search field |
+| lichess | games | 0 / 1 / 6 / 0 / 0 / 0 / 0 | 0 / 1 / 6 / 0 / 0 / 0 / 0 |  | 1684 (72) | 17.4 / 16.9 |  | no search field; no menu |
+| chesscom | games | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1883 (236) | 20.8 / 26.7 |  | no search field; no menu |
+| sudoku | games | 0 / 0 / 1 / 0 / 0 / 1 / 0 | 0 / 2 / 1 / 0 / 0 / 1 / 0 |  | 2163 (273) | 42.3 / 32.4 |  | no search field; no menu |
+| play2048 | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1717 (145) | 50.9 / 16.7 |  | no search field; no menu |
+| worldle | games | 0 / 0 / 3 / 0 / 0 / 8 / 0 | 0 / 0 / 1 / 0 / 0 / 8 / 0 | load:lowControl+1 flick:lowControl+1 menu:lowControl+1 | 1346 (112) | 18.2 / 16.7 | +102 %, +9 %, +0 % | no search field |
+| rmp | education | 0 / 6 / 2 / 1 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 312 (33) | 16.7 / 16.7 |  | no menu |
+| ucdavis | education | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3152 (278) | 17.2 / 16.7 |  |  |
+| mit | education | 0 / 10 / 2 / 0 / 0 / 0 / 0 | 0 / 12 / 2 / 0 / 0 / 0 / 0 |  | 716 (49) | 16.7 / 16.7 |  | no menu |
+| canvaslogin | education | wall | wall | | | | | bot wall / error 503 |
+| harvard | education | 0 / 3 / 0 / 0 / 0 / 0 / 0 | 0 / 2 / 6 / 0 / 0 / 0 / 0 |  | 1835 (103) | 17.1 / 17.4 |  | no menu |
+| khan | education | 0 / 3 / 2 / 0 / 0 / 0 / 0 | 0 / 1 / 1 / 0 / 0 / 0 / 0 |  | 1341 (136) | 204.2 / 20.7 |  | no search field |
+| coursera | education | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 1 / 0 |  | 3429 (253) | 21.6 / 17.2 |  |  |
+| quizlet | education | 0 / 0 / 6 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1675 (73) | 16.7 / 16.7 |  |  |
+| duolingo | education | 0 / 4 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 |  | 1994 (162) | 56.6 / 166.7 |  | no search field; no menu |
+| usagov | government | 0 / 0 / 3 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 | flick:lowControl+1 scroll:lowControl+1 menu:lowControl+1 | 1684 (166) | 16.7 / 16.7 | +20 %, +0 %, +0 % | no search field |
+| irs | government | 0 / 5 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2320 (361) | 16.7 / 16.7 |  |  |
+| ssa | government | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1358 (99) | 16.7 / 16.7 |  | no search field |
+| cadmv | government | 0 / 2 / 0 / 5 / 0 / 0 / 0 | 0 / 0 / 0 / 1 / 0 / 0 / 0 |  | 1611 (52) | 16.7 / 16.7 |  | no menu |
+| cdc | government | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1219 (131) | 16.7 / 16.7 |  | no search field; no menu |
+| weathergov | government | 0 / 30 / 201 / 0 / 0 / 3 / 0 | 0 / 3 / 0 / 0 / 0 / 3 / 0 | load:low+7 load:lowControl+64 flick:low+7 flick:lowControl+64 | 592 (66) | 16.7 / 16.7 | +49 %, +0 %, +0 % | no search field; no menu |
+| chase | banking | 0 / 0 / 0 / 6 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2558 (72) | 16.8 / 16.7 |  | no search field; no menu |
+| govuk | government | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 613 (45) | 16.7 / 16.7 |  |  |
+| bofa | banking | wall | wall | | | | | bot wall / error 403 |
+| wellsfargo | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 3 / 0 / 0 / 0 / 0 / 0 |  | 1367 (90) | 16.7 / 16.7 |  | no search field |
+| capitalone | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 1732 (77) | 17.4 / 22.6 | +72 %, -22 %, -10 % | no search field |
+| geico | banking | 0 / 1 / 0 / 1 / 1 / 1 / 0 | 0 / 0 / 0 / 0 / 0 / 1 / 0 |  | 1185 (83) | 34.2 / 32.9 |  | no search field |
+| statefarm | banking | wall | wall | | | | | bot wall / error 403 |
+| progressive | banking | 2 / 0 / 0 / 0 / 0 / 0 / 0 | 2 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2175 (126) | 16.7 / 16.7 |  | no menu |
+| paypal | banking | wall | wall | | | | | bot wall / error 403 |
+| airbnb | travel | 0 / 24 / 17 / 16 / 4 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 | load:lowControl+5 load:lowIcon+4 load:slab+4 flick:lowControl+3 | 2812 (206) | 53.4 / 50 | +152 %, +103 %, +140 % | no search field; no menu |
+| expedia | travel | wall | wall | | | | | bot wall / error 429 |
+| booking | travel | 2 / 0 / 3 / 3 / 0 / 2 / 0 | 2 / 0 / 6 / 0 / 0 / 0 / 0 |  | 900 (326) | 110.7 / 206.7 |  | no search field |
+| delta | travel | wall | wall | | | | | bot wall / error 444 |
+| kayak | travel | 3 / 0 / 0 / 10 / 0 / 2 / 0 | 3 / 0 / 0 / 0 / 0 / 3 / 0 |  | 2300 (317) | 53.1 / 19.9 |  | no search field; no menu |
+| tripadvisor | travel | wall | wall | | | | | bot wall / error 403 |
+| southwest | travel | 0 / 2 / 8 / 12 / 0 / 6 / 0 | 0 / 0 / 11 / 1 / 0 / 6 / 0 | load:lowIcon+1 scroll:lowIcon+5 | 847 (85) | 23.5 / 17.9 | -9 %, +30 %, +6 % | no menu |
+| allrecipes | food | 0 / 0 / 0 / 10 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2464 (122) | 17.4 / 18.5 |  |  |
+| seriouseats | food | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2489 (109) | 17.5 / 17.6 |  | no menu |
+| foodnetwork | food | 0 / 0 / 16 / 0 / 0 / 0 / 0 | 0 / 0 / 2 / 0 / 0 / 0 / 0 |  | 2088 (114) | 31.4 / 24.8 |  |  |
+| doordash | food | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 1 / 0 / 0 / 0 |  | 1103 (113) | 34.1 / 16.7 | -21 %, -76 %, -87 % | no search field; no menu |
+| ubereats | food | 4 / 0 / 0 / 4 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1893 (124) | 24.7 / 48.8 |  | no search field |
+| yelp | food | wall | wall | | | | | bot wall / error 403 |
+| starbucks | food | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 868 (40) | 18 / 18.5 |  | no search field |
+| wikipedia | docs | 0 / 1 / 25 / 0 / 0 / 0 / 0 | 0 / 29 / 1 / 0 / 0 / 0 / 0 | flick:lowControl+24 | 3612 (156) | 17.2 / 16.7 | -4 %, +3 %, +0 % | no search field; no menu |
+| mdn | docs | 0 / 0 / 5 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 | load:lowControl+2 scroll:lowControl+1 menu:lowControl+2 | 2801 (150) | 19.5 / 17.4 | +32 %, +17 %, +4 % | no search field |
+| pythondocs | docs | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 20 / 0 / 0 / 0 / 0 / 0 |  | 3662 (181) | 16.8 / 16.7 | +20 %, +1 %, +0 % | no menu |
+| stackoverflow | docs | wall | wall | | | | | bot wall / error 403 |
+| github | docs | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 2 / 0 / 2 / 0 / 0 / 0 |  | 2398 (91) | 16.7 / 16.7 |  | no search field |
+| wikihow | docs | 0 / 10 / 5 / 0 / 0 / 0 / 0 | 0 / 13 / 3 / 0 / 0 / 0 / 0 | scroll:lowControl+1 | 3083 (139) | 16.7 / 18.1 | +17 %, +0 %, +8 % | no menu |
+| fandom | docs | 0 / 220 / 0 / 3 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 | load:low+54 flick:low+56 scroll:low+56 menu:low+54 | 4632 (126) | 18.3 / 17.6 | +25 %, +10 %, +5 % | no search field |
+| britannica | docs | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1539 (94) | 18.2 / 18.4 |  |  |
+| hackernews | forums | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 519 (93) | 16.7 / 16.7 |  | no menu |
+| superuser | forums | wall | wall | | | | | bot wall / error 403 |
+| discourse | forums | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 12 / 0 / 0 / 0 / 0 |  | 1959 (144) | 17.2 / 16.7 |  |  |
+| gamefaqs | forums | 0 / 0 / 16 / 0 / 0 / 0 / 0 | 0 / 3 / 13 / 0 / 0 / 0 / 0 | flick:lowControl+14 | 2200 (128) | 16.7 / 16.7 | +59 %, +0 %, +0 % | no search field; no menu |
+| lemmy | forums | wall | wall | | | | | bot wall / error 403 |
+| codepen | apps | wall | wall | | | | | bot wall / error 403 |
+| excalidraw | apps | 0 / 0 / 0 / 6 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 442 (99) | 16.7 / 16.7 |  | no search field; no menu |
+| todomvc | apps | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 77 (18) | 16.7 / 16.7 |  | no search field; no menu |
+| fullcalendar | apps | 0 / 0 / 0 / 0 / 2 / 30 / 0 | 0 / 0 / 0 / 0 / 0 / 30 / 0 |  | 1345 (178) | 17.4 / 161.5 | +3 %, -16 %, +273 % | no search field |
+| reactselect | apps | 0 / 0 / 10 / 0 / 2 / 0 / 0 | 0 / 0 / 20 / 0 / 0 / 0 / 0 |  | 670 (37) | 18.6 / 17.4 |  | no menu |
+| muiautocomplete | apps | 0 / 0 / 6 / 3 / 0 / 0 / 0 | 0 / 4 / 6 / 6 / 0 / 0 / 0 |  | 1877 (94) | 20 / 20.8 |  |  |
+| shadcn | apps | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2126 (65) | 18.1 / 16.7 |  | no search field; no menu |
+| flatpickr | apps | 0 / 4 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1074 (44) | 16.7 / 16.9 |  | no menu |
+| cnet | consent | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3576 (256) | 17.9 / 16.7 |  | no search field |
+| theverge | consent | 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 / 0 / 1 / 8 / 0 / 1 / 0 |  | 2487 (629) | 20.5 / 32.7 | +87 %, +3 %, +3 % | no search field; no menu |
+| weathercom | consent | 0 / 8 / 13 / 3 / 7 / 0 / 0 | 0 / 2 / 13 / 2 / 0 / 0 / 0 | load:lowControl+3 load:slab+2 flick:lowControl+6 scroll:lowControl+2 | 2401 (291) | 35.6 / 38.1 | +141 %, +24 %, +89 % | no search field |
+| dailymail | consent | wall | wall | | | | | bot wall / error 403 |
+| buzzfeed | consent | 0 / 0 / 2 / 6 / 10 / 0 / 0 | 0 / 0 / 2 / 4 / 0 / 0 / 0 |  | 2739 (100) | 17.2 / 34.3 |  | no search field |
+| spiegel | consent | 0 / 0 / 0 / 2 / 0 / 4 / 0 | 0 / 0 / 0 / 0 / 0 / 2 / 0 | load:lowIcon+1 flick:lowIcon+1 | 2937 (255) | 20.6 / 18.6 | -33 %, +23 %, +11 % | no search field; no menu |
+| lemonde | consent | 1 / 0 / 0 / 0 / 0 / 0 / 0 | 1 / 0 / 2 / 0 / 0 / 0 / 0 |  | 2740 (227) | 16.8 / 16.9 |  | no search field |
+| independent | consent | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1922 (79) | 16.7 / 18.3 |  | no search field |
+| elpais | consent | wall | wall | | | | | bot wall / error 403 |
+| googlesearch | search | wall | wall | | | | | bot wall / error 200 |
+| brave | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2582 (172) | 17.1 / 16.7 | -61 %, -10 %, -73 % | no menu |
+| aolsearch | search | wall | wall | | | | | bot wall / error 404 |
+| startpage | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 / 0 / 0 |  | 2113 (129) | 16.7 / 16.7 |  |  |
+| perplexity | search | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 2 / 0 / 0 / 0 |  | 687 (81) | 20 / 16.9 |  | no search field; no menu |
+| chatgpt | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3068 (1375) | 16.7 / 16.7 | -81 %, -25 %, +0 % | no search field; no menu |
+| gemini | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 4926 (60) | 17.2 / 16.7 | -19 %, +3 %, +0 % | no search field |
+| xcom | social | wall | wall | | | | | bot wall / error 403 |
+| copilot | search | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 772 (22) | 16.7 / 16.7 |  | no search field; no menu |
+| instagram | social | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 585 (42) | 16.7 / 16.7 |  | no search field; no menu |
+| facebook | social | 0 / 0 / 9 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 298 (72) | 16.7 / 16.7 |  | no search field; no menu |
+| linkedin | social | 0 / 0 / 0 / 0 / 0 / 3 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1074 (108) | 25 / 16.7 | -66 %, -82 %, -42 % | no search field; no menu |
+| pinterest | social | 0 / 0 / 0 / 0 / 1 / 0 / 0 | 0 / 6 / 3 / 0 / 0 / 0 / 0 |  | 1270 (132) | 23.4 / 140.7 |  | no search field; no menu |
+| threads | social | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 4 / 0 / 0 / 0 / 0 |  | 926 (152) | 21.9 / 24.6 |  | no search field; no menu |
+| tiktok | social | 0 / 0 / 4 / 0 / 0 / 0 / 0 | 0 / 33 / 20 / 15 / 0 / 0 / 0 |  | 3116 (96) | 45.2 / 17.5 | +21 %, +96 %, -5 % | no search field |
+| snapchat | social | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 1286 (105) | 20.8 / 16.7 |  | no search field |
+| nextdoor | social | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 906 (31) | 16.8 / 16.7 |  | no search field; no menu |
+| discord | social | 0 / 0 / 0 / 0 / 0 / 2 / 0 | 0 / 0 / 0 / 0 / 0 / 2 / 0 |  | 2460 (143) | 39.4 / 46.5 | -65 %, +28 %, -47 % | no search field |
+| whatsapp | social | 0 / 1 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 3 / 0 / 0 / 0 |  | 1970 (121) | 16.7 / 16.9 |  | no search field; no menu |
+| telegram | social | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 643 (28) | 17.4 / 16.7 |  | no search field; no menu |
+| netflix | streaming | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1072 (211) | 20.8 / 17.9 |  | no search field; no menu |
+| hulu | streaming | 0 / 1 / 0 / 0 / 0 / 0 / 0 | 0 / 9 / 2 / 0 / 0 / 0 / 0 |  | 1231 (137) | 17.2 / 19.9 | +57 %, +3 %, +19 % | no search field |
+| max | streaming | wall | wall | | | | | bot wall / error 403 |
+| disneyplus | streaming | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3087 (213) | 85.8 / 94.9 |  | no search field; no menu |
+| peacock | streaming | 0 / 3 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 6 / 0 / 0 / 0 / 0 |  | 2541 (265) | 23.3 / 17.3 |  | no search field; no menu |
+| primevideo | streaming | 1 / 1 / 0 / 1 / 0 / 0 / 0 | 0 / 1 / 0 / 2 / 0 / 0 / 0 |  | 1714 (157) | 66.1 / 244.4 |  |  |
+| paramountplus | streaming | 0 / 1 / 0 / 0 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 / 0 / 0 |  | 2524 (766) | 42.3 / 28.9 | +92 %, +136 %, +45 % | no search field; no menu |
+| crunchyroll | streaming | 0 / 4 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 6 / 0 / 0 / 0 / 0 |  | 234 (41) | 16.8 / 16.7 |  | no search field; no menu |
+| tubi | streaming | 0 / 0 / 4 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1412 (62) | 22.4 / 100 |  | no menu |
+| plutotv | streaming | 14 / 0 / 0 / 0 / 0 / 0 / 0 | 21 / 0 / 0 / 3 / 0 / 0 / 0 | scroll:overlap+4 menu:overlap+5 popup:overlap+5 | 597 (79) | 16.9 / 16.7 | +59 %, -13 %, -2 % | no search field |
+| spotify | streaming | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2688 (327) | 16.7 / 16.7 |  | no search field |
+| soundcloud | streaming | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 923 (77) | 16.7 / 16.7 | +19 %, +0 %, +0 % | no search field; no menu |
+| pandora | streaming | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 462 (33) | 16.7 / 16.7 |  | no search field; no menu |
+| imdb | streaming | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 38 (9) | 16.7 / 16.7 |  | no search field; no menu |
+| applemusic | streaming | 12 / 0 / 3 / 3 / 2 / 0 / 0 | 12 / 7 / 0 / 32 / 0 / 4 / 0 | load:overlap+2 flick:overlap+2 flick:lowIcon+1 scroll:overlap+2 | 6213 (798) | 24 / 16.7 | +55 %, +44 %, +0 % | no search field |
+| foxnews | news | 0 / 3 / 0 / 0 / 0 / 1 / 0 | 0 / 0 / 0 / 0 / 0 / 3 / 0 | flick:low+2 | 3956 (643) | 88.7 / 137 | +54 %, +205 %, +174 % | no search field; no menu |
+| rottentomatoes | streaming | 0 / 8 / 4 / 5 / 0 / 0 / 0 | 0 / 9 / 4 / 7 / 0 / 0 / 0 | scroll:lowIcon+3 | 2701 (801) | 21.9 / 24.5 | +26 %, +13 %, +7 % |  |
+| usatoday | news | wall | wall | | | | | bot wall / error 402 |
+| wsj | news | wall | wall | | | | | bot wall / error 401 |
+| reuters | news | wall | wall | | | | | bot wall / error 401 |
+| bloomberg | news | wall | wall | | | | | bot wall / error 403 |
+| abcnews | news | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 2 / 0 / 1 / 0 / 0 / 0 | load:lowIcon+1 | 4746 (1066) | 122.2 / 35 | +188 %, +443 %, +34 % | no search field; no menu |
+| cnbc | news | 0 / 4 / 40 / 0 / 0 / 0 / 0 | 0 / 4 / 58 / 0 / 0 / 0 / 0 |  | 3332 (117) | 208.3 / 50.2 | +23 %, +164 %, -34 % |  |
+| cbsnews | news | 0 / 0 / 2 / 0 / 0 / 0 / 0 | 0 / 0 / 2 / 0 / 0 / 0 / 0 |  | 2619 (186) | 60 / 40.3 |  | no menu |
+| latimes | news | 0 / 0 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 | load:lowIcon+2 | 5457 (438) | 19.5 / 42.1 | +74 %, +17 %, +142 % | no search field; no menu |
+| nypost | news | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 1 / 0 |  | 2807 (125) | 26.8 / 37.7 |  | no search field |
+| axios | news | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3647 (318) | 33.6 / 55.8 | +4 %, +86 %, +219 % |  |
+| politico | news | 0 / 0 / 0 / 1 / 0 / 5 / 0 | 0 / 0 / 0 / 0 / 0 / 5 / 0 |  | 1012 (123) | 18.9 / 17 |  | no search field |
+| theatlantic | news | 0 / 0 / 0 / 3 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1447 (152) | 19 / 18.4 |  | no search field |
+| time | news | 4 / 4 / 0 / 1 / 0 / 0 / 0 | 4 / 0 / 5 / 1 / 0 / 0 / 0 |  | 1431 (108) | 37.7 / 22.2 |  | no search field |
+| huffpost | news | 0 / 0 / 2 / 1 / 0 / 0 / 0 | 0 / 0 / 2 / 3 / 0 / 0 / 0 |  | 1674 (136) | 27.8 / 24.4 |  | no search field |
+| vox | news | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2042 (627) | 19.6 / 22.6 | +217 %, +11 %, -12 % | no search field; no menu |
+| forbes | news | wall | wall | | | | | bot wall / error 403 |
+| businessinsider | news | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1681 (289) | 19.6 / 49.3 |  |  |
+| googlenews | news | 0 / 2 / 0 / 10 / 0 / 4 / 0 | 0 / 0 / 0 / 2 / 0 / 4 / 0 | flick:low+2 flick:lowIcon+4 scroll:lowIcon+6 | 3500 (677) | 22.6 / 41.1 | +114 %, +14 %, -33 % | no menu |
+| yahoonews | news | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 2 / 0 / 0 / 0 |  | 4988 (213) | 20.4 / 68.1 | -23 %, +15 %, +270 % | no search field |
+| msn | news | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 21 / 0 / 6 / 0 / 0 / 0 |  | 430 (57) | 20.4 / 44.1 | +121 %, +12 %, +116 % | no search field; no menu |
+| fox5sandiego | news | wall | wall | | | | | bot wall / error 403 |
+| espn | sports | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3880 (531) | 287.9 / 128.3 | +24 %, +1239 %, +475 % | no search field; no menu |
+| sfchronicle | news | 0 / 2 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 1 / 0 / 0 / 0 |  | 2093 (156) | 89.7 / 126.4 |  | no search field |
+| si | sports | 0 / 0 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 17 / 0 / 0 / 0 |  | 8074 (2410) | 172.2 / 331.5 | +6 %, +435 %, +237 % | no search field |
+| bleacherreport | sports | 0 / 0 / 0 / 0 / 0 / 4 / 0 | 0 / 0 / 5 / 0 / 0 / 0 / 0 |  | 2534 (214) | 27.1 / 20.6 | +67 %, +33 %, -45 % | no search field |
+| nba | sports | wall | wall | | | | | bot wall / error 403 |
+| nfl | sports | 0 / 0 / 24 / 0 / 2 / 0 / 0 | 0 / 10 / 7 / 0 / 0 / 0 / 0 | load:lowControl+14 load:slab+2 flick:lowControl+5 | 2864 (985) | 779.1 / 209.5 | -69 %, +3937 %, +190 % | no search field; no menu |
+| mlb | sports | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 2 / 0 / 0 / 0 |  | 2939 (187) | 28.2 / 20.1 |  |  |
+| nhl | sports | 0 / 1 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 1 / 0 |  | 1665 (373) | 361.5 / 309.5 |  |  |
+| cbssports | sports | 0 / 3 / 0 / 1 / 0 / 4 / 0 | 0 / 0 / 0 / 0 / 0 / 4 / 0 | load:low+2 load:lowIcon+1 | 4148 (1195) | 193.2 / 166.7 | -19 %, +446 %, +38 % | no search field; no menu |
+| foxsports | sports | 0 / 4 / 0 / 0 / 0 / 0 / 0 | 0 / 8 / 0 / 0 / 0 / 0 / 0 |  | 2413 (201) | 36.7 / 64.2 |  | no menu |
+| yahoosports | sports | 0 / 0 / 0 / 0 / 0 / 6 / 0 | 0 / 0 / 0 / 1 / 0 / 12 / 0 |  | 1964 (289) | 30.3 / 26.8 |  |  |
+| accuweather | weather | wall | wall | | | | | bot wall / error 403 |
+| goal | sports | 0 / 3 / 0 / 0 / 0 / 3 / 0 | 0 / 1 / 0 / 0 / 0 / 3 / 0 | flick:low+3 | 3531 (380) | 127.2 / 158.3 | +62 %, -9 %, +144 % | no search field; no menu |
+| wunderground | weather | 0 / 0 / 2 / 0 / 0 / 0 / 0 | 0 / 0 / 6 / 0 / 0 / 0 / 0 | load:lowControl+1 search:lowControl+1 | 1572 (168) | 31.2 / 16.7 | -10 %, -46 %, +0 % | no menu |
+| weatherbug | weather | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 985 (83) | 40.1 / 31.7 |  | no menu |
+| windy | weather | 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 / 0 / 0 / 0 / 0 / 1 / 0 |  | 393 (85) | 590 / 477.7 |  | no search field |
+| metoffice | weather | 0 / 7 / 5 / 0 / 0 / 0 / 0 | 0 / 6 / 6 / 0 / 0 / 0 / 0 |  | 1970 (195) | 29.6 / 25.8 |  | no menu |
+| googlemaps | travel | 0 / 0 / 16 / 0 / 0 / 12 / 0 | 0 / 0 / 12 / 0 / 0 / 12 / 0 | load:lowControl+3 flick:lowControl+3 scroll:lowControl+3 menu:lowControl+3 | 1551 (159) | 16.7 / 19.4 | +6 %, +0 %, +13 % | no search field |
+| applemaps | travel | 0 / 0 / 0 / 0 / 6 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 368 (41) | 69.5 / 16.8 | -71 %, -66 %, +1 % | no menu |
+| openstreetmap | travel | 3 / 0 / 0 / 0 / 0 / 0 / 0 | 3 / 3 / 0 / 0 / 0 / 0 / 0 |  | 467 (25) | 17.1 / 16.7 |  | no search field; no menu |
+| mapquest | travel | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 636 (26) | 26.9 / 78.9 |  |  |
+| united | travel | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 21 (13) | 16.7 / 16.7 |  | goto: page.goto: net::ERR_HTTP2_PROTOCOL |
+| aa | travel | wall | wall | | | | | bot wall / error 403 |
+| vrbo | travel | wall | wall | | | | | bot wall / error 429 |
+| hotels | travel | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 22 (16) | 16.7 / 16.7 | –, +0 %, +0 % | goto: page.goto: net::ERR_HTTP2_PROTOCOL |
+| priceline | travel | wall | wall | | | | | bot wall / error 403 |
+| uber | travel | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1560 (168) | 62.1 / 32.8 |  | no search field |
+| lyft | travel | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 / 0 / 0 |  | 1776 (148) | 16.7 / 16.7 |  | no search field |
+| marriott | travel | wall | wall | | | | | bot wall / error 403 |
+| amtrak | travel | 0 / 12 / 5 / 0 / 4 / 0 / 0 | 0 / 15 / 2 / 1 / 0 / 0 / 0 | load:slab+2 flick:lowControl+1 flick:slab+2 search:lowControl+1 | 1198 (187) | 64.5 / 75.5 | -14 %, -3 %, -18 % |  |
+| kroger | shopping | wall | wall | | | | | bot wall / error 403 |
+| hilton | travel | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 8 (5) | 16.7 / 16.7 |  | no search field; no menu |
+| safeway | shopping | 0 / 5 / 0 / 1 / 4 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 1588 (101) | 60.5 / 118.9 |  |  |
+| traderjoes | shopping | wall | wall | | | | | bot wall / error 403 |
+| aldi | shopping | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 2 / 0 |  | 331 (69) | 16.7 / 16.7 |  | no search field; no menu |
+| instacart | shopping | 0 / 0 / 4 / 0 / 0 / 0 / 0 | 0 / 0 / 4 / 0 / 0 / 0 / 0 | load:lowControl+1 search:lowControl+1 menu:lowControl+1 popup:lowControl+1 | 5237 (169) | 17.5 / 16.7 | -20 %, -24 %, -1 % |  |
+| cvs | shopping | wall | wall | | | | | bot wall / error 403 |
+| publix | shopping | 0 / 0 / 0 / 7 / 0 / 0 / 0 | 0 / 0 / 4 / 0 / 0 / 0 / 0 |  | 1548 (80) | 20.3 / 20.1 |  |  |
+| lowes | shopping | wall | wall | | | | | bot wall / error 200 |
+| macys | shopping | wall | wall | | | | | bot wall / error 403 |
+| walgreens | shopping | 0 / 19 / 1 / 10 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 | load:low+4 flick:low+3 search:low+4 search:lowControl+1 | 2187 (181) | 21 / 32.3 | +105 %, +17 %, -29 % |  |
+| nordstrom | shopping | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 44 (22) | 16.7 / 16.7 |  | no search field; no menu |
+| kohls | shopping | wall | wall | | | | | bot wall / error 403 |
+| wayfair | shopping | wall | wall | | | | | bot wall / error 429 |
+| shein | shopping | 0 / 35 / 0 / 10 / 0 / 8 / 0 | 5 / 1 / 12 / 3 / 0 / 6 / 0 | flick:low+11 flick:lowIcon+3 scroll:low+12 scroll:lowIcon+4 | 10253 (232) | 147.8 / 553.7 | +126 %, +74 %, -5 % | no search field; no menu |
+| temu | shopping | 0 / 0 / 11 / 0 / 0 / 0 / 0 | 1 / 2 / 10 / 3 / 0 / 6 / 0 | flick:lowControl+4 scroll:lowControl+4 | 5874 (213) | 456.9 / 261.5 | +81 %, +107 %, -34 % | no menu |
+| aliexpress | shopping | wall | wall | | | | | bot wall / error 200 |
+| adidas | shopping | wall | wall | | | | | bot wall / error 403 |
+| nike | shopping | 0 / 0 / 0 / 0 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1252 (150) | 107.6 / 306.7 |  |  |
+| apple | shopping | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1559 (50) | 17.8 / 26.5 |  | no menu |
+| sephora | shopping | wall | wall | | | | | bot wall / error 403 |
+| samsung | shopping | 0 / 0 / 0 / 6 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1839 (311) | 26 / 31.5 |  | no search field |
+| chewy | shopping | wall | wall | | | | | bot wall / error 403 |
+| ulta | shopping | 0 / 0 / 2 / 12 / 1 / 0 / 0 | 0 / 0 / 4 / 0 / 0 / 3 / 0 |  | 2869 (235) | 550 / 498.5 |  |  |
+| uniqlo | shopping | wall | wall | | | | | bot wall / error 403 |
+| gap | shopping | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 2 / 0 / 0 / 0 |  | 1383 (105) | 72.8 / 43.4 |  |  |
+| hm | shopping | wall | wall | | | | | bot wall / error 403 |
+| craigslist | shopping | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1527 (110) | 40.5 / 60.8 | -5 %, +143 %, +264 % | no menu |
+| newegg | shopping | 0 / 21 / 5 / 1 / 0 / 5 / 0 | 0 / 6 / 3 / 0 / 0 / 4 / 0 | load:low+21 flick:lowControl+1 scroll:lowIcon+1 | 2297 (279) | 300 / 400 | -34 %, +63 %, +1170 % |  |
+| offerup | shopping | 0 / 0 / 8 / 0 / 0 / 0 / 0 | 0 / 0 / 7 / 0 / 0 / 0 / 0 |  | 1213 (100) | 20.4 / 16.9 |  |  |
+| depop | shopping | 0 / 0 / 6 / 6 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 2077 (125) | 16.9 / 16.7 |  |  |
+| ralphlauren | shopping | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 87 (11) | 17.4 / 16.7 |  | no search field; no menu |
+| zillow | shopping | wall | wall | | | | | bot wall / error 403 |
+| bearbottom | shopping | 0 / 9 / 0 / 5 / 0 / 10 / 0 | 0 / 0 / 0 / 0 / 0 / 8 / 0 | menu:low+6 menu:lowIcon+5 | 2781 (183) | 27.1 / 78.1 | +7 %, +60 %, +368 % | no search field |
+| redfin | shopping | 0 / 0 / 2 / 8 / 0 / 0 / 0 | 0 / 0 / 2 / 0 / 0 / 0 / 0 |  | 2067 (110) | 19.4 / 16.9 |  |  |
+| dictionary | reference | 0 / 0 / 3 / 0 / 1 / 42 / 0 | 0 / 0 / 4 / 0 / 0 / 39 / 0 | scroll:slab+1 | 1388 (143) | 39 / 67.9 | -9 %, +96 %, +191 % |  |
+| merriamwebster | reference | 0 / 0 / 2 / 1 / 0 / 3 / 0 | 0 / 0 / 4 / 1 / 0 / 0 / 0 | load:lowControl+1 search:lowControl+1 | 6515 (204) | 18.1 / 20.5 | +99 %, +8 %, +23 % | no menu |
+| wolframalpha | reference | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1765 (252) | 16.7 / 16.7 |  | no search field; no menu |
+| archiveorg | reference | 1 / 11 / 0 / 10 / 2 / 0 / 0 | 1 / 13 / 1 / 17 / 0 / 0 / 0 | load:lowIcon+1 flick:lowIcon+6 scroll:low+9 scroll:lowIcon+1 | 254 (17) | 16.7 / 20.5 | -16 %, +0 %, +13 % |  |
+| pubmed | reference | 0 / 0 / 1 / 1 / 0 / 0 / 0 | 0 / 1 / 0 / 2 / 0 / 0 / 0 |  | 634 (51) | 16.7 / 16.7 |  | no menu |
+| mayoclinic | reference | wall | wall | | | | | bot wall / error 403 |
+| webmd | reference | 0 / 2 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 | menu:lowControl+1 | 4941 (1265) | 17.5 / 17.2 | +41 %, +5 %, +1 % |  |
+| investopedia | reference | 0 / 1 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3601 (204) | 206.1 / 48.5 | +132 %, +1134 %, +190 % | no search field |
+| healthline | reference | 0 / 3 / 0 / 0 / 0 / 0 / 0 | 0 / 5 / 0 / 4 / 0 / 2 / 0 |  | 2093 (197) | 77.8 / 65.7 |  |  |
+| genius | reference | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 2091 (206) | 26 / 23.7 |  | no menu |
+| goodreads | reference | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1287 (133) | 16.8 / 16.7 |  | no menu |
+| wiktionary | reference | 0 / 1 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 1450 (41) | 16.8 / 16.7 |  | no search field; no menu |
+| deepl | reference | 0 / 0 / 1 / 0 / 3 / 0 / 0 | 0 / 8 / 0 / 2 / 0 / 5 / 0 |  | 2343 (264) | 469.4 / 3174.9 |  | no search field |
+| wikipediaportal | reference | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2269 (462) | 620.8 / 16.7 | +111 %, +3617 %, +0 % | no menu |
+| bonappetit | food | 0 / 1 / 2 / 0 / 0 / 0 / 0 | 0 / 0 / 2 / 0 / 0 / 0 / 0 |  | 968 (202) | 51.7 / 44.4 |  | no menu |
+| nytcooking | food | wall | wall | | | | | bot wall / error 403 |
+| epicurious | food | 0 / 1 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 | load:lowIcon+1 flick:lowIcon+1 | 3229 (1354) | 110.3 / 145.5 | +55 %, +43 %, +642 % | no menu |
+| food52 | food | 0 / 0 / 2 / 5 / 0 / 0 / 0 | 0 / 0 / 4 / 0 / 0 / 0 / 0 |  | 1655 (166) | 40 / 27.9 |  |  |
+| simplyrecipes | food | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2888 (326) | 17.2 / 25 | +154 %, -1 %, +48 % | no menu |
+| delish | food | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 6 / 0 / 1 / 0 / 0 / 0 |  | 2422 (312) | 27.1 / 32.8 |  | no search field |
+| bbcgoodfood | food | 0 / 1 / 3 / 30 / 1 / 2 / 0 | 0 / 0 / 3 / 6 / 0 / 2 / 0 | load:lowIcon+5 flick:lowIcon+1 scroll:lowIcon+18 search:lowControl+1 | 1675 (142) | 31.8 / 21.6 | +97 %, +89 %, -23 % |  |
+| budgetbytes | food | 0 / 1 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 2270 (114) | 20 / 26 |  |  |
+| urbanplates | food | 0 / 0 / 0 / 0 / 0 / 10 / 0 | 0 / 0 / 0 / 0 / 0 / 10 / 0 |  | 1641 (63) | 16.7 / 16.7 |  | no search field |
+| mcdonalds | food | wall | wall | | | | | bot wall / error 403 |
+| chipotle | food | 0 / 0 / 0 / 0 / 0 / 3 / 0 | 0 / 16 / 4 / 0 / 0 / 3 / 0 |  | 1031 (111) | 78.4 / 20.3 | -2 %, +304 %, -40 % | no search field |
+| fidelity | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 23 (15) | 16.7 / 16.7 |  | goto: page.goto: net::ERR_HTTP2_PROTOCOL |
+| grubhub | food | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 802 (135) | 17.2 / 16.7 |  | no menu |
+| schwab | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 10 (7) | 16.7 / 16.7 |  | no search field; no menu |
+| robinhood | banking | 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 / 0 / 7 / 0 / 0 / 0 / 0 |  | 1149 (135) | 18.3 / 17.1 |  | no search field |
+| vanguard | banking | 0 / 6 / 4 / 0 / 0 / 1 / 0 | 0 / 4 / 0 / 0 / 0 / 0 / 0 | load:low+2 load:lowControl+1 flick:lowControl+1 search:lowControl+1 | 2060 (65) | 18.1 / 19 | -10 %, +8 %, +14 % |  |
+| coinbase | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 4 / 1 / 0 / 0 / 0 / 0 |  | 3134 (881) | 21.7 / 26.7 | +56 %, +30 %, +49 % | no search field; no menu |
+| venmo | banking | 0 / 0 / 2 / 3 / 0 / 0 / 0 | 0 / 0 / 2 / 1 / 0 / 0 / 0 |  | 2157 (262) | 28.8 / 19.9 |  | no search field |
+| citi | banking | 0 / 0 / 4 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3390 (151) | 16.7 / 16.7 |  | no search field; no menu |
+| usbank | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 |  | 4897 (292) | 16.7 / 16.9 | +135 %, -1 %, +1 % | no search field; no menu |
+| discover | banking | 0 / 0 / 2 / 0 / 0 / 0 / 0 | 0 / 3 / 2 / 0 / 0 / 0 / 0 |  | 2626 (128) | 18.2 / 16.7 |  | no search field; no menu |
+| amex | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  |  () |  /  |  | no search field |
+| ally | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 862 (294) | 24.3 / 17.4 |  | no search field |
+| sofi | banking | 10 / 9 / 0 / 0 / 0 / 2 / 0 | 0 / 0 / 2 / 0 / 0 / 1 / 0 | menu:overlap+10 menu:low+8 | 1967 (163) | 43.4 / 47.3 | +13 %, +4 %, -2 % | no search field |
+| marketwatch | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | – |  | 21 (9) | 16.7 / 16.7 |  | goto: page.goto: Timeout 30000ms exceede |
+| yahoofinance | banking | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 | menu:lowControl+1 | 2012 (183) | 32.2 / 21 | -16 %, -40 %, +19 % |  |
+| nerdwallet | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 1 / 0 / 0 / 0 |  | 3253 (175) | 19.5 / 36.1 |  | no search field; no menu |
+| turbotax | banking | 0 / 0 / 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1308 (158) | 20.6 / 17.5 |  |  |
+| creditkarma | banking | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2069 (89) | 16.7 / 16.7 |  | no search field |
+| gmail | mail | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2319 (73) | 16.7 / 16.7 | -99 %, -14 %, -7 % | no search field; no menu |
+| yahoomail | mail | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 4 / 0 / 0 / 0 |  | 1087 (101) | 16.7 / 16.7 |  | no search field |
+| outlook | mail | 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 / 1 / 0 / 2 / 0 / 5 / 0 |  | 78 (24) | 152.6 / 310.6 |  | no menu |
+| protonmail | mail | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 2735 (145) | 17 / 18.8 |  | no search field |
+| icloudmail | mail | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 584 (79) | 16.7 / 16.7 |  | no search field; no menu |
+| googledocs | productivity | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1487 (71) | 16.7 / 16.7 | -12 %, +0 %, +0 % | no search field; no menu |
+| trello | productivity | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1887 (177) | 30.8 / 19.3 |  | no search field; no menu |
+| notion | productivity | 0 / 2 / 2 / 12 / 4 / 0 / 0 | 1 / 2 / 3 / 6 / 0 / 0 / 0 | load:lowIcon+1 load:slab+1 flick:lowIcon+2 flick:slab+3 | 2591 (549) | 108.7 / 47.3 | -70 %, +466 %, +180 % |  |
+| asana | productivity | 0 / 0 / 0 / 5 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 5 / 0 |  | 1708 (208) | 35.4 / 24.7 |  | no search field |
+| slack | productivity | 0 / 3 / 0 / 2 / 1 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 1929 (196) | 107.9 / 44.6 |  | no search field |
+| zoom | productivity | 1 / 10 / 2 / 0 / 0 / 3 / 0 | 1 / 0 / 2 / 0 / 0 / 5 / 0 | load:lowControl+1 menu:overlap+1 menu:low+7 menu:lowControl+1 | 4276 (257) | 22.8 / 55.7 | +54 %, +35 %, +60 % | no search field |
+| microsoft365 | productivity | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 1 / 0 / 0 / 0 |  | 2373 (282) | 16.9 / 106.4 |  | no search field; no menu |
+| dropbox | productivity | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1442 (155) | 208.3 / 333.3 |  | no search field |
+| figma | productivity | 0 / 0 / 0 / 4 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1567 (161) | 196.7 / 243 |  | no search field |
+| canva | productivity | 0 / 1 / 1 / 8 / 0 / 0 / 0 | 0 / 1 / 5 / 0 / 0 / 0 / 0 |  | 2921 (210) | 27.5 / 51.7 |  | no search field |
+| evernote | productivity | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1806 (181) | 30.3 / 54.7 | +80 %, +74 %, +148 % | no search field; no menu |
+| todoist | productivity | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3143 (303) | 16.7 / 16.7 |  | no search field |
+| mathse | forums | wall | wall | | | | | bot wall / error 403 |
+| xda | forums | wall | wall | | | | | bot wall / error 403 |
+| macrumors | forums | 0 / 7 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 |  | 3344 (238) | 466.6 / 16.7 | +697 %, +2566 %, +0 % |  |
+| calendly | productivity | 0 / 0 / 0 / 10 / 3 / 0 / 0 | 0 / 0 / 3 / 24 / 0 / 0 / 0 | load:slab+3 | 5056 (1154) | None / 125.7 | -36 %, –, +25 % | no search field |
+| steamcommunity | forums | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 4 / 0 / 0 / 0 / 0 |  | 2994 (165) | 24.7 / 20.1 |  | no search field; no menu |
+| medium | forums | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1029 (133) | 16.7 / 16.7 |  | no search field; no menu |
+| substack | forums | 0 / 13 / 4 / 0 / 0 / 0 / 0 | 0 / 4 / 10 / 0 / 0 / 0 / 0 | load:low+3 | 2586 (423) | 16.8 / 18.1 | -27 %, -61 %, -2 % | no search field; no menu |
+| devto | forums | 0 / 1 / 0 / 0 / 1 / 0 / 0 | 0 / 1 / 11 / 0 / 0 / 0 / 0 |  | 3247 (245) | 17.2 / 18.7 |  | no search field |
+| producthunt | forums | wall | wall | | | | | bot wall / error 403 |
+| nasa | government | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 2 / 0 / 0 / 0 |  | 3605 (181) | 22.5 / 96.3 | +68 %, +24 %, +139 % | no search field |
+| tomshardware | forums | 0 / 3 / 1 / 0 / 0 / 0 / 0 | 0 / 2 / 1 / 0 / 0 / 0 / 0 |  | 2422 (193) | 110.9 / 49.1 |  |  |
+| nih | government | 0 / 0 / 10 / 0 / 0 / 0 / 0 | 0 / 3 / 9 / 5 / 0 / 0 / 0 |  | 1973 (244) | 17.5 / 16.7 |  | no search field; no menu |
+| studentaid | government | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 40 (16) | 16.7 / 16.7 |  | goto: page.goto: net::ERR_HTTP2_PROTOCOL |
+| uscis | government | 0 / 0 / 0 / 0 / 0 / 2 / 0 | 0 / 0 / 0 / 0 / 0 / 2 / 0 |  | 1866 (40) | 16.7 / 16.7 | -88 %, -69 %, +0 % | no menu |
+| medicare | government | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1630 (125) | 17.3 / 18.9 |  |  |
+| usps | government | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 |  | 1136 (61) | 16.7 / 16.7 |  |  |
+| nps | government | 0 / 2 / 0 / 0 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 / 0 / 0 |  | 1351 (80) | 16.7 / 16.7 |  |  |
+| census | government | 0 / 3 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1461 (149) | 16.7 / 16.7 |  |  |
+| stanford | education | 3 / 5 / 0 / 0 / 0 / 0 / 0 | 4 / 1 / 0 / 2 / 0 / 0 / 0 | flick:overlap+3 | 2408 (204) | 16.7 / 23 | +7 %, -19 %, -35 % | no search field |
+| berkeley | education | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1713 (196) | 21.3 / 24.8 |  | no search field; no menu |
+| ucla | education | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 3179 (145) | 16.7 / 20 |  |  |
+| edx | education | 0 / 0 / 1 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 2408 (149) | 16.7 / 17 |  | no menu |
+| chegg | education | wall | wall | | | | | bot wall / error 403 |
+| collegeboard | education | 0 / 2 / 1 / 10 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 | search:lowControl+1 search:lowIcon+10 | 1702 (84) | 16.7 / 16.7 | -58 %, -1 %, +0 % | no menu |
+| ucdavisregistrar | education | 0 / 3 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 12 / 0 |  | 979 (66) | 16.7 / 16.7 |  | no search field |
+| brilliant | education | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 / 0 / 0 |  | 2092 (137) | 49.6 / 29.6 |  | no search field; no menu |
+| strands | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 / 0 / 0 |  | 1032 (74) | 16.7 / 16.7 |  | no search field |
+| poki | games | 0 / 3 / 11 / 0 / 2 / 0 / 0 | 0 / 0 / 7 / 0 / 0 / 0 / 0 |  | 2430 (235) | 18 / 18.4 |  | no menu |
+| crazygames | games | 0 / 0 / 0 / 0 / 12 / 0 / 0 | 0 / 0 / 1 / 0 / 0 / 0 / 0 |  | 3959 (236) | 25 / 20.7 | +41 %, +45 %, +24 % | no search field; no menu |
+| coolmath | games | 0 / 8 / 6 / 0 / 0 / 10 / 0 | 0 / 37 / 10 / 2 / 0 / 4 / 0 | load:lowControl+5 flick:low+5 scroll:lowControl+1 | 3586 (518) | 229.6 / 302.1 | +3 %, +378 %, +251 % | no menu |
+| globle | games | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 / 0 / 0 |  | 581 (51) | 103.3 / 125 |  | no search field; no menu |
+| steamstore | games | 10 / 1 / 3 / 1 / 0 / 3 / 3 | 10 / 16 / 5 / 4 / 0 / 3 / 3 | search:overlap+10 search:lowControl+1 | 2641 (105) | 35.1 / 31.7 | +30 %, +63 %, +90 % | no menu |
+| ign | games | 0 / 0 / 0 / 0 / 2 / 0 / 0 | 0 / 0 / 0 / 2 / 0 / 0 / 0 |  | 1030 (197) | 24.6 / 95.8 |  |  |
+| polygon | games | 0 / 0 / 6 / 0 / 0 / 0 / 0 | 0 / 2 / 7 / 0 / 0 / 0 / 0 |  | 2419 (311) | 70.1 / 45.5 | +77 %, +308 %, +172 % | no menu |
+| playstation | games | 0 / 13 / 0 / 16 / 0 / 0 / 0 | 0 / 0 / 0 / 12 / 0 / 0 / 0 |  | 1895 (116) | 17.4 / 16.7 |  |  |
+| solwestvillage | testsites | 0 / 0 / 0 / 4 / 0 / 0 / 0 | 0 / 0 / 4 / 4 / 0 / 0 / 0 |  | 1351 (84) | 17.1 / 17.2 |  | no search field |
+| homebody | testsites | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 142 (16) | 16.7 / 16.7 |  | no search field; no menu |
+| crowdict | testsites | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 1706 (100) | 16.9 / 16.7 |  | no search field; no menu |
+
 ## Phone check after Session 20 — Dec 16 result
 **Passed on the phone:** AMZ-9, AMZ-8, SCR-2 and the scrolling half of PERF-1. "Looks good, didn't really notice any issues." New (screenshot in ~/Downloads, IMG_0972):
 - **SEL-1** (IMG_0972, "Can't drag this"): selection handles in Google's AI Mode composer can't be dragged. **Same with theming off: not Aura's, closed.**
@@ -446,3 +793,22 @@ Plain-language: what to open, what to do, what passes. "Slab" = a bright white o
 4. **Smoothness (PERF-1).** Amazon search and the Reddit feed (view only): scroll at a normal pace for a few screens, then flick. Compare with theming off for the same site (Disabled in the app). Passes: no stutter you can tell apart from theming off. If you can still feel a difference, say where (during a flick, right after load, after the flick stops).
 5. **Things these fixes touched (quick look).** Amazon search results right after a scroll stops: text on screen themed (the pass now waits while you scroll). Any site with colored status text (Amazon's "Only 2 left", green delivery lines): readable, hue kept. Product photos on Amazon home and search: not darkened.
 6. **Still carried:** OASIS (OAS-1), Mastodon (CSP-1), and the Session 19 list.
+
+## Phone check after Session 21 (one build of `Session 21` / 21a; your dark presets as named; theming off where it says so)
+The engine changes in this build are performance only (S21a). The sweep's theming findings (SWP-1 to SWP-8) are S22's fixes; the spot check below tells me which of them you see on the phone and how bad they look.
+
+1. **Loading (Load-7).** amazon.com home, then a search, cold (close the tab first), theming on, then the same with theming off (Disabled). Passes: you can't tell the two apart, or the gap is smaller than on Dec 16. If you still see it, say when: before anything shows, while the page fills in, or right after.
+2. **Smoothness (PERF-1 recheck).** Amazon search and the Reddit feed: scroll at a normal pace, then flick, right after the page loads and again 10 s later. Compare with theming off. Passes: no stutter you can tell apart from theming off.
+3. **Typing (Type-4).** google.com AI Mode composer and a reddit.com comment box (view only: don't post): tap and type the first few words right away, theming on and then off. Passes: the first letters lag the same with theming on as off (some lag with both is the site's, Dec 16).
+4. **Spot check, 10 sites** (the sweep's worst for theming or smoothness; view only, dark preset unless it says so). For each: is it fine, or does it show the finding?
+   - **cnn.com:** the ☰ icon top left is visible (SWP-2), and scrolling the home page right after load is smooth (PERF-3).
+   - **airbnb.com:** tap the search pill: the "Where?" panel is dark with readable text, not white with white text (SWP-4); no white boxes on the home page cards (SWP-3).
+   - **music.apple.com:** open the menu: it covers the page with its own fill, no menu text over the page's heading (SWP-1).
+   - **sofi.com:** open the menu: same, no menu text over the photo (SWP-1).
+   - **minecraft.fandom.com:** the top bar ("Minecraft Wiki") and the menu's items read on the dark theme (SWP-4).
+   - **bsky.app, light preset:** like counts, selected tabs and buttons keep their colors (SWP-8).
+   - **store.steampowered.com:** the top of the page looks the same as with theming off; nothing sits above the header (SWP-7).
+   - **nfl.com:** load, then scroll right away: smooth like theming off? (PERF-3; my worst scroll measurement.)
+   - **rottentomatoes.com:** does the page freeze for a moment while loading, theming on vs off? (PERF-3)
+   - **npr.org:** scroll right after load: smooth like theming off? (PERF-3)
+5. **Still carried:** OASIS (OAS-1), Mastodon (CSP-1), and the Session 19 list.
