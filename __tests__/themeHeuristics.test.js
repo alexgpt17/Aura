@@ -3134,6 +3134,34 @@ describe('Session 18: theme first for neutral state fills', () => {
     expect(src).toMatch(/for \(const b of scrollAheadKnown\) \{/);
     expect(src).toMatch(/window\.addEventListener\('scroll', onScrollAhead, \{ passive: true \}\);/);
   });
+  test('PERF-2: the !important-background scan reads the longhand priority first; the query runs in selector chunks', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    const scan = src.slice(src.indexOf('function collectImportantBgSelectors'), src.indexOf('function getAuthoredOpaqueBgSelectors'));
+    expect(scan).toMatch(/if \(st\.getPropertyPriority\('background-color'\) !== 'important'\) continue;\s*bg = st\.getPropertyValue\('background-color'\) \|\| st\.getPropertyValue\('background'\);/);
+    expect(scan.indexOf('rule.selectorText')).toBeGreaterThan(scan.indexOf("getPropertyPriority('background-color')"));
+    expect(scan).not.toMatch(/getPropertyPriority\('background'\)/);
+    expect(src).toMatch(/const chunk = Math\.max\(4, Math\.floor\(AUTHORED_OPAQUE_QUERY_CHECKS \/ size\)\);/);
+    expect(src).toMatch(/steps\.push\(\(\) => decideAuthoredOpaque\(Array\.from\(found\)\.sort\(/);
+  });
+  test('PERF-2: pseudo-background rules are written once per slice, not once per matched element', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    const visit = src.slice(src.indexOf('function visitPseudoBgElement'), src.indexOf('function flushPseudoBgRules'));
+    expect(visit).not.toMatch(/textContent = /);
+    expect(visit).toMatch(/pseudoBgDirty = true;\s*\}/);
+    expect(src).toMatch(/\{ items: capped, visit: el => visitPseudoBgElement\(el, vh, vw\), flush: flushPseudoBgRules, sliceEnd: flushPseudoBgRules \}/);
+    expect(src).toMatch(/if \(open && typeof open !== 'function' && open\.sliceEnd && i > 0\) safePass\(open\.sliceEnd\);/);
+  });
+  test('PERF-2: on a heavy page the observer fast paths run once per frame, not in each callback', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/if \(performance\.now\(\) < heavyCallbacksUntil\) \{\s*for \(let i = 0; i < mutationsList\.length; i\+\+\) heavyRecords\.push\(mutationsList\[i\]\);\s*if \(!heavyFrame\) heavyFrame = requestAnimationFrame\(runHeavyRecords\);\s*\} else \{\s*runFastPaths\(mutationsList\);/);
+    expect(src).toMatch(/if \(t1 - t0 > HEAVY_CALLBACK_MS\) heavyCallbacksUntil = t1 \+ HEAVY_CALLBACK_HOLD_MS;/);
+    // In that frame every batch takes the budgeted path, and a big one is decided at once, not a frame later.
+    expect(src).toMatch(/if \(els\.length <= FAST_CONTRAST_MAX_ELEMENTS && !inHeavyFrame\) \{/);
+    expect(src).toMatch(/if \(inHeavyFrame\) decideAddedBatch\(\);\s*else if \(!addedBigFrame\) addedBigFrame = requestAnimationFrame/);
+    expect(src).toMatch(/inHeavyFrame = true;\s*try \{ runFastPaths\(records\); \} finally \{ inHeavyFrame = false; \}/);
+    // Collect-only paths stay in the callback; their decisions are already in a frame.
+    expect(src).toMatch(/runFastPaths\(mutationsList\);\s*\}\s*safePass\(\(\) => settleRevealedFixedLayers\(mutationsList\)\);\s*safePass\(\(\) => settleFieldTypingPopups\(mutationsList\)\);\s*safePass\(\(\) => settleMeaningChanges\(mutationsList\)\);/);
+  });
   test('AMZ-9: Amazon red lifted to 4.5:1 on a navy theme, hue kept', () => {
     const bg = { r: 11, g: 26, b: 42, a: 1 };
     const red = { r: 204, g: 12, b: 57, a: 1 };

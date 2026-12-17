@@ -442,6 +442,10 @@
                 }
                 if (performance.now() >= deadline) break;
             }
+            // An item step cut by the deadline writes what it queued
+            // (`sliceEnd`), so no frame waits on the rest of its items.
+            const open = steps[s];
+            if (open && typeof open !== 'function' && open.sliceEnd && i > 0) safePass(open.sliceEnd);
             discardOwnMutationRecords();
             if (gen !== walkGeneration) return;
             if (s < steps.length) {
@@ -3914,20 +3918,26 @@
             if (rule.cssRules && rule.cssRules.length > 0) {
                 try { collectImportantBgSelectors(rule.cssRules, out, budget); } catch (e) {}
             }
-            if (!rule.style || !rule.selectorText) continue;
+            // PERF-2 (Session 21): the longhand's priority first. An
+            // important `background` shorthand marks `background-color`
+            // important too, so one cheap read rules out almost every rule;
+            // the values and the selector (both serialized on read) only
+            // for the few left. Amazon's 15,000 rules: 157 -> 14 ms (1x).
+            // A `var()` shorthand leaves the longhand's value empty (pending
+            // substitution): its value is the shorthand's.
+            const st = rule.style;
+            if (!st) continue;
             let bg = '';
-            let important = false;
             try {
-                bg = rule.style.getPropertyValue('background-color')
-                    || rule.style.getPropertyValue('background');
-                important = rule.style.getPropertyPriority('background-color') === 'important'
-                    || rule.style.getPropertyPriority('background') === 'important';
+                if (st.getPropertyPriority('background-color') !== 'important') continue;
+                bg = st.getPropertyValue('background-color') || st.getPropertyValue('background');
             } catch (e2) { continue; }
-            if (!important || !bg) continue;
+            if (!bg) continue;
             const v = bg.trim().toLowerCase();
             if (v === 'transparent' || v === 'none' || v === 'initial' || v === 'inherit') continue;
             if (/rgba?\([^)]*,\s*0(\.0+)?\s*\)/.test(v)) continue;
-            out.push(rule.selectorText);
+            const sel = rule.selectorText;
+            if (sel) out.push(sel);
         }
     }
 
@@ -4147,6 +4157,12 @@
         }
     }
 
+    // PERF-2 (Session 21): the query is one native call whose cost is
+    // elements x selectors (Amazon's results: 11k x 300, ~540 ms at 4x
+    // CPU, the longest Aura task of the load and a 700 ms scroll stall).
+    // As pass steps, one selector chunk each, the pass yields between
+    // them; the matches are put back in document order before deciding.
+    const AUTHORED_OPAQUE_QUERY_CHECKS = 60000;
     function restoreAuthoredChromeOpacity(root) {
         if (!root || !currentTheme || !H || !H.isLikelyNavMenu) return;
         if (isChromeRepaintDisabledForHost()) return;
@@ -4160,7 +4176,21 @@
         // selected-tab highlight) the old candidate list could never reach
         // no matter what el.matches() found, since they were never queried
         // for in the first place. See isLikelyAuthoredSurface below.
-        const candidates = findAuthoredOpaqueElements(scope, selectors);
+        const size = scope.getElementsByTagName('*').length || 1;
+        const chunk = Math.max(4, Math.floor(AUTHORED_OPAQUE_QUERY_CHECKS / size));
+        if (chunk >= selectors.length) return decideAuthoredOpaque(findAuthoredOpaqueElements(scope, selectors));
+        const found = new Set();
+        const steps = [];
+        for (let i = 0; i < selectors.length; i += chunk) {
+            const part = selectors.slice(i, i + chunk);
+            steps.push(() => { const m = findAuthoredOpaqueElements(scope, part); for (let k = 0; k < m.length; k++) found.add(m[k]); });
+        }
+        steps.push(() => decideAuthoredOpaque(Array.from(found).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1)));
+        return steps;
+    }
+
+    function decideAuthoredOpaque(candidates) {
+        if (!currentTheme) return;
         const { vh, vw } = passViewport();
         // A matching !important rule is only a nomination: a later or more
         // specific site rule can still win, and `background: url(...)
@@ -4413,7 +4443,10 @@
             ? H.collectAddedElements(records, node => !node.isConnected || isOwnNode(node), ADDED_CONTRAST_MAX)
             : null;
         if (!els) return;
-        if (els.length <= FAST_CONTRAST_MAX_ELEMENTS) {
+        // In a heavy page's frame (runHeavyRecords) every batch takes the
+        // budgeted path below, on screen first: deciding a small batch in
+        // full there made the frame itself long (Airbnb's flick at 4x CPU).
+        if (els.length <= FAST_CONTRAST_MAX_ELEMENTS && !inHeavyFrame) {
             // The text is decided here in full, as before; the light-surface
             // step within the budget, which starts after the first read has
             // laid out the new nodes (that read alone used the budget up on
@@ -4433,7 +4466,9 @@
         // the page again before the frame. In the frame it is the
         // frame's own layout, on the DOM that frame paints.
         for (let i = 0; i < els.length; i++) addedBigBatch.push(els[i]);
-        if (!addedBigFrame) addedBigFrame = requestAnimationFrame(() => safePass(decideAddedBatch));
+        // Already in a frame (a heavy page's records, runHeavyRecords): now.
+        if (inHeavyFrame) decideAddedBatch();
+        else if (!addedBigFrame) addedBigFrame = requestAnimationFrame(() => safePass(decideAddedBatch));
     }
 
     let addedBigBatch = [];
@@ -8174,6 +8209,17 @@
             );
             pseudoBgCleared.add(el);
         }
+        pseudoBgDirty = true;
+    }
+
+    // PERF-2 (Session 21): the rules sheet is written once per pass slice
+    // and when the step ends, not once per matched element. Each write
+    // replaced the whole sheet and the next element's read paid a full
+    // style recalc (CNN at 4x CPU: 30 recalcs, 1.3 s in one load).
+    let pseudoBgDirty = false;
+    function flushPseudoBgRules() {
+        if (!pseudoBgDirty || !currentTheme) return;
+        pseudoBgDirty = false;
         const pseudoCss = Array.from(pseudoBgRulesByToken.values()).join('\n');
         const pseudoEl = ensurePseudoBgStyleEl();
         if (pseudoEl.textContent !== pseudoCss) pseudoEl.textContent = pseudoCss;
@@ -8187,6 +8233,7 @@
         for (let i = 0; i < limit; i++) {
             safeVisit(e => visitPseudoBgElement(e, vh, vw), elements[i]);
         }
+        flushPseudoBgRules();
     }
 
     // 3f. LOADER / SPINNER BACKGROUND-IMAGE SAFETY NET
@@ -8595,6 +8642,42 @@
     // (Session 8c, Load-6).
     let parsePassGen = -1;
     let parseEndListening = false;
+
+    // PERF-2 (Session 21): the observer's fast paths read styles in the
+    // callback, at the end of the site's task, so their first read pays
+    // the site's pending style recalc and layout; on a page whose own
+    // script keeps changing the DOM that recalc is done again for the
+    // frame (CNN at 4x CPU: 18 callbacks, 2.3 s of forced recalcs; style
+    // 6.1 s with Aura vs 2.6 s off). A callback whose fast paths took
+    // longer than HEAVY_CALLBACK_MS marks the page heavy: for
+    // HEAVY_CALLBACK_HOLD_MS the records are collected and the same fast
+    // paths run once per animation frame, before it paints, where the
+    // read is the frame's own recalc. A light page keeps deciding in the
+    // callback. Bends theme-first by one frame for a node a heavy page
+    // inserts from its own animation-frame callback (it runs after ours).
+    const HEAVY_CALLBACK_MS = 12;
+    const HEAVY_CALLBACK_HOLD_MS = 10000;
+    let heavyCallbacksUntil = 0;
+    let heavyRecords = [];
+    let heavyFrame = 0;
+    let inHeavyFrame = false;
+    function runFastPaths(records) {
+        const t0 = performance.now();
+        safePass(() => contrastAddedNodes(records));
+        safePass(() => settleAddedButtons(records));
+        safePass(() => settleRevealedLayers(records));
+        safePass(() => settleAddedSurfaces(records));
+        const t1 = performance.now();
+        if (t1 - t0 > HEAVY_CALLBACK_MS) heavyCallbacksUntil = t1 + HEAVY_CALLBACK_HOLD_MS;
+    }
+    function runHeavyRecords() {
+        heavyFrame = 0;
+        const records = heavyRecords;
+        heavyRecords = [];
+        if (!currentTheme || !records.length) return;
+        inHeavyFrame = true;
+        try { runFastPaths(records); } finally { inHeavyFrame = false; }
+    }
     function watchParseEnd(gen) {
         parsePassGen = gen;
         if (parseEndListening) return;
@@ -8733,7 +8816,7 @@
             // were single functions looping over every element: a 40-100 ms
             // task on a 4600-element page, the longest Aura task).
             { items: capped, visit: el => visitShellElement(el, vh, vw) },
-            { items: capped, visit: el => visitPseudoBgElement(el, vh, vw) },
+            { items: capped, visit: el => visitPseudoBgElement(el, vh, vw), flush: flushPseudoBgRules, sliceEnd: flushPseudoBgRules },
             () => recheckTracked(loaderBgModified, visitLoaderBgElement),
             { items: capped, visit: visitLoaderBgElement },
             () => recheckTracked(logoContrastModified, visitLogoContrastElement),
@@ -9975,12 +10058,14 @@
                     // no DOM work.
                     DBG?.mutations(mutationsList);
                     if (layerPaints.size) repairRewrittenLayerPaints(mutationsList);
-                    safePass(() => contrastAddedNodes(mutationsList));
-                    safePass(() => settleAddedButtons(mutationsList));
-                    safePass(() => settleRevealedLayers(mutationsList));
+                    if (performance.now() < heavyCallbacksUntil) {
+                        for (let i = 0; i < mutationsList.length; i++) heavyRecords.push(mutationsList[i]);
+                        if (!heavyFrame) heavyFrame = requestAnimationFrame(runHeavyRecords);
+                    } else {
+                        runFastPaths(mutationsList);
+                    }
                     safePass(() => settleRevealedFixedLayers(mutationsList));
                     safePass(() => settleFieldTypingPopups(mutationsList));
-                    safePass(() => settleAddedSurfaces(mutationsList));
                     safePass(() => settleMeaningChanges(mutationsList));
                     if (mutationsList.some(r => r.type === 'childList' && r.addedNodes.length)) scheduleBackstop();
                     for (let i = 0; i < mutationsList.length; i++) {
