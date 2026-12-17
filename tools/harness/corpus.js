@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Live corpus (Session 17): ~100 public sites by category, each driven
+// Live corpus (Session 17; 330 sites since the Session 21 sweep): public sites by category, each driven
 // through the states users reach (load, scroll, search + 3 letters, the
 // first select / combobox / date field, the ☰ menu, the first accordion or
 // carousel, any popup that shows on its own), with every detector run in
@@ -11,6 +11,13 @@
 //   node corpus.js --run none,s16=<Resources dir>:dark,new=<dir>:dark,new:light
 //                  [--sites id,id] [--cats games,news] [--workers 3] [--out dir]
 //   node corpus.js --table <out dir>      the triage table of a run
+//
+// Session 21: every run also records performance per site and mode (Aura's
+// time and longest task at load; a 2 s scroll and a fast flick with frame
+// time and Aura's tasks; the detectors again after the flick), written as a
+// second table. AURA_SWEEP=1 limits the steps to the sweep's view-only
+// scope: the search field and the ☰ menu, no select fields or accordions,
+// and no Escape key (it could dismiss a site popup).
 'use strict';
 
 const fs = require('fs');
@@ -148,6 +155,246 @@ const CORPUS = [
     { id: 'lemonde', cat: 'consent', url: 'https://www.lemonde.fr/' },
     { id: 'independent', cat: 'consent', url: 'https://www.independent.co.uk/' },
     { id: 'elpais', cat: 'consent', url: 'https://elpais.com/' },
+
+    // Session 21 sweep: ~190 more sites a typical phone user visits.
+    // Search and AI chat
+    { id: 'googlesearch', cat: 'search', url: 'https://www.google.com/search?q=weather+tomorrow' },
+    { id: 'brave', cat: 'search', url: 'https://search.brave.com/search?q=weather+tomorrow' },
+    { id: 'startpage', cat: 'search', url: 'https://www.startpage.com/do/search?q=weather+tomorrow' },
+    { id: 'aolsearch', cat: 'search', url: 'https://search.aol.com/aol/search?q=weather+tomorrow' },
+    { id: 'perplexity', cat: 'search', url: 'https://www.perplexity.ai/' },
+    { id: 'chatgpt', cat: 'search', url: 'https://chatgpt.com/' },
+    { id: 'gemini', cat: 'search', url: 'https://gemini.google.com/' },
+    { id: 'copilot', cat: 'search', url: 'https://copilot.microsoft.com/' },
+    // Social
+    { id: 'xcom', cat: 'social', url: 'https://x.com/explore' },
+    { id: 'instagram', cat: 'social', url: 'https://www.instagram.com/' },
+    { id: 'facebook', cat: 'social', url: 'https://m.facebook.com/' },
+    { id: 'linkedin', cat: 'social', url: 'https://www.linkedin.com/' },
+    { id: 'pinterest', cat: 'social', url: 'https://www.pinterest.com/ideas/' },
+    { id: 'threads', cat: 'social', url: 'https://www.threads.net/' },
+    { id: 'tiktok', cat: 'social', url: 'https://www.tiktok.com/explore' },
+    { id: 'snapchat', cat: 'social', url: 'https://www.snapchat.com/' },
+    { id: 'discord', cat: 'social', url: 'https://discord.com/' },
+    { id: 'nextdoor', cat: 'social', url: 'https://nextdoor.com/' },
+    { id: 'whatsapp', cat: 'social', url: 'https://www.whatsapp.com/' },
+    { id: 'telegram', cat: 'social', url: 'https://telegram.org/' },
+    // Video, music and streaming
+    { id: 'netflix', cat: 'streaming', url: 'https://www.netflix.com/' },
+    { id: 'hulu', cat: 'streaming', url: 'https://www.hulu.com/welcome' },
+    { id: 'disneyplus', cat: 'streaming', url: 'https://www.disneyplus.com/' },
+    { id: 'max', cat: 'streaming', url: 'https://www.max.com/' },
+    { id: 'primevideo', cat: 'streaming', url: 'https://www.primevideo.com/' },
+    { id: 'peacock', cat: 'streaming', url: 'https://www.peacocktv.com/' },
+    { id: 'paramountplus', cat: 'streaming', url: 'https://www.paramountplus.com/' },
+    { id: 'crunchyroll', cat: 'streaming', url: 'https://www.crunchyroll.com/' },
+    { id: 'tubi', cat: 'streaming', url: 'https://tubitv.com/' },
+    { id: 'plutotv', cat: 'streaming', url: 'https://pluto.tv/' },
+    { id: 'spotify', cat: 'streaming', url: 'https://open.spotify.com/' },
+    { id: 'soundcloud', cat: 'streaming', url: 'https://soundcloud.com/discover' },
+    { id: 'pandora', cat: 'streaming', url: 'https://www.pandora.com/' },
+    { id: 'applemusic', cat: 'streaming', url: 'https://music.apple.com/us/browse' },
+    { id: 'imdb', cat: 'streaming', url: 'https://m.imdb.com/' },
+    { id: 'rottentomatoes', cat: 'streaming', url: 'https://www.rottentomatoes.com/' },
+    // News
+    { id: 'foxnews', cat: 'news', url: 'https://www.foxnews.com/' },
+    { id: 'usatoday', cat: 'news', url: 'https://www.usatoday.com/' },
+    { id: 'wsj', cat: 'news', url: 'https://www.wsj.com/' },
+    { id: 'reuters', cat: 'news', url: 'https://www.reuters.com/' },
+    { id: 'bloomberg', cat: 'news', url: 'https://www.bloomberg.com/' },
+    { id: 'cnbc', cat: 'news', url: 'https://www.cnbc.com/' },
+    { id: 'abcnews', cat: 'news', url: 'https://abcnews.go.com/' },
+    { id: 'cbsnews', cat: 'news', url: 'https://www.cbsnews.com/' },
+    { id: 'latimes', cat: 'news', url: 'https://www.latimes.com/' },
+    { id: 'nypost', cat: 'news', url: 'https://nypost.com/' },
+    { id: 'axios', cat: 'news', url: 'https://www.axios.com/' },
+    { id: 'politico', cat: 'news', url: 'https://www.politico.com/' },
+    { id: 'theatlantic', cat: 'news', url: 'https://www.theatlantic.com/' },
+    { id: 'time', cat: 'news', url: 'https://time.com/' },
+    { id: 'huffpost', cat: 'news', url: 'https://www.huffpost.com/' },
+    { id: 'vox', cat: 'news', url: 'https://www.vox.com/' },
+    { id: 'forbes', cat: 'news', url: 'https://www.forbes.com/' },
+    { id: 'businessinsider', cat: 'news', url: 'https://www.businessinsider.com/' },
+    { id: 'googlenews', cat: 'news', url: 'https://news.google.com/' },
+    { id: 'yahoonews', cat: 'news', url: 'https://www.yahoo.com/news/' },
+    { id: 'msn', cat: 'news', url: 'https://www.msn.com/en-us' },
+    { id: 'fox5sandiego', cat: 'news', url: 'https://fox5sandiego.com/' },
+    { id: 'sfchronicle', cat: 'news', url: 'https://www.sfchronicle.com/' },
+    // Sports
+    { id: 'espn', cat: 'sports', url: 'https://www.espn.com/' },
+    { id: 'si', cat: 'sports', url: 'https://www.si.com/' },
+    { id: 'bleacherreport', cat: 'sports', url: 'https://bleacherreport.com/' },
+    { id: 'nba', cat: 'sports', url: 'https://www.nba.com/' },
+    { id: 'nfl', cat: 'sports', url: 'https://www.nfl.com/' },
+    { id: 'mlb', cat: 'sports', url: 'https://www.mlb.com/' },
+    { id: 'nhl', cat: 'sports', url: 'https://www.nhl.com/' },
+    { id: 'cbssports', cat: 'sports', url: 'https://www.cbssports.com/' },
+    { id: 'foxsports', cat: 'sports', url: 'https://www.foxsports.com/' },
+    { id: 'yahoosports', cat: 'sports', url: 'https://sports.yahoo.com/' },
+    { id: 'goal', cat: 'sports', url: 'https://www.goal.com/en-us' },
+    // Weather
+    { id: 'accuweather', cat: 'weather', url: 'https://www.accuweather.com/' },
+    { id: 'wunderground', cat: 'weather', url: 'https://www.wunderground.com/' },
+    { id: 'weatherbug', cat: 'weather', url: 'https://www.weatherbug.com/' },
+    { id: 'windy', cat: 'weather', url: 'https://www.windy.com/' },
+    { id: 'metoffice', cat: 'weather', url: 'https://www.metoffice.gov.uk/' },
+    // Maps and travel
+    { id: 'googlemaps', cat: 'travel', url: 'https://www.google.com/maps' },
+    { id: 'applemaps', cat: 'travel', url: 'https://maps.apple.com/' },
+    { id: 'openstreetmap', cat: 'travel', url: 'https://www.openstreetmap.org/' },
+    { id: 'mapquest', cat: 'travel', url: 'https://www.mapquest.com/' },
+    { id: 'united', cat: 'travel', url: 'https://www.united.com/' },
+    { id: 'aa', cat: 'travel', url: 'https://www.aa.com/' },
+    { id: 'hotels', cat: 'travel', url: 'https://www.hotels.com/' },
+    { id: 'vrbo', cat: 'travel', url: 'https://www.vrbo.com/' },
+    { id: 'priceline', cat: 'travel', url: 'https://www.priceline.com/' },
+    { id: 'uber', cat: 'travel', url: 'https://www.uber.com/' },
+    { id: 'lyft', cat: 'travel', url: 'https://www.lyft.com/' },
+    { id: 'amtrak', cat: 'travel', url: 'https://www.amtrak.com/' },
+    { id: 'marriott', cat: 'travel', url: 'https://www.marriott.com/' },
+    { id: 'hilton', cat: 'travel', url: 'https://www.hilton.com/' },
+    // Shopping and grocery
+    { id: 'kroger', cat: 'shopping', url: 'https://www.kroger.com/' },
+    { id: 'safeway', cat: 'shopping', url: 'https://www.safeway.com/' },
+    { id: 'instacart', cat: 'shopping', url: 'https://www.instacart.com/' },
+    { id: 'traderjoes', cat: 'shopping', url: 'https://www.traderjoes.com/' },
+    { id: 'aldi', cat: 'shopping', url: 'https://www.aldi.us/' },
+    { id: 'publix', cat: 'shopping', url: 'https://www.publix.com/' },
+    { id: 'cvs', cat: 'shopping', url: 'https://www.cvs.com/' },
+    { id: 'walgreens', cat: 'shopping', url: 'https://www.walgreens.com/' },
+    { id: 'lowes', cat: 'shopping', url: 'https://www.lowes.com/' },
+    { id: 'macys', cat: 'shopping', url: 'https://www.macys.com/' },
+    { id: 'nordstrom', cat: 'shopping', url: 'https://www.nordstrom.com/' },
+    { id: 'kohls', cat: 'shopping', url: 'https://www.kohls.com/' },
+    { id: 'wayfair', cat: 'shopping', url: 'https://www.wayfair.com/' },
+    { id: 'shein', cat: 'shopping', url: 'https://us.shein.com/' },
+    { id: 'temu', cat: 'shopping', url: 'https://www.temu.com/' },
+    { id: 'aliexpress', cat: 'shopping', url: 'https://www.aliexpress.us/' },
+    { id: 'nike', cat: 'shopping', url: 'https://www.nike.com/' },
+    { id: 'adidas', cat: 'shopping', url: 'https://www.adidas.com/us' },
+    { id: 'apple', cat: 'shopping', url: 'https://www.apple.com/' },
+    { id: 'samsung', cat: 'shopping', url: 'https://www.samsung.com/us/' },
+    { id: 'sephora', cat: 'shopping', url: 'https://www.sephora.com/' },
+    { id: 'ulta', cat: 'shopping', url: 'https://www.ulta.com/' },
+    { id: 'chewy', cat: 'shopping', url: 'https://www.chewy.com/' },
+    { id: 'gap', cat: 'shopping', url: 'https://www.gap.com/' },
+    { id: 'uniqlo', cat: 'shopping', url: 'https://www.uniqlo.com/us/en/' },
+    { id: 'hm', cat: 'shopping', url: 'https://www2.hm.com/en_us/index.html' },
+    { id: 'newegg', cat: 'shopping', url: 'https://www.newegg.com/' },
+    { id: 'craigslist', cat: 'shopping', url: 'https://sfbay.craigslist.org/' },
+    { id: 'offerup', cat: 'shopping', url: 'https://offerup.com/' },
+    { id: 'depop', cat: 'shopping', url: 'https://www.depop.com/' },
+    { id: 'ralphlauren', cat: 'shopping', url: 'https://www.ralphlauren.com/' },
+    { id: 'bearbottom', cat: 'shopping', url: 'https://www.bearbottomclothing.com/' },
+    { id: 'zillow', cat: 'shopping', url: 'https://www.zillow.com/' },
+    { id: 'redfin', cat: 'shopping', url: 'https://www.redfin.com/' },
+    // Reference and health
+    { id: 'dictionary', cat: 'reference', url: 'https://www.dictionary.com/browse/serendipity' },
+    { id: 'merriamwebster', cat: 'reference', url: 'https://www.merriam-webster.com/dictionary/serendipity' },
+    { id: 'wolframalpha', cat: 'reference', url: 'https://www.wolframalpha.com/' },
+    { id: 'archiveorg', cat: 'reference', url: 'https://archive.org/' },
+    { id: 'pubmed', cat: 'reference', url: 'https://pubmed.ncbi.nlm.nih.gov/' },
+    { id: 'webmd', cat: 'reference', url: 'https://www.webmd.com/' },
+    { id: 'mayoclinic', cat: 'reference', url: 'https://www.mayoclinic.org/' },
+    { id: 'healthline', cat: 'reference', url: 'https://www.healthline.com/' },
+    { id: 'investopedia', cat: 'reference', url: 'https://www.investopedia.com/' },
+    { id: 'genius', cat: 'reference', url: 'https://genius.com/' },
+    { id: 'goodreads', cat: 'reference', url: 'https://www.goodreads.com/' },
+    { id: 'wiktionary', cat: 'reference', url: 'https://en.m.wiktionary.org/wiki/serendipity' },
+    { id: 'deepl', cat: 'reference', url: 'https://www.deepl.com/translator' },
+    { id: 'wikipediaportal', cat: 'reference', url: 'https://www.wikipedia.org/' },
+    // Recipes
+    { id: 'bonappetit', cat: 'food', url: 'https://www.bonappetit.com/' },
+    { id: 'epicurious', cat: 'food', url: 'https://www.epicurious.com/' },
+    { id: 'nytcooking', cat: 'food', url: 'https://cooking.nytimes.com/' },
+    { id: 'food52', cat: 'food', url: 'https://food52.com/' },
+    { id: 'simplyrecipes', cat: 'food', url: 'https://www.simplyrecipes.com/' },
+    { id: 'delish', cat: 'food', url: 'https://www.delish.com/' },
+    { id: 'bbcgoodfood', cat: 'food', url: 'https://www.bbcgoodfood.com/' },
+    { id: 'budgetbytes', cat: 'food', url: 'https://www.budgetbytes.com/' },
+    { id: 'urbanplates', cat: 'food', url: 'https://urbanplates.com/' },
+    { id: 'chipotle', cat: 'food', url: 'https://www.chipotle.com/' },
+    { id: 'mcdonalds', cat: 'food', url: 'https://www.mcdonalds.com/us/en-us.html' },
+    { id: 'grubhub', cat: 'food', url: 'https://www.grubhub.com/' },
+    // Finance (landing pages, signed out)
+    { id: 'fidelity', cat: 'banking', url: 'https://www.fidelity.com/' },
+    { id: 'schwab', cat: 'banking', url: 'https://www.schwab.com/' },
+    { id: 'vanguard', cat: 'banking', url: 'https://investor.vanguard.com/' },
+    { id: 'robinhood', cat: 'banking', url: 'https://robinhood.com/us/en/' },
+    { id: 'coinbase', cat: 'banking', url: 'https://www.coinbase.com/' },
+    { id: 'venmo', cat: 'banking', url: 'https://venmo.com/' },
+    { id: 'citi', cat: 'banking', url: 'https://www.citi.com/' },
+    { id: 'usbank', cat: 'banking', url: 'https://www.usbank.com/' },
+    { id: 'discover', cat: 'banking', url: 'https://www.discover.com/' },
+    { id: 'amex', cat: 'banking', url: 'https://www.americanexpress.com/' },
+    { id: 'ally', cat: 'banking', url: 'https://www.ally.com/' },
+    { id: 'sofi', cat: 'banking', url: 'https://www.sofi.com/' },
+    { id: 'yahoofinance', cat: 'banking', url: 'https://finance.yahoo.com/' },
+    { id: 'marketwatch', cat: 'banking', url: 'https://www.marketwatch.com/' },
+    { id: 'nerdwallet', cat: 'banking', url: 'https://www.nerdwallet.com/' },
+    { id: 'creditkarma', cat: 'banking', url: 'https://www.creditkarma.com/' },
+    { id: 'turbotax', cat: 'banking', url: 'https://turbotax.intuit.com/' },
+    // Webmail landing pages (never signed in)
+    { id: 'gmail', cat: 'mail', url: 'https://mail.google.com/' },
+    { id: 'outlook', cat: 'mail', url: 'https://outlook.live.com/' },
+    { id: 'yahoomail', cat: 'mail', url: 'https://mail.yahoo.com/' },
+    { id: 'protonmail', cat: 'mail', url: 'https://proton.me/mail' },
+    { id: 'icloudmail', cat: 'mail', url: 'https://www.icloud.com/mail' },
+    // Docs and productivity
+    { id: 'googledocs', cat: 'productivity', url: 'https://docs.google.com/' },
+    { id: 'notion', cat: 'productivity', url: 'https://www.notion.so/' },
+    { id: 'trello', cat: 'productivity', url: 'https://trello.com/' },
+    { id: 'asana', cat: 'productivity', url: 'https://asana.com/' },
+    { id: 'slack', cat: 'productivity', url: 'https://slack.com/' },
+    { id: 'zoom', cat: 'productivity', url: 'https://www.zoom.com/' },
+    { id: 'dropbox', cat: 'productivity', url: 'https://www.dropbox.com/' },
+    { id: 'microsoft365', cat: 'productivity', url: 'https://www.microsoft365.com/' },
+    { id: 'figma', cat: 'productivity', url: 'https://www.figma.com/' },
+    { id: 'canva', cat: 'productivity', url: 'https://www.canva.com/' },
+    { id: 'evernote', cat: 'productivity', url: 'https://evernote.com/' },
+    { id: 'todoist', cat: 'productivity', url: 'https://www.todoist.com/' },
+    { id: 'calendly', cat: 'productivity', url: 'https://calendly.com/' },
+    // Forums and blogs
+    { id: 'mathse', cat: 'forums', url: 'https://math.stackexchange.com/questions' },
+    { id: 'xda', cat: 'forums', url: 'https://xdaforums.com/' },
+    { id: 'macrumors', cat: 'forums', url: 'https://forums.macrumors.com/' },
+    { id: 'steamcommunity', cat: 'forums', url: 'https://steamcommunity.com/' },
+    { id: 'medium', cat: 'forums', url: 'https://medium.com/' },
+    { id: 'substack', cat: 'forums', url: 'https://substack.com/' },
+    { id: 'devto', cat: 'forums', url: 'https://dev.to/' },
+    { id: 'producthunt', cat: 'forums', url: 'https://www.producthunt.com/' },
+    { id: 'tomshardware', cat: 'forums', url: 'https://forums.tomshardware.com/' },
+    // Government and education
+    { id: 'nasa', cat: 'government', url: 'https://www.nasa.gov/' },
+    { id: 'nih', cat: 'government', url: 'https://www.nih.gov/' },
+    { id: 'studentaid', cat: 'government', url: 'https://studentaid.gov/' },
+    { id: 'uscis', cat: 'government', url: 'https://www.uscis.gov/' },
+    { id: 'medicare', cat: 'government', url: 'https://www.medicare.gov/' },
+    { id: 'usps', cat: 'government', url: 'https://www.usps.com/' },
+    { id: 'nps', cat: 'government', url: 'https://www.nps.gov/' },
+    { id: 'census', cat: 'government', url: 'https://www.census.gov/' },
+    { id: 'stanford', cat: 'education', url: 'https://www.stanford.edu/' },
+    { id: 'berkeley', cat: 'education', url: 'https://www.berkeley.edu/' },
+    { id: 'ucla', cat: 'education', url: 'https://www.ucla.edu/' },
+    { id: 'edx', cat: 'education', url: 'https://www.edx.org/' },
+    { id: 'chegg', cat: 'education', url: 'https://www.chegg.com/' },
+    { id: 'collegeboard', cat: 'education', url: 'https://www.collegeboard.org/' },
+    { id: 'ucdavisregistrar', cat: 'education', url: 'https://registrar.ucdavis.edu/' },
+    { id: 'brilliant', cat: 'education', url: 'https://brilliant.org/' },
+    // Games and game sites
+    { id: 'strands', cat: 'games', url: 'https://www.nytimes.com/games/strands' },
+    { id: 'poki', cat: 'games', url: 'https://poki.com/' },
+    { id: 'coolmath', cat: 'games', url: 'https://www.coolmathgames.com/' },
+    { id: 'crazygames', cat: 'games', url: 'https://www.crazygames.com/' },
+    { id: 'globle', cat: 'games', url: 'https://globle-game.com/' },
+    { id: 'steamstore', cat: 'games', url: 'https://store.steampowered.com/' },
+    { id: 'ign', cat: 'games', url: 'https://www.ign.com/' },
+    { id: 'polygon', cat: 'games', url: 'https://www.polygon.com/' },
+    { id: 'playstation', cat: 'games', url: 'https://www.playstation.com/en-us/support/' },
+    // TEST_SITES not covered above
+    { id: 'solwestvillage', cat: 'testsites', url: 'https://www.solatwestvillage.com/' },
+    { id: 'homebody', cat: 'testsites', url: 'https://landmark.homebody.com/' },
+    { id: 'crowdict', cat: 'testsites', url: 'https://crowdict.com/' },
 ];
 
 const GENERIC = {
@@ -283,6 +530,7 @@ function popupsInPage() {
 // ---- one site, one mode ------------------------------------------------------
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const SWEEP = !!process.env.AURA_SWEEP;
 
 async function firstVisible(page, sels) {
     for (const sel of sels) {
@@ -360,7 +608,41 @@ async function runSite(browser, site, mode, R, blockerAll) {
             res.notes.push('bot wall / error ' + res.status);
             return res;
         }
+        // Session 21: performance at load (Aura's tasks from navigation to
+        // now, before the detectors run their own reads).
+        res.perf = { load: await page.evaluate(() => {
+            const T = (window.__AH && window.__AH.tasks) || [];
+            const nav = performance.getEntriesByType('navigation')[0];
+            const fcp = performance.getEntriesByName('first-contentful-paint')[0];
+            return { auraMs: Math.round(T.reduce((s, t) => s + t[1], 0)), auraMax: Math.round(T.reduce((m, t) => Math.max(m, t[1]), 0)), over50: T.filter(t => t[1] > 50).length,
+                loadMs: nav ? Math.round(nav.loadEventStart) : null, fcp: fcp ? Math.round(fcp.startTime) : null, els: document.getElementsByTagName('*').length };
+        }).catch(() => null) };
         res.states.load = await detect(page, R, true);
+        // A scroll pass: 2 s at 20 px a frame, then a fast flick (3 screens
+        // every 150 ms for 1 s); frame time and Aura's tasks in each, then
+        // the detectors once the flick has stopped (1.5 s).
+        try {
+            const t0 = await page.evaluate(() => performance.now());
+            await page.evaluate(() => new Promise(r => { const end = performance.now() + 2000; const step = () => { window.scrollBy(0, 20); if (performance.now() < end) requestAnimationFrame(step); else r(); }; requestAnimationFrame(step); }));
+            const t1 = await page.evaluate(() => performance.now());
+            const f0 = Date.now(); while (Date.now() - f0 < 1000) { await page.evaluate(() => window.scrollBy(0, innerHeight * 3)).catch(() => {}); await sleep(150); }
+            const t2 = await page.evaluate(() => performance.now());
+            await sleep(1500);
+            res.perf.scroll = await page.evaluate(([t0, t1, t2]) => {
+                const T = (window.__AH && window.__AH.tasks) || [];
+                const fr = (window.__AH && window.__AH.frames) || [];
+                const w = (a, b) => {
+                    const f = fr.filter(t => t >= a && t <= b); const g = []; for (let i = 1; i < f.length; i++) g.push(f[i] - f[i - 1]);
+                    const ts = T.filter(t => t[0] >= a && t[0] < b);
+                    return { frame: g.length ? Math.round((f[f.length - 1] - f[0]) / g.length * 10) / 10 : null, dropped: g.reduce((s, x) => s + Math.max(0, Math.round(x / 16.67) - 1), 0),
+                        auraMs: Math.round(ts.reduce((s, t) => s + t[1], 0)), auraMax: Math.round(ts.reduce((m, t) => Math.max(m, t[1]), 0)) };
+                };
+                return { normal: w(t0, t1), flick: w(t1, t2) };
+            }, [t0, t1, t2]).catch(() => null);
+            res.states.flick = await detect(page, R);
+            await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+            await sleep(800);
+        } catch (e) { res.notes.push('scroll pass: ' + String(e.message).slice(0, 60)); }
         // The page's own fill (theming off): which sites are already dark.
         if (mode.theme === 'none') res.pageFill = await page.evaluate(() => {
             for (const el of [document.body, document.documentElement]) {
@@ -397,12 +679,16 @@ async function runSite(browser, site, mode, R, blockerAll) {
             await page.keyboard.type('new', { delay: 140 }).catch(() => {});
             await sleep(1600);
             res.states.search = await detect(page, R);
-            await page.keyboard.press('Escape').catch(() => {});
+            // Session 21 sweep (AURA_SWEEP): no Escape, which could dismiss a
+            // site popup that happens to be open; the field is blurred.
+            if (!SWEEP) await page.keyboard.press('Escape').catch(() => {});
             await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()).catch(() => {});
             await sleep(500);
         } else res.notes.push('no search field');
         // The first select / combobox / date field.
-        const sel = await firstVisible(page, (site.select || []).concat(GENERIC.select));
+        // The sweep's scope is the menu or search, view only: no select
+        // fields or accordions.
+        const sel = SWEEP ? null : await firstVisible(page, (site.select || []).concat(GENERIC.select));
         if (sel) {
             await sel.tap({ timeout: 3000 }).catch(() => {});
             await sleep(1200);
@@ -417,11 +703,11 @@ async function runSite(browser, site, mode, R, blockerAll) {
             await menu.tap({ timeout: 3000 }).catch(() => {});
             await sleep(1500);
             res.states.menu = await detect(page, R, true);
-            await menu.tap({ timeout: 2000 }).catch(() => page.keyboard.press('Escape').catch(() => {}));
+            await menu.tap({ timeout: 2000 }).catch(() => SWEEP ? null : page.keyboard.press('Escape').catch(() => {}));
             await sleep(700);
         } else res.notes.push('no menu');
         // The first accordion, disclosure or carousel arrow.
-        const more = await firstVisible(page, (site.more || []).concat(GENERIC.more));
+        const more = SWEEP ? null : await firstVisible(page, (site.more || []).concat(GENERIC.more));
         if (more) {
             await more.tap({ timeout: 3000 }).catch(() => {});
             await sleep(1200);
@@ -463,7 +749,7 @@ async function main() {
         else if (k === '--table') opt.table = argv[++i];
         else throw new Error('unknown arg ' + k);
     }
-    if (opt.table) { console.log(table(opt.table)); return; }
+    if (opt.table) { console.log(table(opt.table)); console.log('\n' + perfTable(opt.table)); return; }
     // Modes: none | label=<dir>:theme | label:theme (dir: this tree).
     const modes = (opt.run || 'none,new:dark').split(',').map(m => {
         if (m === 'none') return { label: 'off', theme: 'none', dir: RES };
@@ -501,8 +787,34 @@ async function main() {
     }
     await Promise.all(Array.from({ length: opt.workers }, worker));
     await browser.close();
-    fs.writeFileSync(path.join(out, 'table.md'), table(out));
+    fs.writeFileSync(path.join(out, 'table.md'), table(out) + '\n\n' + perfTable(out));
     console.log('Output: ' + out);
+}
+
+// Session 21: per site and mode, Aura's time and longest task at load (to
+// the end of the 5 s wait) and in the scroll pass (2 s normal, 1 s flick),
+// the mean frame time in each, and the delta against theming off where it
+// ran. 1x CPU, workers in parallel: compare sites with each other.
+function perfTable(dir) {
+    const rows = fs.readFileSync(path.join(dir, 'results.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    const by = new Map();
+    for (const r of rows) { if (!by.has(r.site)) by.set(r.site, {}); by.get(r.site)[r.mode + ':' + r.theme] = r; }
+    const L = [];
+    L.push('| Site | Cat | Mode | Els | Load Aura ms | Load max task | Tasks > 50 ms | Scroll Aura ms | Scroll max task | Frame normal / flick ms | Dropped normal / flick | vs off: frame normal / flick |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|');
+    for (const [site, m] of by) {
+        const off = m['off:none'];
+        const offS = off && off.perf && off.perf.scroll;
+        for (const [mk, r] of Object.entries(m)) {
+            if (!r.perf) continue;
+            const p = r.perf, ld = p.load || {}, sc = p.scroll || {};
+            const n = sc.normal || {}, f = sc.flick || {};
+            const d = (x, y) => (x != null && y != null) ? ((x >= y ? '+' : '') + Math.round((x - y) / y * 100) + ' %') : '';
+            const vs = mk !== 'off:none' && offS ? d(n.frame, offS.normal && offS.normal.frame) + ' / ' + d(f.frame, offS.flick && offS.flick.frame) : '';
+            L.push(`| ${site} | ${r.cat} | ${mk} | ${ld.els || ''} | ${ld.auraMs ?? ''} | ${ld.auraMax ?? ''} | ${ld.over50 ?? ''} | ${(n.auraMs || 0) + (f.auraMs || 0)} | ${Math.max(n.auraMax || 0, f.auraMax || 0)} | ${n.frame ?? ''} / ${f.frame ?? ''} | ${n.dropped ?? ''} / ${f.dropped ?? ''} | ${vs} |`);
+        }
+    }
+    return L.join('\n');
 }
 
 // Per site and mode: each detector's count summed over states, and the
