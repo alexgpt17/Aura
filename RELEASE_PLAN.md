@@ -2251,6 +2251,90 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 - Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
 - Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
 
+### Session 21 (Dec 16–17): PERF-2 performance pass (committed as Session 21a), then the site sweep. Baseline `a954055` (S20; worktree `../Aura-s20`)
+**Start:** the Dec 16 notes committed (`83fba53`, docs only). S20's two unfinished A/B rounds were run and added to the S20 section (typing even; fast scroll 0 unthemed frames on both). `../Aura-s19` removed, `../Aura-s20` created at `a954055`.
+
+#### PERF-2: method
+- **Engine:** Playwright WebKit launches outside the sandbox too, but `newPage` still hangs: everything is Chromium 1243, iPhone 15 Pro profile, dark scheme, P3, **4x CPU**, 3 interleaved rounds per engine (Aura off / S20 / S21), medians below.
+- **Tool** (scratch `perf.js`): load = warm (theme cache hit: a repeat visit) and cold, first contentful paint, load event, main-thread lag (a 25 ms ping: what a first tap waits for), Aura's tasks and steps, and a Chromium trace (style and layout totals, the recalcs forced inside Aura's tasks and the Aura line that forced them, a before-FCP breakdown). Scroll = S20's method, starting 2 s after load (20 px a frame for 4 s, a flick of 3 screens per 150 ms for 1 s, 2 s after). Typing = tap the field when it shows, 5 keys at 120 ms, a 1.5 s pause, 20 keys; keydown → next frame.
+- **Pages:** Amazon search and product (snapshots), Amazon home (live), Reddit post (snapshot; live Reddit is blocked), Google AI Mode and AI Overview fixtures (live Google answers Playwright with its captcha), YouTube mobile search results (signed-out home is nearly empty), CNN, Airbnb. Walmart's bot wall let only some loads through (S20 FCP 744 → 778 ms vs off, scroll even; not in the S21 rounds). Reddit typing = the hydration fixture (the snapshot's composer needs a login).
+- **What the harness got wrong:** (1) it **misses** work: the cold-load theme apply runs after the storage `await` (outside the timed wrappers), and script compile happens before any Aura code runs; the trace covers both. (2) it **inflates** work: the probe's mutation hook (`isOwnRecord` over ~20 sets per record, ~300 ms per Amazon load) and the per-step timers (`String(fn)` per call) don't exist on the phone (Release stubs `auraDebug.js`, so `DBG` is null). Absolute Aura-vs-off numbers come from a lean mode (no hook, unpatched content.js) where it matters; A/B numbers compare like with like.
+
+#### PERF-2: top costs per phase (S20, ranked by measured time)
+**Load**
+1. **First paint later with Aura on** (warm loads): Amazon search +12 %, Reddit +18 %, AI Mode fixture 64 → 132 ms; live pages too noisy to rank (off ranges overlap). Before-FCP trace: the parser starts ~90–125 ms later with Aura on, because **745 KB of content scripts are compiled first** (a comments-and-whitespace-only terser copy recovers about half: Amazon search FCP off 728 / S20 804 / minified 764 ms; AI Mode 72 / 140 / 116); then the first pass slice (~45 ms at 4x) lands just before the first paint. Aura's own tasks before FCP: 20–60 ms, longest 19–63 ms (YouTube 87).
+2. **Style recalcs forced inside Aura's tasks:** CNN 2.8 s per load (2.3 s from one line: the observer's small-batch path reading a rect in the callback, 18 callbacks; total style 6.1 s with Aura vs 2.6 s off), Airbnb 1.0 s, Amazon product 0.9 s, Amazon search 0.6 s.
+3. **Unsliced steps (the longest tasks):** `restoreAuthoredChromeOpacity` 403–717 ms (a CSSOM scan of up to 15,000 rules, then one query of 300 joined selectors over 11k elements), the parser's last chunk in the observer 426–610 ms (that's the browser's own post-parse recalc, paid by whoever reads first), Reddit's meaning step (`nearestScreenFirst` + `settleMeaningFills`) 456 ms, `settlePseudoMasks` 260–450 ms.
+4. **Per-element totals:** `visitShellElement` 0.3–1.5 s per load; `visitPseudoBgElement` up to 1.3–1.9 s on CNN (it rewrote the whole pseudo-rule sheet per match, and the next element's read paid a full recalc).
+
+**Scroll** (from 2 s after load): the unsliced steps landing in the window (Amazon 721 ms → 65 dropped frames; Reddit 447 ms → 43), and the observer and pass work on live pages that keep loading (CNN 42 ms frames vs 18 off).
+
+**Typing:** latency within a frame of Aura off on both pages (AI Mode equal; hydration first 5 keys 61–70 vs 70 mean). Aura tasks over 16 ms while typing: AI Mode 0; **hydration 7–8 per run (longest 32–36 ms)**: single pass steps (`settleButtons` on one shadow root, 27–41 ms; `evaluateAuthoredLayer` 13–27 ms) that a 3 ms typing slice can't split.
+
+#### PERF-2: fixes kept (general)
+| Fix | Cost it removes | Change | Before → after (S20 → S21, 4x, medians) |
+|---|---|---|---|
+| 1. `!important` background scan and query | Load 3, scroll stalls | The scan reads `background-color`'s priority first (an important shorthand marks the longhand important), the values and selector only for the few left: identical selectors on every snapshot, 157 → 14 ms at 1x on Amazon, 164 → 26 on GitHub. The query runs as pass steps of selector chunks (size from the page's element count), matches put back in document order. | Amazon search: longest task 706 → 454 ms (717 → 435 cold), Aura 3.2 → 2.9 s; scroll 23 → 19 ms a frame, dropped 65 → 25, longest task in the window 721 → 147. The step: 726 → 75–81 ms. |
+| 2. Observer fast paths on heavy pages | Load 2 | A callback whose fast paths take over 12 ms marks the page heavy for 10 s: the records are collected and the same fast paths run once per animation frame, before it paints (the read is then the frame's own recalc). In that frame every text batch takes the budgeted, on-screen-first path, and a big one is decided at once. Light pages keep deciding in the callback. | CNN: Aura 4.3 → 3.2 s, style forced in Aura 2.8 → 2.2 s, lag p95 3.4 → 2.6 s, scroll 42 → 29 ms a frame (dropped 172 → 105), flick 34 → 22 ms. Amazon home: lag p95 490 → 258 ms, style in Aura 531 → 376. YouTube: Aura before FCP, longest 87 → 54 ms. |
+| 3. Pseudo-background rules | Load 4 | Queued and written once per pass slice (a new `sliceEnd` hook in `runSteps`) and when the step ends, not once per matched element. | The step: Amazon search 353–361 → 61–80 ms, Amazon product 504–583 → 170–172, CNN 1.5–1.9 s → 0.2 s. |
+
+**Dropped (measured, not better):** deciding the parser's last chunk on the frame path instead of in the observer (the DOMContentLoaded pass then paid the same recalc: 452–513 + 113–141 ms became 74 + 530–586); a class-index prefilter for the selector query (identical results, but 27 → 52 ms on GitHub and 4 → 110 on Wikipedia); larger query chunks (Amazon dark readable 2.1 → 3.1 s). Wrong leads disproved first: link counting in that step (4 ms of its 700), invalid selectors in the joined query (none).
+
+#### PERF-2: results (Aura off / S20 / S21, 4x CPU, medians of 3; S21 here is 21a before the last heavy-frame refinement, which only changes heavy pages' frames)
+| Page | Phase | n | FCP ms | Load event ms | Main-thread lag p95 ms | Aura ms | Longest Aura task ms | Aura before FCP (longest) ms | Style ms in Aura tasks |
+|---|---|---|---|---|---|---|---|---|---|
+| Airbnb (live) | load | 3/3/3 | 696 / 564 / 728 | 1818 / 3026 / 2802 | 210 / 323 / 304 | 0 / 3010 / 3039 | 0 / 282 / 211 | 0 / 63 / 61 | 0 / 978 / 1018 |
+| Amazon home (live) | load | 2/3/3 | 408 / 388 / 500 | 4493 / 6675 / 5208 | 263 / 490 / 258 | 0 / 2592 / 2429 | 0 / 149 / 141 | 0 / 19 / 22 | 0 / 531 / 376 |
+| Amazon product (snapshot) | load | 3/3/3 | 668 / 628 / 632 | 2037 / 3056 / 3023 | 64 / 100 / 98 | 0 / 1898 / 1669 | 0 / 426 / 443 | 0 / 42 / 41 | 0 / 866 / 566 |
+| Amazon search (snapshot) | load | 3/3/3 | 756 / 848 / 832 | 2138 / 2803 / 2711 | 21 / 129 / 71 | 0 / 3245 / 2881 | 0 / 706 / 454 | 0 / 44 / 49 | 0 / 619 / 444 |
+| Amazon search (snapshot) | load cold | 3/3/3 | 1020 / 1300 / 1224 | 2709 / 3367 / 3329 | 22 / 186 / 160 | 0 / 3617 / 3056 | 0 / 717 / 435 | 0 / 18 / 12 | 0 / 671 / 495 |
+| CNN (live) | load | 3/3/3 | 1188 / 1304 / 1352 | 6402 / 13245 / 12848 | 4253 / 3426 / 2576 | 0 / 4319 / 3228 | 0 / 356 / 267 | 0 / 32 / 25 | 0 / 2781 / 2234 |
+| Google AI Mode (fixture) | load | 3/3/3 | 64 / 132 / 136 | 46 / 112 / 110 | 1 / 12 / 8 | 0 / 1024 / 985 | 0 / 23 / 24 | 0 / 23 / 24 | 0 / 58 / 53 |
+| Reddit post (snapshot) | load | 3/3/3 | 1064 / 1256 / 1252 | 3248 / 4283 / 4281 | 34 / 91 / 87 | 0 / 3873 / 3972 | 0 / 456 / 454 | 0 / 23 / 45 | 0 / 517 / 692 |
+| YouTube search (live) | load | 3/3/3 | 3208 / 3504 / 3596 | 1637 / 1958 / 1952 | 185 / 379 / 263 | 0 / 1655 / 1419 | 0 / 169 / 154 | 0 / 87 / 54 | 0 / 265 / 185 |
+
+| Page | n | Normal: frame ms (dropped) | Normal: longest Aura task | Flick: frame ms (dropped) | After the flick: frame ms (dropped) |
+|---|---|---|---|---|---|
+| Airbnb (live) | 3/3/3 | 84 (198) / 101 (220) / 89 (205) | 0 / 210 / 334 | 87 (66) / 135 (71) / 269 (91) | 26 (44) / 91 (100) / 70 (86) |
+| Amazon home (live) | 3/3/3 | 94 (211) / 164 (266) / 158 (240) | 0 / 90 / 94 | 37 (50) / 148 (71) / 118 (97) | 66 (89) / 70 (92) / 136 (104) |
+| Amazon search (snapshot) | 3/3/3 | 17 (0) / 23 (65) / 19 (25) | 0 / 721 / 147 | 17 (0) / 24 (19) / 22 (16) | 17 (0) / 18 (6) / 17 (5) |
+| CNN (live) | 3/3/3 | 18 (18) / 42 (172) / 29 (105) | 0 / 353 / 249 | 18 (5) / 34 (33) / 22 (17) | 18 (10) / 24 (34) / 27 (51) |
+| Reddit post (snapshot) | 3/3/3 | 17 (0) / 20 (43) / 20 (43) | 0 / 447 / 438 | 17 (0) / 17 (0) / 17 (0) | 17 (0) / 17 (0) / 17 (0) |
+| YouTube search (live) | 3/3/3 | 18 (20) / 23 (70) / 26 (84) | 0 / 128 / 118 | 21 (12) / 35 (53) / 28 (31) | 29 (51) / 67 (85) / 139 (103) |
+
+| Page | n | First 5 keys: mean / max ms | Later keys: mean / p95 ms | Aura tasks > 16 ms while typing | Longest Aura task while typing |
+|---|---|---|---|---|---|
+| Google AI Mode (fixture) | 3/3/3 | 20 / 23 / 18 ; 23 / 27 / 22 | 20 / 20 / 20 ; 25 / 24 / 46 | 0 / 0 / 0 | 0 / 14 / 14 |
+| Reddit-shaped hydration (fixture) | 3/3/3 | 70 / 61 / 69 ; 88 / 93 / 93 | 49 / 48 / 48 ; 60 / 57 / 60 | 0 / 8 / 7 | 0 / 32 / 36 |
+
+Airbnb and YouTube scroll after the last refinement (3 more rounds, off / S20 / S21): Airbnb normal 82 / 93 / 102 ms, flick 126 / 112 / 145, after 80 / 91 / 80; YouTube normal 18 / 25 / 25, flick 28 / 32 / 26, after 21 / 35 / 161. **Live after-flick windows don't separate engines:** the same YouTube window was 27–106 ms on S20, 63–183 on S21 and 39–195 on S21 with heavy mode switched off, so it isn't heavy mode; Airbnb's off arm alone spans 43–174 ms in the flick.
+
+**Against the goals:**
+- **Load within ~5 % of Aura off: not met.** First paint is +10 to +18 % on the snapshots and 2x on the tiny AI Mode fixture. Most of that is fixed per-page cost: script compile (half recoverable by minifying the Release build, which needs a build phase in project.pbxproj: your call, see S23) and the first pass slice before first paint. No Aura task over 50 ms before first paint: met on 7 of 9 pages; Airbnb 61–63 ms and YouTube 54 ms (S20 87) are the exceptions.
+- **Scroll at least S20's:** better on Amazon search and CNN, equal on Reddit, live pages noise-bound. Within ~10 % of off: Amazon search normal scroll 19 vs 17 ms (+12 %), flick 22 vs 17; Reddit 20 vs 17 while the pass runs, 17 = 17 in the flick and after.
+- **Typing within a frame of off:** met. **No Aura task over 16 ms while typing:** met on AI Mode, **not on the hydration fixture** (7–8 per run, up to 36 ms; same as S20).
+
+#### Checkpoint A/B vs S20 (Chromium 1243, dark scheme; the Mac's load average was 3–13 from background services)
+- **Fixtures** (all 55, dark + light, visual): layout Δ 0 everywhere. Low-contrast text 12 = 12, text over text 8 = 8, control text 19 = 19, icons 0 = 0, slabs 0 = 0. Fixture checks identical except infinite-scroll's LT-1 below-the-fold row 2 → 3 (a row that moves both ways between reruns; rerun below).
+- **Paint diffs, all explained:** hydration light (60 of 7,412: button shades flipping both ways; S21 against itself 24); Wordle (1, the toast mid-fade, as in S20); photo-pill and meaning-colors (the +5 s dump lands on either side of the fixture's scripted insert, 93 vs 446 elements; their later dumps: 0 diffs).
+- **After the heavy-frame refinements**, the 12 fixtures where heavy mode can trigger (hydration, infinite-scroll, photo-pill, late-text, reddit-late, games-drawer, typing-popups, deal-badge, google-aio-photo, walmart-menu, amazon-menu, chatgpt-phone), at 4x, dark + light: layout Δ 0, readability 0 = 0, fixture checks identical (GG-1 light 3 → 2). Unthemed-ms rows move a few ms both ways (hydration dark 10 → 16, games-drawer light 0 → 6; aio-photo 3 / 2 → 0, deal-badge 2 / 6 → 0). late-text dark: 696 of 4,696 elements differ at the +5 s dump, all **off-screen** rows still in the site's color (settled 6.4 → 7.6 s): on a heavy page, inserted text off screen now goes to the slice queue as big batches always did; on screen 0 low frames on both. Hydration's dump isn't comparable at 4x (its DOM size differs run to run).
+- **Late inserts** (infinite-scroll, fast-scroll mode, 3 rounds): the first S21 build put a big batch one frame late on a heavy page (1 insert low in its first frame); fixed (a big batch in the heavy frame is decided at once): S21 0 low frames on screen in 3 of 3 rounds (S20 0, 0, 1).
+- **Readable first screen** (5 gate snapshots + Reddit post, 4x): Target, Best Buy, Wikipedia, Reddit even; Amazon product dark 790 / 3148 → 775 / 2859 ms; Amazon search light even (S20 1513–1808, S21 1551–1796 ms over 5 rounds). Amazon search dark looked slower in the first rounds; over 7 interleaved rounds the medians are **equal (S20 2123, S21 2131 ms)**; S21's two high values (3080, 4626) came with load spikes (that run's FCP was 2.4 s). The readable figure there is the last low sample before a ~1 s block with no frames on both engines.
+- **Typing round** (2 rounds each order): even. First-4-s p95 hydration 32–33 vs 30–31 ms, AI Mode 22–24 vs 22–24; no key over 100 ms.
+- **Fast scroll** (4x): Reddit post and infinite-scroll 0 unthemed frames on both. Amazon search over 6 rounds: S21 6–7 unthemed frames, 0 after the flick (one early round 38 / 13 at a load spike, not seen in the next 4), S20 6–8 / 0.
+- **Load metrics:** the table above.
+
+**Rules bent (heavy pages only; light pages unchanged):**
+- Theme-first by one frame for a node that a heavy page inserts from its own animation-frame callback (it runs after Aura's). Everything else a heavy page inserts is decided before the frame that shows it.
+- Inserted text **off screen** on a heavy page is decided by the slice queue, as big batches always were, not all at once in the callback (late-text at 4x: settled 6.4 → 7.6 s; nothing on screen changed). The scroll-ahead step decides it as it comes on screen.
+
+**Not fixed, ranked for S22 (measured costs left):**
+1. **Script compile before the page parses** (~35–40 ms per page and per iframe at 4x; all_frames compiles the engine in every iframe before the ad-frame bail-out): minify the Release build (a build phase like "Stub auraDebug.js": needs project.pbxproj, so S23 and your call).
+2. **The first pass slice before first paint** (~45 ms at 4x): theme-first trade, not changed.
+3. **Unsliced steps left:** the meaning step on Reddit (456 ms; one decision per component and state, so it can't simply be split), `settlePseudoMasks` (260–450 ms), `reopaqueTopChrome` (148–162 ms), the first-screen grid at DOMContentLoaded (100–120 ms).
+4. **Typing on hydration-heavy pages:** pass steps of 27–41 ms (`settleButtons` per shadow root, its probe recalc) inside 3 ms typing slices.
+5. **Per-element totals:** `visitShellElement` (0.3–1.5 s per load; it also visits the first 4,000 elements twice per pass), `visitPseudoBgElement` reads.
+
 ### Session 20 (Dec 15): AMZ-9 deal badges, AMZ-8 "More like this" pill, SCR-2 appended cards, PERF-1 scroll smoothness. Baseline `3b77ea4` (S19; worktree `../Aura-s19`)
 **Reads (view only):** Amazon was read live in Playwright Chromium 1243, iPhone 15 Pro profile, dark scheme, P3, signed out: the home page (deal cards), and the search "baseball cap" (grid view, scrolled to the end until Amazon appended its next results). No sign-in or forms, no popups touched. Amazon often answered "Sorry! Something went wrong!"; those loads were retried after 20 s. The screenshots' pixels were sampled (canvas in headless Chromium) to read the phone's actual colors.
 
@@ -2276,7 +2360,10 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
   - hydration: noise (6 / 78 elements; S20 vs itself 18, S19 vs itself 38–64).
 - **Readable first screen** (5 gate snapshots + Reddit post, 4x, 2 rounds): Amazon search dark 1.7 / 1.6 s → 4.8 / 1.8 s (the 4.8 s round ran at load 17); light 3.7 / 2.9 s → 2.5 / 1.7 s. Amazon product dark 0 / 3.6 s → 2.5 / 3.8 s; light 0.7 → 0.6–0.7 s. Target, Best Buy, Wikipedia, Reddit unchanged. Inconclusive under that load, not worse in the rounds run at normal load.
 - **Paint diffs after scrolling** (Amazon pages, dark): Amazon text still in the site's color in the dump taken 800 ms after the harness scroll: the pass now yields during the scroll, so text it hadn't reached waits a bit longer. It isn't on screen, as far as the per-frame screen grid shows: the fast-scroll mode (the grid read every frame through a 3 s flick and 2 s settle) is equal or better: Amazon product unthemed frames 7–8 (S19) / 7 (no yield) / 6–7 (S20), low points 12–13 / 12 / 12; Amazon search 8 / 6–7 / 6, low points 51–54 / 40–53 / 40; 0 after the flick on all. Best Buy's 171-element scrolled diff in the first round was the load spike (1 element in a rerun).
-- **Not finished:** the typing round and the interleaved fast-scroll round on Reddit / infinite-scroll were stopped by a disk watchdog (the Mac's free space fell to 32 MB while macOS added swap). Typing paths are unchanged: every new path is gated off while typing. Fast scroll on Amazon was run 6 times in the session (above and in PERF-1).
+- **Not finished in S20:** the typing round and the interleaved fast-scroll round on Reddit / infinite-scroll were stopped by a disk watchdog (the Mac's free space fell to 32 MB while macOS added swap). Typing paths are unchanged: every new path is gated off while typing. Fast scroll on Amazon was run 6 times in the session (above and in PERF-1).
+- **Finished at the start of S21 (Dec 16), S20 vs S19, Chromium 1243, interleaved:**
+  - **Typing round** (the 3 fixtures with a typing target, purple, dark scheme, 2 rounds in each order). First-4-s p50 / p95: hydration S20 23 / 30, 22 / 31 vs S19 24 / 31, 23 / 30; google-aimode 14 / 22, 13 / 21 vs 12 / 20, 12 / 22; google-aimode-deep 11 / 18, 13 / 20 vs 11 / 19, 12 / 21. Settled p95 within 1 ms. No key over 100 ms on either. Aura ms while typing early: hydration 530–567 vs 545–563, aimode 155–167 vs 163–182. **Even.**
+  - **Fast scroll** (`AURA_HARNESS_FASTSCROLL`, dark, 4x CPU, 2 rounds): Reddit post and infinite-scroll 0 unthemed frames and 0 low points on both engines, before and after the flick. Frames in the 5 s window: infinite-scroll S20 199 / 235 vs S19 238 / 219, Reddit 94 / 98 vs 106 / 97 (run-to-run noise, both directions). Late inserts on infinite-scroll: low frames on screen S20 0 / 0 vs S19 1 / 1 (SCR-2's fix).
 
 **Rules bent:**
 - **Status text inside a card link keeps its hue** (lifted to read). Before, any status color inside a link took the theme's link color.
