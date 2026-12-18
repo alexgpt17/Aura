@@ -23,6 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const pw = require('playwright');
+const { seeThroughLayers } = require('./seethrough.js');
 
 const HERE = __dirname;
 const REPO = path.resolve(HERE, '../..');
@@ -194,6 +195,10 @@ const CORPUS = [
     { id: 'soundcloud', cat: 'streaming', url: 'https://soundcloud.com/discover' },
     { id: 'pandora', cat: 'streaming', url: 'https://www.pandora.com/' },
     { id: 'applemusic', cat: 'streaming', url: 'https://music.apple.com/us/browse' },
+    // Session 22: the Dec 17 phone cases (SM-1, SEE-1).
+    { id: 'applemusic-new', cat: 'streaming', url: 'https://music.apple.com/us/new' },
+    { id: 'amc-showtimes', cat: 'streaming', url: 'https://www.amctheatres.com/movie-theatres/san-diego/amc-la-jolla-12/showtimes' },
+    { id: 'nextchessmove', cat: 'games', url: 'https://nextchessmove.com/' },
     { id: 'imdb', cat: 'streaming', url: 'https://m.imdb.com/' },
     { id: 'rottentomatoes', cat: 'streaming', url: 'https://www.rottentomatoes.com/' },
     // News
@@ -548,12 +553,14 @@ async function firstVisible(page, sels) {
 
 // Layout Δ (Aura's sheets on vs off) is a whole-page read: at load and
 // with the menu open only.
-async function detect(page, R, withLayout) {
+async function detect(page, R, withLayout, noSee) {
     const out = {};
     const t0 = Date.now();
     out.read = await page.evaluate(R.lowContrastInPage).catch(e => ({ error: String(e.message).slice(0, 120) }));
     out.meaning = await page.evaluate(meaningLostInPage).catch(e => ({ error: String(e.message).slice(0, 120) }));
     if (withLayout) out.layout = await page.evaluate(R.layoutDiffInPage).catch(e => ({ error: String(e.message).slice(0, 120) }));
+    // Session 22 (SEE-1): see-through covering layers, from pixels.
+    if (!noSee) out.see = await seeThroughLayers(page).then(x => ({ n: x.seeThrough, items: x.seeThroughItems, layers: x.layers })).catch(e => ({ error: String(e.message).slice(0, 120) }));
     out.ms = Date.now() - t0;
     out.popups = await page.evaluate(popupsInPage).catch(() => []);
     // Layers the engine's backstop decided (its catch rate).
@@ -639,7 +646,8 @@ async function runSite(browser, site, mode, R, blockerAll) {
                 };
                 return { normal: w(t0, t1), flick: w(t1, t2) };
             }, [t0, t1, t2]).catch(() => null);
-            res.states.flick = await detect(page, R);
+            // The scroll state reads the same layers 2 s later.
+            res.states.flick = await detect(page, R, false, true);
             await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
             await sleep(800);
         } catch (e) { res.notes.push('scroll pass: ' + String(e.message).slice(0, 60)); }
@@ -768,7 +776,15 @@ async function main() {
     const blocker = blockerRules();
     const launch = { headless: true };
     if (process.env.AURA_HARNESS_BROWSER_PATH) launch.executablePath = process.env.AURA_HARNESS_BROWSER_PATH;
-    const browser = await pw.chromium.launch(launch);
+    let browser = await pw.chromium.launch(launch);
+    // Session 22: a browser the system killed (memory pressure on a full
+    // disk) is relaunched and the job run again, once.
+    let relaunching = null;
+    const ensureBrowser = async () => {
+        if (browser.isConnected()) return;
+        if (!relaunching) relaunching = pw.chromium.launch(launch).then(b => { browser = b; relaunching = null; });
+        await relaunching;
+    };
     // Resume: a site and mode already in the results file is skipped.
     const file0 = path.join(out, 'results.jsonl');
     const doneKeys = new Set(fs.existsSync(file0) ? fs.readFileSync(file0, 'utf8').trim().split('\n').filter(Boolean).map(l => { const r = JSON.parse(l); return r.site + '|' + r.mode + ':' + r.theme; }) : []);
@@ -779,7 +795,12 @@ async function main() {
     async function worker() {
         while (next < jobs.length) {
             const [s, m] = jobs[next++];
-            const r = await runSite(browser, s, m, m.R || R, blocker);
+            await ensureBrowser();
+            let r = await runSite(browser, s, m, m.R || R, blocker).catch(e => ({ site: s.id, mode: m.label, theme: m.theme, states: {}, notes: ['error: ' + String(e.message).slice(0, 80)] }));
+            if (!browser.isConnected() || (r.notes || []).some(n => /has been closed/.test(n))) {
+                await ensureBrowser();
+                r = await runSite(browser, s, m, m.R || R, blocker).catch(e => ({ site: s.id, mode: m.label, theme: m.theme, states: {}, notes: ['error: ' + String(e.message).slice(0, 80)] }));
+            }
             fs.appendFileSync(file, JSON.stringify(r) + '\n');
             done++;
             process.stdout.write(`[${done}/${jobs.length}] ${s.id} ${m.label}:${m.theme} ${r.wall ? 'WALL' : Object.keys(r.states).join(',')}\n`);
@@ -830,18 +851,19 @@ function table(dir) {
         if (k === 'meaning') return st.meaning && st.meaning.lost || 0;
         if (k === 'collapsed') return st.meaning && st.meaning.collapsed || 0;
         if (k === 'layout') return st.layout && st.layout.changed || 0;
+        if (k === 'see') return st.see && st.see.n || 0;
         return st.read && st.read[k] || 0;
     };
-    const KEYS = ['overlap', 'low', 'lowControl', 'lowIcon', 'slab', 'meaning', 'collapsed', 'layout'];
+    const KEYS = ['overlap', 'see', 'low', 'lowControl', 'lowIcon', 'slab', 'meaning', 'collapsed', 'layout'];
     const L = [];
-    L.push('| Site | Cat | Mode | States | Text over text | Text < 3:1 | Control < 4.5 | Icons < 3 | Bright slabs | Meaning lost | States collapsed | Layout Δ | Aura-caused (vs off, by state) |');
-    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    L.push('| Site | Cat | Mode | States | Text over text | See-through layers | Text < 3:1 | Control < 4.5 | Icons < 3 | Bright slabs | Meaning lost | States collapsed | Layout Δ | Aura-caused (vs off, by state) |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const [site, m] of by) {
         const off = m['off:none'];
         for (const mk of modes) {
             const r = m[mk];
             if (!r) continue;
-            if (r.wall) { L.push(`| ${site} | ${r.cat} | ${mk} | wall | | | | | | | | | ${r.notes.join('; ')} |`); continue; }
+            if (r.wall) { L.push(`| ${site} | ${r.cat} | ${mk} | wall | | | | | | | | | | ${r.notes.join('; ')} |`); continue; }
             if (r.scrollLock) r.notes.push('scroll locked (' + JSON.stringify(r.scrollLock).slice(0, 120) + ')');
             const sums = KEYS.map(k => Object.values(r.states).reduce((n, st) => n + metric(st, k), 0));
             const caused = [];

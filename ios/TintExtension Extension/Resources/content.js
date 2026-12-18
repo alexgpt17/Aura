@@ -277,6 +277,9 @@
 
     /** Prefer the visual viewport so iOS toolbar chrome cannot shrink a
      *  `inset:0` layer below the covering-sheet / fullscreen thresholds. */
+    // P-1 (Session 22) tried caching this until a resize: NFL's Aura time
+    // didn't change (the forced recalc moved to the loop's next rect
+    // read), so it was dropped.
     function passViewport() {
         try {
             const vv = window.visualViewport;
@@ -288,6 +291,10 @@
             vh: window.innerHeight || 0,
             vw: window.innerWidth || 0,
         };
+    }
+    // The layout viewport (innerHeight / innerWidth).
+    function layoutViewport() {
+        return { vh: window.innerHeight || 0, vw: window.innerWidth || 0 };
     }
 
     /** Images tab: legacy tbm=isch or current udm=2 unified search. */
@@ -809,6 +816,22 @@
                     color: var(--aura-text) !important;
                 }
             `
+        },
+        {
+            // SOFI-1 (Session 22): the home hero's slides are cross-origin
+            // photos with SoFi's turquoise baked in, 300 px tall, over a
+            // 469 px box filled the same turquoise. Stripping the box left
+            // the photo's turquoise ending mid-disclaimer (the rest on the
+            // theme). Aura can't read the photo's pixels to see the two
+            // join, so the box keeps its color (the one theming off shows),
+            // as an inset shadow: drawn over the stripped background and
+            // under the content, whatever the passes write inline.
+            match: ['sofi.com'],
+            css: `
+                .box.bg-turquoise:not(#aura-none):not([data-aura-probe]) {
+                    box-shadow: inset 0 0 0 100vmax rgb(0, 162, 199) !important;
+                }
+            `
         }
     ];
 
@@ -1096,10 +1119,14 @@
                every rule that strips or repaints a background:
                readAuthoredPaint sets data-aura-probe to read what the site
                itself painted. */
+            /* backdrop-filter is kept (Session 22, SEE-1 and SWP-7):
+               removing it left a frosted menu or player bar see-through
+               until a pass painted it (Apple Music), and took away the
+               containing block of the layer's fixed children (Steam's
+               search suggestions jumped 62 px). A frosted layer is decided
+               opaque by its authored paint (classifyAuthoredPaint). */
             :is(${layoutTags})${overlayNot}${probeNot}${stateNot}${keepNot} {
                 background-color: transparent !important;
-                backdrop-filter: none !important;
-                -webkit-backdrop-filter: none !important;
             }
             /* Zero duration, not transition: none (Session 15, AM-6). A
                transition already running when the mark goes on is kept
@@ -1839,6 +1866,26 @@
         return out;
     }
 
+    // A root painted `background: inherit` (Session 22, Tumblr's fixed
+    // header takes its parent's rgb(13, 13, 13)) reads clear while the
+    // parent is stripped: it is read again with the parent lifted too,
+    // once per state. Lifting the parent changes nothing for a root that
+    // doesn't inherit.
+    const inheritedPaints = new WeakMap();
+    function readInheritedPaint(root, paint, force) {
+        const p = root.parentElement;
+        if (!paint || !p || p === document.body || p === document.documentElement) return paint;
+        if (paint.img && paint.img !== 'none') return paint;
+        const c = H.parseCssRgb(paint.bg);
+        if (!c || c.a > 0) return paint;
+        const key = probeKey(root) + '|' + probeKey(p);
+        const known = inheritedPaints.get(root);
+        if (known && known.key === key && !force) return known.paint;
+        const read = readAuthoredPaint([p, root], true)[1] || paint;
+        inheritedPaints.set(root, { key, paint: read });
+        return read;
+    }
+
     function restoreSiteInline(el) {
         const saved = siteInlinePaint.get(el);
         LAYER_INLINE_PROPS.forEach((p, i) => {
@@ -1977,8 +2024,17 @@
                     if (!(rec && rec.root === root)) {
                         let r;
                         try { r = kid.getBoundingClientRect(); } catch (e) { continue; }
-                        if (r.height < 1) continue;
-                        if (r.width < minWidth && !(depth === 1 && r.width >= MEDIA_PANEL_MIN_WIDTH && r.height >= cellHeight)) continue;
+                        // A 0 px wrapper whose children are positioned out
+                        // of it, or one with display: contents, is walked
+                        // through (Session 22: Kayak's cookie card, in a
+                        // role=dialog box 0 px tall around its absolute
+                        // viewport; HuffPost's sticky masthead, its opaque
+                        // header under a contents hydrator). The walk
+                        // stopped there and the card stayed stripped.
+                        const through = r.height < 1 && kid.childElementCount > 0
+                            && (r.width >= minWidth || (r.width === 0 && getComputedStyle(kid).display === 'contents'));
+                        if (r.height < 1 && !through) continue;
+                        if (!through && r.width < minWidth && !(depth === 1 && r.width >= MEDIA_PANEL_MIN_WIDTH && r.height >= cellHeight)) continue;
                         let pos = '';
                         try { pos = getComputedStyle(kid).position; } catch (e) { continue; }
                         if (pos === 'fixed' || pos === 'sticky') continue;
@@ -2016,7 +2072,7 @@
 
         // An authored-opaque root covers everything under it: no need to
         // walk or probe its descendants.
-        const rootPaint = readAuthoredPaint([root], force)[0];
+        const rootPaint = readInheritedPaint(root, readAuthoredPaint([root], force)[0], force);
         let rootCovering = false;
         if (mode === 'overlay') {
             const { vh, vw } = passViewport();
@@ -2075,6 +2131,17 @@
         if (source === 'aria' && !wanted.has(root)) {
             if (anyOpaque) wanted.set(root, ['transparent', false]);
             else wanted.set(root, [token, true]);
+        }
+        // SEE-1 (Session 22): a covering layer read as a backdrop (dark,
+        // translucent, frosted) that holds its own text and no card of its
+        // own is the sheet itself: Apple Music's open ☰ panel,
+        // rgba(38,38,40,.6) behind blur(16px), kept its 60 % dim with the
+        // blur removed, and its items sat straight over the page. Reddit's
+        // "Save draft?" backdrop keeps its dim: its card is opaque. Only a
+        // frosted one: without blur the site's own layer shows the page.
+        if (mode === 'overlay' && rootCovering && !anyOpaque && wanted.has(root) && !wanted.get(root)[1]
+            && rootPaint && rootPaint.backdrop && rootPaint.backdrop !== 'none' && H.shownText && H.shownText(root).trim()) {
+            wanted.set(root, [token, true]);
         }
         if (mode === 'overlay' && anyOpaque) addOverlayNubs(nodes, paints, wanted, token);
         Array.from(entry.painted).forEach(el => { if (!wanted.has(el)) releaseLayerPaint(el); });
@@ -2875,6 +2942,34 @@
         drawerSheetLeafFill.clear();
     }
 
+    // TB-1 (Session 22): Safari tints its toolbar from what's fixed at the
+    // screen's top and bottom edges. An anchor ad's box there
+    // (nextchessmove.com: a full-width transparent fixed footer holding a
+    // light wrapper Aura strips and a 320 x 50 cross-origin ad frame) left
+    // only the ad frame's own document at the edge, which Aura can't theme
+    // (ad frames are never themed), and Safari's bottom toolbar turned
+    // white with the ad (IMG_0976 vs 0977). The box around the ad takes the
+    // theme fill; the ad frame and its content stay as they are. Bounded to
+    // an edge-spanning strip (90 % of the width, at most EDGE_AD_MAX_HEIGHT
+    // tall) holding a frame or an ad, so a tall transparent container
+    // never becomes a sheet over the page.
+    const EDGE_AD_MAX_HEIGHT = 160;
+    function paintEdgeAdBox(el, vh, vw) {
+        let r;
+        try { r = el.getBoundingClientRect(); } catch (e) { return false; }
+        if (r.width < vw * 0.9 || r.height < 20 || r.height > EDGE_AD_MAX_HEIGHT) return false;
+        if (!(r.bottom >= vh - 2 || r.top <= 2)) return false;
+        if (!el.querySelector('iframe') && !isAdThemingSkipped(el)) return false;
+        let entry = layerRoots.get(el);
+        if (!entry) {
+            entry = { mode: 'layer', source: 'sticky', pass: 0, dirty: false, painted: new Set() };
+            layerRoots.set(el, entry);
+        }
+        entry.pass = pendingRevertReading;
+        if (!layerPaints.has(el) || layerPaints.get(el).bg !== 'var(--aura-bg)') writeLayerPaint(el, entry, el, 'var(--aura-bg)', true);
+        return true;
+    }
+
     function visitStickyElement(el, vh, vw, modalCardCache) {
         if (!el || el.nodeType !== 1 || !H) return;
         let style;
@@ -2883,6 +2978,7 @@
             releaseLayerRoot(el, 'sticky');
             return;
         }
+        if (style.position === 'fixed' && paintEdgeAdBox(el, vh, vw)) return;
         if (isAdThemingSkipped(el) || isChromePaintHostSkipped(el)
             || (H.isAmpOverlayChrome && H.isAmpOverlayChrome(el))) {
             releaseLayerRoot(el, 'sticky');
@@ -2927,6 +3023,49 @@
             return;
         }
         evaluateAuthoredLayer(el, covering ? 'overlay' : 'layer', 'sticky');
+        if (style.position === 'fixed' && !wasHidden) decideCurtainsOverBackdrop(el, style, rect, vh, vw);
+    }
+
+    // A fixed backdrop the page scrolls over (Session 22, Stanford: a pull
+    // quote made fixed, full screen, under a z-index 10 sibling holding the
+    // page's opaque sections and a screen-tall gap; the quote shows through
+    // the gap and the sections slide over it). With the sections stripped,
+    // the quote showed through the cards' text after a flick. Positioned
+    // siblings stacked above the backdrop (its own or its wrappers', a few
+    // levels up) are decided by the layer rule: their authored-opaque
+    // sections keep a theme fill.
+    const CURTAIN_UP_DEPTH = 3;
+    const CURTAIN_SIBLINGS_MAX = 16;
+    function decideCurtainsOverBackdrop(el, style, rect, vh, vw) {
+        if (rect.width < vw * 0.9 || rect.height < vh * 0.5 || rect.bottom <= 0 || rect.top >= vh) return;
+        let z = parseInt(style.zIndex, 10);
+        if (!(z >= 0)) z = 0;
+        for (let n = el, d = 0; n && d <= CURTAIN_UP_DEPTH; n = n.parentElement, d++) {
+            const p = n.parentElement;
+            if (!p || n === document.body || p === document.documentElement) break;
+            if (d > 0) {
+                // A wrapper with its own stacking order: its siblings are
+                // compared with it.
+                let cs;
+                try { cs = getComputedStyle(n); } catch (e) { break; }
+                const nz = parseInt(cs.zIndex, 10);
+                if (cs.position !== 'static' && nz >= 0) z = nz;
+            }
+            for (let s = p.firstElementChild, k = 0; s && k < CURTAIN_SIBLINGS_MAX; s = s.nextElementSibling) {
+                if (s === n || isOwnNode(s)) continue;
+                k++;
+                let cs;
+                try { cs = getComputedStyle(s); } catch (e) { continue; }
+                if (cs.position !== 'relative' && cs.position !== 'absolute') continue;
+                if (!(parseInt(cs.zIndex, 10) > z)) continue;
+                const owner = layerRoots.get(s);
+                if (owner && owner.source !== 'curtain') continue;
+                let r;
+                try { r = s.getBoundingClientRect(); } catch (e) { continue; }
+                if (r.height < vh * 0.5 || r.right <= rect.left || r.left >= rect.right) continue;
+                evaluateAuthoredLayer(s, 'layer', 'curtain');
+            }
+        }
     }
 
     // Debug-only (HUD inspect): which layer/overlay rule applies to `el` and
@@ -3041,8 +3180,8 @@
             // suggestions then "covered" it, and the next pass released
             // the paint (opaque for a moment, then see-through).
             nominated = !!rect && rect.width >= POPOVER_MIN_WIDTH && rect.height >= POPOVER_MIN_HEIGHT
-                && (!!entry || !isOverlayCoveringSheet(rect, window.innerHeight || vh, window.innerWidth || vw)
-                    || isCoveringAbsoluteSheet(style, rect));
+                && (!!entry || !isOverlayCoveringSheet(rect, layoutViewport().vh || vh, layoutViewport().vw || vw)
+                    || isCoveringAbsoluteSheet(style, rect) || isHungStackedSheet(el, style, rect));
         }
         // Search chrome is the bar itself. A dropdown hung out of it is a
         // floating layer like any other (Session 11, AM-1: Amazon's mobile
@@ -3083,7 +3222,31 @@
     // Its own paint decides, as for any popover: a clear one stays clear.
     function isCoveringAbsoluteSheet(style, rect) {
         if (style.position !== 'absolute' || style.zIndex === 'auto' || !(parseInt(style.zIndex, 10) > 0)) return false;
-        return isOverlayCoveringSheet(rect, window.innerHeight, window.innerWidth);
+        return isOverlayCoveringSheet(rect, layoutViewport().vh, layoutViewport().vw);
+    }
+
+    // A dropdown sheet stacked by its header, not by itself (Session 22:
+    // TIME's ☰ menu, a top-full absolute panel at z-index auto, 545 px
+    // under its 47 px nav in a z-index 10002 header; Archive.org's, at
+    // z-index -1 in a z-index 4 top nav, in shadow DOM). Read as page
+    // wrappers, no path claimed them and their stripped fills let the
+    // page's text through. It hangs below a bar-sized anchor and a
+    // positioned ancestor within HUNG_SHEET_STACK_DEPTH has a positive
+    // z-index.
+    const HUNG_SHEET_STACK_DEPTH = 4;
+    function isHungStackedSheet(el, style, rect) {
+        if (style.position !== 'absolute' || parseInt(style.zIndex, 10) > 0) return false;
+        const anchor = el.offsetParent;
+        if (!anchor || anchor === document.body || anchor === document.documentElement) return false;
+        let a;
+        try { a = anchor.getBoundingClientRect(); } catch (e) { return false; }
+        if (a.height * 2 > rect.height || rect.top < a.bottom - POPOVER_HANG_MIN_PX) return false;
+        for (let n = anchor, d = 0; n && n !== document.body && d < HUNG_SHEET_STACK_DEPTH; n = n.parentElement || (n.parentNode && n.parentNode.host), d++) {
+            let cs;
+            try { cs = getComputedStyle(n); } catch (e) { return false; }
+            if (cs.position !== 'static' && parseInt(cs.zIndex, 10) > 0) return true;
+        }
+        return false;
     }
 
     // Hung-off popups are often a transparent positioning wrapper around
@@ -4023,6 +4186,114 @@
         }
     }
 
+    // SM-1 (Session 22): text the site keeps invisible stays invisible.
+    // Sites hide a twin of their visible text with a transparent color: a
+    // full-card link over its title (Apple Music's editorial cards), a
+    // native <select> laid over the label it mirrors (AMC's filters,
+    // Tailwind `text-transparent`). Aura's text rules (`a`, `select`, h1...)
+    // are !important and override that color, so the twin painted over the
+    // visible copy: smudged text. The site's own rules that make text
+    // transparent are mirrored as one rule in #aura-hidden-ink, boosted by
+    // two IDs over every text rule of Aura's sheet. Pure CSS, so text added
+    // later is covered from its first frame. Gradient text (`background-
+    // clip: text` with a transparent color) is left out: it's visible text,
+    // and Aura's solid color keeps it readable.
+    const HIDDEN_INK_RE = /^(transparent|rgba\([^)]*,\s*0*(\.0*)?\s*\)|(rgb|hsl)a?\([^)]*\/\s*0*(\.0*)?%?\s*\)|#0000|#[0-9a-f]{6}00)$/i;
+    // Gradient text in its own class (Tailwind's `bg-clip-text` beside
+    // `text-transparent`) keeps Aura's solid color too.
+    const HIDDEN_INK_NOT = ':not([class*="clip-text" i]):not([class*="gradient-text" i]):not([class*="text-gradient" i])';
+    const hiddenInkSheetScans = new WeakMap();
+    let hiddenInkStyleEl = null;
+    let hiddenInkCss = '';
+    let hiddenInkFrame = 0;
+    const hiddenInkFrag = typeof document !== 'undefined' ? document.createDocumentFragment() : null;
+    // A <style>'s own text says whether it can hold a transparent text
+    // color (`color:` itself, not background- or border-color): most
+    // sheets are skipped without a CSSOM walk. Rules a script inserted
+    // (insertRule) aren't in the text: a sheet without text is walked.
+    const HIDDEN_INK_TEXT_RE = /(?:^|[;{\s])color\s*:\s*(?:transparent|rgba\([^)]*,\s*0*\.?0*\s*\)|(?:rgb|hsl)a?\([^)]*\/\s*0*\.?0*%?\s*\)|#0000\b|#[0-9a-f]{6}00\b)/i;
+    // Per call; the rest goes on in the next frame (Amazon's ~15,000 rules
+    // took 63-117 ms in one frame before first paint at 4x CPU).
+    const HIDDEN_INK_BUDGET_MS = 6;
+    // One property read per rule; the selector only for the few hits.
+    function collectHiddenInkRule(rule, ink) {
+        if (rule.cssRules && rule.cssRules.length > 0) {
+            for (let k = 0; k < rule.cssRules.length; k++) { try { collectHiddenInkRule(rule.cssRules[k], ink); } catch (e) {} }
+        }
+        const st = rule.style;
+        if (!st) return;
+        let c = '';
+        try { c = st.color; } catch (e2) { return; }
+        if (!c || !HIDDEN_INK_RE.test(c.trim())) return;
+        let bc = '';
+        try { bc = st.getPropertyValue('-webkit-background-clip') || st.getPropertyValue('background-clip'); } catch (e3) {}
+        if (bc && /\btext\b/.test(bc)) return;
+        const sel = rule.selectorText;
+        if (!sel || sel.indexOf('::') >= 0 || sel.indexOf(':-webkit-') >= 0) return;
+        try { hiddenInkFrag.querySelector(sel); } catch (e4) { return; }
+        ink.push(sel);
+    }
+    // Before the next frame paints (a site <style> or stylesheet load).
+    function scheduleHiddenInk() {
+        if (hiddenInkFrame || !currentTheme) return;
+        hiddenInkFrame = requestAnimationFrame(() => { hiddenInkFrame = 0; safePass(syncHiddenInk); });
+    }
+    function syncHiddenInk() {
+        if (!currentTheme || !document.styleSheets) return;
+        const ink = [];
+        const deadline = performance.now() + HIDDEN_INK_BUDGET_MS;
+        let unfinished = false;
+        try {
+            const sheets = document.styleSheets;
+            for (let i = 0; i < sheets.length; i++) {
+                const sheet = sheets[i];
+                const owner = sheet.ownerNode;
+                if (owner && owner.id && owner.id.indexOf('aura-') === 0) continue;
+                let rules;
+                try { rules = sheet.cssRules; } catch (e) { continue; }
+                if (!rules) continue;
+                // Incremental per sheet (`len`: rules read so far): CSS-in-
+                // JS sheets grow by insertRule (no mutation); only the new
+                // rules are read.
+                const len = rules.length;
+                let prev = hiddenInkSheetScans.get(sheet);
+                if (!prev || len < prev.len) {
+                    prev = { len: 0, ink: [] };
+                    const text = owner && owner.localName === 'style' ? owner.textContent : '';
+                    if (text && !HIDDEN_INK_TEXT_RE.test(text)) prev.len = len;
+                    hiddenInkSheetScans.set(sheet, prev);
+                }
+                if (len > prev.len) {
+                    if (performance.now() >= deadline) { unfinished = true; continue; }
+                    let k = prev.len;
+                    for (; k < len; k++) {
+                        try { if (rules[k]) collectHiddenInkRule(rules[k], prev.ink); } catch (e) {}
+                        if ((k & 63) === 63 && performance.now() >= deadline) { k++; break; }
+                    }
+                    prev.len = k;
+                    if (k < len) unfinished = true;
+                }
+                for (let k = 0; k < prev.ink.length; k++) ink.push(prev.ink[k]);
+            }
+        } catch (e) {}
+        if (unfinished) scheduleHiddenInk();
+        const css = ink.length
+            ? ':is(' + ink.join(',') + ')' + HIDDEN_INK_NOT + ':not(#aura-ink-a):not(#aura-ink-b) { color: transparent !important; -webkit-text-fill-color: transparent !important; }'
+            : '';
+        if (css === hiddenInkCss && (!css || (hiddenInkStyleEl && hiddenInkStyleEl.isConnected))) return;
+        hiddenInkCss = css;
+        if (!hiddenInkStyleEl) {
+            hiddenInkStyleEl = document.createElement('style');
+            hiddenInkStyleEl.id = 'aura-hidden-ink';
+        }
+        hiddenInkStyleEl.textContent = css;
+        if (css && !hiddenInkStyleEl.isConnected) (document.head || document.documentElement).appendChild(hiddenInkStyleEl);
+    }
+    function removeHiddenInk() {
+        hiddenInkCss = '';
+        if (hiddenInkStyleEl) hiddenInkStyleEl.remove();
+    }
+
     // Position-agnostic counterpart to the isLikelyNavDrawer transition gate
     // in visitOverlayModalWalk, for menus that expand IN PLACE (display:none
     // -> block, height:0 -> auto) rather than as a position:fixed/sticky
@@ -4291,6 +4562,12 @@
                     }
                 }
             },
+            // Fixed and sticky layers at the screen's top and bottom edges
+            // (Session 22, SEE-1): Apple Music's frosted mini-player was
+            // decided by the walk, 13 s after load, and stayed see-through
+            // until then. After the grid, whose hit tests already paid the
+            // page's layout (first, it paid it again: NFL 0.5-0.65 s at 4x).
+            () => decideEdgeLayers(),
             {
                 items: elements,
                 visit(el) {
@@ -4335,6 +4612,23 @@
                     // recalc, paid only where text was fixed).
                 },
             }],
+            // P-2 (Session 22): the first screen's buttons and icons with
+            // its text. On heavy pages the full pass runs 9-15 s or never
+            // reaches its button and icon steps (CNN's ☰ still #0c0c0c at
+            // 20 s, SWP-2; Amazon's "Sign in securely" in the link blue on
+            // its yellow fill, SWP-5). The walk decides them again later.
+            () => {
+                const buttons = [], states = [], icons = [];
+                for (const el of onScreen) {
+                    safeVisit(e => visitControlElement(e, buttons, states, null), el);
+                    visitIconCandidate(el, icons);
+                }
+                const steps = [];
+                if (buttons.length) steps.push(() => settleButtons(buttons));
+                if (states.length) steps.push(() => settleStateControls(states));
+                if (icons.length) steps.push(() => settleIcons(icons));
+                return steps;
+            },
             () => { if (parsed) firstScreenReadable = true; },
         ];
     }
@@ -4446,7 +4740,7 @@
         // In a heavy page's frame (runHeavyRecords) every batch takes the
         // budgeted path below, on screen first: deciding a small batch in
         // full there made the frame itself long (Airbnb's flick at 4x CPU).
-        if (els.length <= FAST_CONTRAST_MAX_ELEMENTS && !inHeavyFrame) {
+        if (els.length <= FAST_CONTRAST_MAX_ELEMENTS && (!inHeavyFrame || heavyFrameIdle)) {
             // The text is decided here in full, as before; the light-surface
             // step within the budget, which starts after the first read has
             // laid out the new nodes (that read alone used the budget up on
@@ -4479,7 +4773,7 @@
         const els = addedBigBatch.filter(el => el.isConnected && !seen.has(el) && seen.add(el));
         addedBigBatch = [];
         if (!els.length || !currentTheme || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
-        const split = H.splitAddedByViewport(els, el => el.getBoundingClientRect(), window.innerHeight || 800, ADDED_CONTRAST_NEAR_VH, hasOwnText);
+        const split = H.splitAddedByViewport(els, el => el.getBoundingClientRect(), layoutViewport().vh || 800, ADDED_CONTRAST_NEAR_VH, hasOwnText);
         // SCR-2 (Session 20): what lands on the screen is decided first, in
         // this frame, scrolling or not: Amazon appends its next results at
         // the end of the page after the scroll has stopped, and the near
@@ -4874,7 +5168,21 @@
     // only when its own classes or state change (Amazon flips classes near
     // its sticky bars all the time).
     const fixedRevealDecided = new WeakMap();
+    // Its key: the probe key, and whether it's hidden (Session 22: Zoom's
+    // drawer opens by aria-hidden alone; decided once while closed, it
+    // waited for a pass, see-through under the menu for up to 2 s).
+    function revealKey(el) {
+        let key = probeKey(el);
+        try {
+            const ah = el.getAttribute('aria-hidden');
+            if (ah !== null) key += '|aria-hidden=' + ah;
+            if (el.hasAttribute('hidden')) key += '|hidden';
+        } catch (e) {}
+        return key;
+    }
     const STACKED_HOST_DEPTH = 3;
+    const FAST_FIXED_STARTS_MAX = 256;
+    const FIXED_UP_DEPTH = 12;
     function stackedLayerHost(el, seen) {
         for (let n = el && el.parentElement, d = 0; n && d < STACKED_HOST_DEPTH; n = n.parentElement, d++) {
             if (n === document.body || n === document.documentElement || seen.has(n)) return null;
@@ -4883,7 +5191,11 @@
             try { cs = getComputedStyle(n); } catch (e) { return null; }
             if (cs.position === 'fixed' || cs.position === 'sticky') return null;
             if (cs.position !== 'absolute') continue;
-            if (!(parseInt(cs.zIndex, 10) > 0)) return null;
+            if (!(parseInt(cs.zIndex, 10) > 0)) {
+                let r = null;
+                try { r = n.getBoundingClientRect(); } catch (e) {}
+                if (!r || !isHungStackedSheet(n, cs, r)) return null;
+            }
             // Decided this pass with other children: its new one is judged.
             const entry = layerRoots.get(n);
             if (entry) entry.pass = 0;
@@ -4891,16 +5203,39 @@
         }
         return null;
     }
+    // A layer still opening (Session 22: Archive.org's ☰ menu, in the
+    // frame its class changes, is a 0 px clip box with the panel 220 px
+    // above it, sliding down; HuffPost's toaster slides up from below the
+    // screen for 1.2 s) is decided again when its transitions end. Twice
+    // at most per box: a carousel's slides animate forever.
+    const REVEAL_ANIM_RECHECKS = 2;
+    const revealAnimWaits = new WeakMap();
+    function recheckAfterAnimations(el) {
+        const n = revealAnimWaits.get(el) || 0;
+        if (n < 0 || n >= REVEAL_ANIM_RECHECKS || typeof el.getAnimations !== 'function') return;
+        let anims;
+        try { anims = el.getAnimations({ subtree: true }); } catch (e) { return; }
+        anims = anims.filter(a => a.playState === 'running' && !(a.effect && a.effect.getTiming().iterations === Infinity));
+        if (!anims.length) return;
+        revealAnimWaits.set(el, -1);
+        Promise.all(anims.map(a => a.finished.catch(() => {}))).then(() => requestAnimationFrame(() => {
+            revealAnimWaits.set(el, n + 1);
+            if (!el.isConnected || !currentTheme) return;
+            const entry = layerRoots.get(el);
+            if (entry) entry.pass = 0;
+            safePass(() => { decideFoundLayer(el); discardOwnMutationRecords(); });
+        }));
+    }
     function settleRevealedFixedLayers(records) {
         if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
-        for (let r = 0; r < records.length && fixedRevealStarts.length < FAST_FIXED_SCAN_MAX; r++) {
+        for (let r = 0; r < records.length && fixedRevealStarts.length < FAST_FIXED_STARTS_MAX; r++) {
             const rec = records[r];
             if (rec.type === 'attributes') {
                 if (FAST_REVEAL_ATTRS[rec.attributeName] && rec.target.nodeType === 1 && !isOwnNode(rec.target)) fixedRevealStarts.push(rec.target);
                 continue;
             }
             if (rec.type !== 'childList') continue;
-            for (let n = 0; n < rec.addedNodes.length && fixedRevealStarts.length < FAST_FIXED_SCAN_MAX; n++) {
+            for (let n = 0; n < rec.addedNodes.length && fixedRevealStarts.length < FAST_FIXED_STARTS_MAX; n++) {
                 const node = rec.addedNodes[n];
                 if (node.nodeType === 1 && !isOwnNode(node)) fixedRevealStarts.push(node);
             }
@@ -4908,11 +5243,35 @@
         if (fixedRevealStarts.length && !fixedRevealFrame) fixedRevealFrame = requestAnimationFrame(() => safePass(decideRevealedFixedLayers));
     }
 
+    // Fixed and sticky layers at the screen's top and bottom edges (Session
+    // 22, SEE-1): each edge point's hit is followed up to its layer, which
+    // is decided by the layer rule. The first-screen steps' first step
+    // (a hit test forces layout: not in the observer's frames).
+    function decideEdgeLayers() {
+        if (!currentTheme || !H) return;
+        const { vh, vw } = passViewport();
+        const inset = Math.min(48, vh / 8);
+        const layers = new Set();
+        for (const y of [2, inset, vh - inset, vh - 2]) {
+            for (const fx of [0.1, 0.5, 0.9]) {
+                let el = null;
+                try { el = document.elementFromPoint(vw * fx, y); } catch (e) {}
+                for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+                    if (layers.has(el)) break;
+                    const pos = getComputedStyle(el).position;
+                    if (pos === 'fixed' || pos === 'sticky') { layers.add(el); break; }
+                }
+            }
+        }
+        layers.forEach(el => { if (!isOwnNode(el)) safeVisit(e => visitStickyElement(e, vh, vw, null), el); });
+    }
+
     function decideRevealedFixedLayers() {
         fixedRevealFrame = 0;
         const starts = fixedRevealStarts;
         fixedRevealStarts = [];
         if (!currentTheme || isUserTyping()) return;
+
         const seen = new Set();
         const found = [];
         // A box dropped into a stacked absolute layer that was there
@@ -4922,23 +5281,46 @@
             const host = stackedLayerHost(starts[i], seen);
             if (host) found.push(host);
         }
+        // Up from each start too (Session 22, TB-1 / SEE-1): content added
+        // into a fixed box nothing tracks yet (an anchor ad's frame filling
+        // its footer, a player swapped into its bar) decides that box.
+        const upSeen = new Set();
+        for (let i = 0; i < starts.length && i < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; i++) {
+            for (let n = starts[i].parentElement, d = 0; n && d < FIXED_UP_DEPTH && n !== document.body && n !== document.documentElement; n = n.parentElement, d++) {
+                if (upSeen.has(n) || layerRoots.has(n)) break;
+                upSeen.add(n);
+                let pos;
+                try { pos = getComputedStyle(n).position; } catch (e) { break; }
+                if (pos === 'fixed' || pos === 'sticky') {
+                    if (fixedRevealDecided.get(n) !== revealKey(n) && found.indexOf(n) < 0) found.push(n);
+                    break;
+                }
+            }
+        }
+        // Every start is read (Session 22: Apple Music swaps its player
+        // bar in with a few hundred hydration nodes; the scan's 32 ran out
+        // first); below them, FAST_FIXED_SCAN_MAX nodes more. In the frame,
+        // after its recalc, a position read is cheap.
         let level = starts;
-        for (let depth = 0; depth <= 2 && level.length && seen.size < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; depth++) {
+        let budget = starts.length + FAST_FIXED_SCAN_MAX;
+        for (let depth = 0; depth <= 2 && level.length && seen.size < budget && found.length < FAST_FIXED_MAX_ROOTS; depth++) {
             const next = [];
-            for (let i = 0; i < level.length && seen.size < FAST_FIXED_SCAN_MAX && found.length < FAST_FIXED_MAX_ROOTS; i++) {
+            for (let i = 0; i < level.length && seen.size < budget && found.length < FAST_FIXED_MAX_ROOTS; i++) {
                 const el = level[i];
                 if (seen.has(el) || !el.isConnected) continue;
                 seen.add(el);
                 if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) continue;
-                if (!layerRoots.has(el) && fixedRevealDecided.get(el) !== probeKey(el)) {
+                if (!layerRoots.has(el) && fixedRevealDecided.get(el) !== revealKey(el)) {
                     let cs;
                     try { cs = getComputedStyle(el); } catch (e) { continue; }
                     if (cs.position === 'fixed' || cs.position === 'sticky') found.push(el);
                     // A covering absolute sheet too (Session 16, LH-2).
-                    else if (cs.position === 'absolute' && cs.zIndex !== 'auto') {
+                    // Or one stacked by its header (Session 22, TIME, Archive.org).
+                    else if (cs.position === 'absolute') {
                         let r = null;
                         try { r = el.getBoundingClientRect(); } catch (e) {}
-                        if (r && isCoveringAbsoluteSheet(cs, r)) found.push(el);
+                        if (r && (isCoveringAbsoluteSheet(cs, r) || isHungStackedSheet(el, cs, r))) found.push(el);
+                        else if (r && r.height < POPOVER_MIN_HEIGHT) recheckAfterAnimations(el);
                     }
                 }
                 if (depth < 2) for (let k = 0; k < el.children.length; k++) next.push(el.children[k]);
@@ -4946,17 +5328,27 @@
             level = next;
         }
         if (!found.length) return;
-        const { vh, vw } = passViewport();
         for (let i = 0; i < found.length; i++) {
-            safeVisit(el => {
-                if (getComputedStyle(el).position !== 'absolute') { visitStickyElement(el, vh, vw); return; }
-                const pops = [];
-                visitPopoverElement(el, vh, vw, pops);
-                pops.forEach(decidePopover);
-            }, found[i]);
-            fixedRevealDecided.set(found[i], probeKey(found[i]));
+            decideFoundLayer(found[i]);
+            recheckAfterAnimations(found[i]);
         }
         discardOwnMutationRecords();
+    }
+
+    function decideFoundLayer(el) {
+        const { vh, vw } = passViewport();
+        safeVisit(el => {
+            const pos = getComputedStyle(el).position;
+            // A fixed card (Session 22, HuffPost's campaign toaster, shown
+            // by a class) is the overlay walk's, which only passes ran: it
+            // slid in stripped and was painted 2.7 s later.
+            if (pos === 'fixed' && isLikelyModalCardCached(el, null, vh, vw)) { visitOverlayModalWalk(el, vh, vw, new Set(), null); return; }
+            if (pos !== 'absolute') { visitStickyElement(el, vh, vw); return; }
+            const pops = [];
+            visitPopoverElement(el, vh, vw, pops);
+            pops.forEach(decidePopover);
+        }, el);
+        fixedRevealDecided.set(el, revealKey(el));
     }
 
     // C5b (Session 13): fades and masks that appear late are decided in the
@@ -5038,7 +5430,6 @@
             const ids = (field.getAttribute(a) || '').split(/\s+/).filter(Boolean);
             ids.forEach(id => { const t = document.getElementById(id); if (t) scopes.push(t); });
         });
-        if (!scopes.length) return;
         const cands = [];
         let scanned = 0;
         for (let s = 0; s < scopes.length && cands.length < FIELD_POPUP_MAX; s++) {
@@ -5055,6 +5446,13 @@
             }
             if (scanned >= FIELD_POPUP_SCAN_MAX) break;
         }
+        // The field's own bar, opened over the header (Session 22, Google
+        // News: its search <form>, absolute and white, is laid over the
+        // "News" logo when the field opens; stripped, the logo read
+        // through the typed text). It holds the field, so it isn't a
+        // popup above; laid over another element's text, it's a layer.
+        const bar = field.parentElement && field.parentElement.closest('form, [role="search"]');
+        if (bar && bar !== document.body && !fieldPopups.has(bar) && cands.length < FIELD_POPUP_MAX && laidOverOtherText(bar)) cands.push(bar);
         if (!cands.length) return;
         const paints = readAuthoredPaint(cands);
         for (let i = 0; i < cands.length; i++) {
@@ -5063,6 +5461,27 @@
             evaluateAuthoredLayer(cands[i], 'overlay', 'popover');
         }
         discardOwnMutationRecords();
+    }
+
+    const LAID_OVER_SCAN_MAX = 200;
+    function laidOverOtherText(el) {
+        let cs, r;
+        try { cs = getComputedStyle(el); r = el.getBoundingClientRect(); } catch (e) { return false; }
+        if ((cs.position !== 'absolute' && cs.position !== 'fixed') || r.width < 1 || r.height < 1) return false;
+        const scope = el.offsetParent || el.parentElement;
+        if (!scope) return false;
+        const all = scope.getElementsByTagName('*');
+        for (let i = 0; i < all.length && i < LAID_OVER_SCAN_MAX; i++) {
+            const n = all[i];
+            if (el.contains(n) || n.contains(el)) continue;
+            let own = false;
+            for (let c = n.firstChild; c && !own; c = c.nextSibling) own = c.nodeType === 3 && c.data.trim() !== '';
+            if (!own) continue;
+            let t;
+            try { t = n.getBoundingClientRect(); } catch (e) { continue; }
+            if (t.width && t.height && t.left < r.right && t.right > r.left && t.top < r.bottom && t.bottom > r.top) return true;
+        }
+        return false;
     }
 
     // C9 icon contrast (Session 17; SW-3's navy X, RMP-3's close X and
@@ -5502,6 +5921,28 @@
         return false;
     }
 
+    // FAN-1 (Session 22): copies of a caption count as stacked only when
+    // they're drawn in the same place. Fandom's community bar holds the
+    // wiki's name twice on separate lines ("Minecraft Wiki" / "MINECRAFT
+    // WIKI"); both were skipped and kept the site's dark purple on the
+    // themed bar.
+    const CONTROL_TEXT_SELECTOR = 'button, a, label, [role="button"], [role="tab"], [role="option"], [role="radio"]';
+    function overlapsSameTextSibling(el, rect) {
+        const text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+        const kids = el.parentElement ? el.parentElement.children : [];
+        for (let i = 0; i < kids.length; i++) {
+            const k = kids[i];
+            if (k === el || String(k.textContent || '').replace(/\s+/g, ' ').trim() !== text) continue;
+            let r;
+            try { r = k.getBoundingClientRect(); } catch (e) { continue; }
+            if (r.width < 1 || r.height < 1) continue;
+            const ix = Math.min(r.right, rect.right) - Math.max(r.left, rect.left);
+            const iy = Math.min(r.bottom, rect.bottom) - Math.max(r.top, rect.top);
+            if (ix > 2 && iy > 2) return true;
+        }
+        return false;
+    }
+
     function contrastDecision(el, effectiveBgCache, dupCache) {
         if (!el || el.nodeType !== 1 || !H || !H.hasPoorContrast || !currentTheme) return null;
         if (isActiveSplitTheme(currentTheme)) return null;
@@ -5580,6 +6021,9 @@
             height: rect.height,
         })) return null;
         const fg = H.parseCssRgb(style.color);
+        // SM-1 (Session 22): text the site keeps invisible stays so: an
+        // inline color here would outrank the #aura-hidden-ink rule.
+        if (fg && fg.a < 0.05) return null;
         const bgParsed = H.effectiveBackground
             ? H.effectiveBackground(el, getComputedStyle, currentTheme.background, effectiveBgCache)
             : (H.parseHexColor && H.parseHexColor(currentTheme.background));
@@ -5589,9 +6033,19 @@
         // (Amazon's #CC0C39 "Limited time deal", its white fill stripped,
         // 3.1:1 on a navy theme) is lifted too, its hue kept. Plain text
         // only, as below.
-        const statusLift = !H.hasPoorContrast(fg, bgParsed, 3.0) && H.statusTextColor
+        let statusLift = !H.hasPoorContrast(fg, bgParsed, 3.0) && H.statusTextColor
             && H.hasPoorContrast(fg, bgParsed, 4.5) && isStatusPlainText(el, tag, style)
             ? H.statusTextColor(fg, bgParsed) : null;
+        // SWP-6 (Session 22): a control's muted gray label on the theme
+        // background (its own surface stripped) is held to 4.5:1, as the
+        // C12 control-text check does: the site's gray, 5:1 on its white,
+        // read 3.2-3.3:1 on dark (Airbnb, CNN). Lifted with its hue kept
+        // (a brand hue too: Airbnb's selected tab red).
+        if (!statusLift && H.mutedTextLift && themeBgParsed && !H.hasPoorContrast(fg, bgParsed, 3.0)
+            && bgParsed.r === themeBgParsed.r && bgParsed.g === themeBgParsed.g && bgParsed.b === themeBgParsed.b
+            && el.closest && el.closest(CONTROL_TEXT_SELECTOR)) {
+            statusLift = H.mutedTextLift(fg, bgParsed, 4.5, true);
+        }
         if (!statusLift && !H.hasPoorContrast(fg, bgParsed, 3.0)) {
             // Dark text that reads on a fill still fading to the theme
             // (Urban Plates' white store cards) is unreadable once the
@@ -5611,7 +6065,7 @@
         // Last, for the few elements with poor contrast: it reads the
         // element's and its siblings' text (Session 8c: it ran first, for
         // every element, <head> and <body> included).
-        if (H.isStackedDuplicateLabel && H.isStackedDuplicateLabel(el, dupCache || duplicateLabelCache) && !hasScreenReaderTwin(el)) return null;
+        if (H.isStackedDuplicateLabel && H.isStackedDuplicateLabel(el, dupCache || duplicateLabelCache) && !hasScreenReaderTwin(el) && overlapsSameTextSibling(el, rect)) return null;
         const themeText = currentTheme.text || '#ffffff';
         const themeLink = themeLinkColor(currentTheme);
         const isLink = tag === 'A' || (el.closest && el.closest('a'));
@@ -6869,6 +7323,7 @@
     function visitMeaningCandidate(el, out) {
         if (out.length < MEANING_COLLECT_MAX && meaningCandidate(el)) out.push(el);
     }
+    const MEANING_STEP_CHUNK = 40;
     function nearestScreenFirst(els, max) {
         if (els.length <= max) return els;
         const vh = passViewport().vh || 1;
@@ -8661,8 +9116,53 @@
     let heavyRecords = [];
     let heavyFrame = 0;
     let inHeavyFrame = false;
+    let heavyFrameIdle = false;
+    // SEE-1 (Session 22): elements added inside a tracked layer root (a
+    // fixed bar, an open sheet) are decided with that root in this frame.
+    // Apple Music inserts its frosted mini-player into the fixed player bar
+    // ~4 s after load: the root was decided without it, and the recheck
+    // waited for the next pass, which on a heavy page starts when the
+    // current one ends (13 s later), so the player stayed see-through. A
+    // root rechecked in the last 250 ms waits for the pass, as before
+    // (a ticker in a sticky header mutates every frame).
+    const ADDED_LAYER_MAX = 4;
+    const ADDED_LAYER_GAP_MS = 250;
+    const addedLayerAt = new WeakMap();
+    function settleAddedInLayers(records) {
+        if (!layerRoots.size) return;
+        const roots = new Set();
+        for (let i = 0; i < records.length && roots.size < ADDED_LAYER_MAX; i++) {
+            const rec = records[i];
+            if (rec.type !== 'childList' || !rec.addedNodes.length) continue;
+            let el = false;
+            for (let k = 0; k < rec.addedNodes.length && !el; k++) el = rec.addedNodes[k].nodeType === 1 && !isOwnNode(rec.addedNodes[k]);
+            if (!el) continue;
+            for (let node = rec.target, d = 0; node && d < 40; d++, node = node.parentNode || node.host) {
+                if (layerRoots.has(node)) { roots.add(node); break; }
+            }
+        }
+        if (!roots.size) return;
+        const now = performance.now();
+        const due = [];
+        const maxH = passViewport().vh / 2;
+        roots.forEach(r => {
+            if (now - (addedLayerAt.get(r) || -1e9) < ADDED_LAYER_GAP_MS) { pendingLayerRecheck.add(r); return; }
+            // Bars only: a sheet's inserts go through the added-node paths,
+            // and re-probing a page-sized fixed shell cost 130 ms (NFL).
+            let h = 0;
+            try { h = r.getBoundingClientRect().height; } catch (e) {}
+            if (h > maxH) { pendingLayerRecheck.add(r); return; }
+            addedLayerAt.set(r, now);
+            const entry = layerRoots.get(r);
+            if (entry) entry.pass = -1;
+            due.push(r);
+        });
+        if (due.length) recheckLayerRoots(due);
+    }
+
     function runFastPaths(records) {
         const t0 = performance.now();
+        safePass(() => settleAddedInLayers(records));
         safePass(() => contrastAddedNodes(records));
         safePass(() => settleAddedButtons(records));
         safePass(() => settleRevealedLayers(records));
@@ -8670,13 +9170,26 @@
         const t1 = performance.now();
         if (t1 - t0 > HEAVY_CALLBACK_MS) heavyCallbacksUntil = t1 + HEAVY_CALLBACK_HOLD_MS;
     }
+    // AMZ-10 (Session 22): the records are kept in their callbacks' groups.
+    // While the page isn't scrolling, each group is decided as its callback
+    // would have been on a light page: a small batch in full (S20 did that
+    // in the callback). Merged into one batch, 16 cards Amazon renders one
+    // by one became one big batch, decided on screen first with the rest
+    // queued behind the pass, and a scroll into them showed the site's
+    // dark text (S20 24-27 low element-frames over a 14-frame scroll into
+    // them at 4x, S21 102-144). While scrolling, every batch takes the
+    // budgeted path, on screen first (Airbnb's flick, S21).
     function runHeavyRecords() {
         heavyFrame = 0;
-        const records = heavyRecords;
+        const groups = heavyRecords;
         heavyRecords = [];
-        if (!currentTheme || !records.length) return;
+        if (!currentTheme || !groups.length) return;
         inHeavyFrame = true;
-        try { runFastPaths(records); } finally { inHeavyFrame = false; }
+        heavyFrameIdle = !isUserScrolling();
+        try {
+            if (heavyFrameIdle) for (let i = 0; i < groups.length; i++) runFastPaths(groups[i]);
+            else runFastPaths([].concat.apply([], groups));
+        } finally { inHeavyFrame = false; heavyFrameIdle = false; }
     }
     function watchParseEnd(gen) {
         parsePassGen = gen;
@@ -8700,6 +9213,7 @@
         ignoreMutations = true;
         safePass(() => promoteEngineStylesheet());
         safePass(() => syncRootSurfaces());
+        safePass(() => syncHiddenInk());
 
         // Collected once and shared across every step below (previously each
         // of the 7 full-element walks re-queried `root.querySelectorAll('*')`
@@ -8869,13 +9383,22 @@
             () => settleBackgroundImages(bgImageCandidates),
             // After every fill step, before contrast: text inside a
             // meaning fill is decided against it.
+            // P-3 (Session 22): in chunks, one step each (Reddit's step was
+            // one 456 ms task at 4x). A decision is cached per component,
+            // state and fill (meaningStateDecisions) and each chunk brings
+            // its elements' peers, so chunks decide alike.
             () => {
                 const chosen = nearestScreenFirst(meaningCandidates, MEANING_PASS_MAX);
                 if (chosen.length < meaningCandidates.length) {
                     const taken = new Set(chosen);
                     meaningCandidates.forEach(el => { if (!taken.has(el) && meaningLeft.size < MEANING_COLLECT_MAX) meaningLeft.add(el); });
                 }
-                settleMeaningFills(chosen);
+                const chunks = [];
+                for (let i = 0; i < chosen.length; i += MEANING_STEP_CHUNK) {
+                    const part = chosen.slice(i, i + MEANING_STEP_CHUNK);
+                    chunks.push(() => { settleMeaningFills(part); });
+                }
+                return chunks;
             },
             // Last: nested roots are expanded as the steps above run.
             // In chunks, one step each, so a page of nested comments
@@ -9193,6 +9716,7 @@
         const styleEl = document.getElementById('aura-core-engine');
         if (styleEl) styleEl.remove();
         clearRootTokens();
+        removeHiddenInk();
         meaningLeft.clear();
         // Belt-and-suspenders: clear any orphan split node
         const orphanSplit = document.getElementById(SPLIT_LAYER_ID);
@@ -9401,6 +9925,10 @@
                         }
                     }
                 }
+                // A layer the component opens (Session 22, Archive.org's ☰
+                // menu: a class change in its shadow root) is decided in
+                // the frame, as in the document; the pass never came.
+                safePass(() => settleRevealedFixedLayers(records));
                 if (shadow.querySelector(':scope > style[data-aura-shadow]')) return;
                 const style = document.createElement('style');
                 style.setAttribute('data-aura-shadow', 'true');
@@ -10059,7 +10587,8 @@
                     DBG?.mutations(mutationsList);
                     if (layerPaints.size) repairRewrittenLayerPaints(mutationsList);
                     if (performance.now() < heavyCallbacksUntil) {
-                        for (let i = 0; i < mutationsList.length; i++) heavyRecords.push(mutationsList[i]);
+                        // One group per callback (AMZ-10): see runHeavyRecords.
+                        heavyRecords.push(mutationsList);
                         if (!heavyFrame) heavyFrame = requestAnimationFrame(runHeavyRecords);
                     } else {
                         runFastPaths(mutationsList);
@@ -10068,6 +10597,14 @@
                     safePass(() => settleFieldTypingPopups(mutationsList));
                     safePass(() => settleMeaningChanges(mutationsList));
                     if (mutationsList.some(r => r.type === 'childList' && r.addedNodes.length)) scheduleBackstop();
+                    // SM-1: a <style> the site adds (parsed on insert) is
+                    // read in the frame that first paints with it.
+                    for (let i = 0; i < mutationsList.length; i++) {
+                        const add = mutationsList[i].addedNodes;
+                        let sheetAdded = false;
+                        for (let k = 0; add && k < add.length && !sheetAdded; k++) sheetAdded = add[k].localName === 'style';
+                        if (sheetAdded) { scheduleHiddenInk(); break; }
+                    }
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);
                         // A component added with its shadow root attached,
@@ -10099,6 +10636,13 @@
                     // current dot, a pressed chip (meaning fills, Session 17).
                     attributeFilter: ['style', 'class', 'hidden', 'open', 'aria-expanded', 'aria-hidden', 'data-state', 'aria-checked', 'aria-selected', 'aria-current', 'aria-pressed'],
                 });
+                // SM-1: a stylesheet <link> is read in the frame after its
+                // load event, before it paints (load doesn't bubble; the
+                // capture phase still reaches here).
+                document.addEventListener('load', e => {
+                    const t = e.target;
+                    if (currentTheme && t && t.localName === 'link') scheduleHiddenInk();
+                }, true);
                 // A site script that rewrites its theme-color meta after
                 // Aura synced it (a color-mode script resolving "auto")
                 // left the site's color in Safari's tint until an

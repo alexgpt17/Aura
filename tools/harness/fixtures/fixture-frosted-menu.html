@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frosted menu fixture</title>
+<!--
+  SEE-1 (Session 22), from music.apple.com/us/new read live (Dec 18,
+  iPhone 15 Pro profile, dark). nav.navigation is fixed, 52 px tall,
+  overflow hidden, rgba(38, 38, 40, .6) behind `backdrop-filter:
+  saturate(2.2) blur(16px)`; the ☰ expands it to the full screen with
+  its items' text drawn straight on it. Aura's sheet removed the blur
+  and, once open, the overlay rule read the covering frosted panel as a
+  backdrop and kept its 60 % dim: the items sat over the page's text
+  (IMG_0978). The fixed player bar is transparent; ~7 s after load the
+  site swaps in a new bar holding the frosted mini-player, in a batch
+  with a few hundred other nodes (hydration). It stayed see-through for
+  the rest of the 13 s pass. Here: the swap at 2 s with 240 nodes, the
+  menu opened at 3.5 s.
+  A layer is see-through when its fill is under 0.9 alpha with no blur
+  (the site's own 0.6 is frosted, so theming off passes).
+  Checks: frames of the open menu see-through (first 10 after the tap,
+  and settled), frames of the new mini-player see-through (first 6 after
+  the swap, and settled).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #1d1d1f; font: 17px -apple-system, Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1f1f1f; color: rgba(255,255,255,.92); } }
+  .navigation { position: fixed; top: 0; left: 0; width: 100%; height: 52px; overflow: hidden; z-index: 9901; display: flex; flex-direction: column;
+    background: rgba(38, 38, 40, .6); -webkit-backdrop-filter: saturate(2.2) blur(16px); backdrop-filter: saturate(2.2) blur(16px); color: rgba(255,255,255,.92); }
+  .navigation.is-expanded { height: 100%; }
+  .navigation__header { height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+  .menuicon { width: 36px; height: 36px; border: 0; background: transparent; color: inherit; font-size: 22px; }
+  .navigation-items__list { list-style: none; margin: 0; padding: 8px 16px; }
+  .navigation-item__label { display: block; padding: 12px 8px; font-size: 20px; }
+  main { padding: 64px 20px 120px; }
+  main h1 { font-size: 34px; margin: 12px 0; }
+  .card { margin: 16px 0; font-size: 22px; line-height: 28px; }
+  .player-bar { position: fixed; bottom: 0; left: 0; width: 100%; height: 61px; padding-inline: 12px; box-sizing: border-box; z-index: 9900; }
+  .mini-player-inner { position: relative; height: 52px; border-radius: 1000px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+    background: rgba(38, 38, 40, .6); -webkit-backdrop-filter: saturate(2.2) blur(16px); backdrop-filter: saturate(2.2) blur(16px); }
+  .art { width: 40px; height: 40px; border-radius: 6px; background: #555; }
+</style>
+</head>
+<body>
+<div class="app-container">
+<nav class="navigation" id="nav">
+  <div class="navigation__header"><button class="menuicon" id="menu" aria-controls="navigation" aria-label="Open navigation" aria-expanded="false">&#9776;</button><b>Music</b><span>Sign In</span></div>
+  <div class="navigation__content" id="navigation" aria-hidden="true">
+    <ul class="navigation-items__list">
+      <li><span class="navigation-item__label">Search</span></li>
+      <li><span class="navigation-item__label">Home</span></li>
+      <li><span class="navigation-item__label">New</span></li>
+      <li><span class="navigation-item__label">Radio</span></li>
+      <li><span class="navigation-item__label">Open in Music</span></li>
+    </ul>
+  </div>
+</nav>
+<main id="main">
+  <h1>New</h1>
+  <div class="card">THE TENNESSEE KID<br>How JT pushed pop’s limits, as seen in Apple TV’s TIMBERLAKE.</div>
+  <div class="card">Nonstop Holiday Hits: Tune In</div>
+  <div class="card">Radio: Apple Music Hits, Tune In</div>
+  <div class="card">Best New Songs, updated every Friday.</div>
+  <div class="card">Everyone’s Talking About: the albums of the week.</div>
+  <div class="card">Coming Soon: pre-add the albums you love.</div>
+</main>
+<div class="player-bar" id="pb"><div class="mini-player is-empty"></div></div>
+</div>
+<script>
+(function () {
+  function fill(el) {
+    var cs = getComputedStyle(el);
+    var c = cs.backgroundColor;
+    var m = c.match(/[\d.]+/g);
+    var a = 0;
+    if (/^rgba?\(/.test(c)) a = m.length > 3 ? parseFloat(m[3]) : 1;
+    var sl = /\/\s*([\d.]+)\s*\)$/.exec(c);
+    if (/^color\(/.test(c)) a = sl ? parseFloat(sl[1]) : 1;
+    var blur = (cs.webkitBackdropFilter || cs.backdropFilter || 'none') !== 'none';
+    return { a: a, blur: blur };
+  }
+  function seeThrough(el) { var f = fill(el); return !f.blur && f.a < 0.9; }
+  var S = window.__fm = { menuFrames: 0, menuBad: 0, playerFrames: 0, playerBad: 0,
+    menuNow: function () { return seeThrough(document.getElementById('nav')) ? 1 : 0; },
+    playerNow: function () { var p = document.querySelector('.mini-player-inner'); return !p ? 99 : (seeThrough(p) ? 1 : 0); } };
+  // The swap: a new bar with the frosted player, and a hydration batch.
+  setTimeout(function () {
+    var old = document.getElementById('pb');
+    var pb = document.createElement('div');
+    pb.className = 'player-bar player-bar--mini-player';
+    pb.setAttribute('aria-label', 'Music controls');
+    pb.innerHTML = '<div class="mini-player is-empty"><div class="mini-player-inner"><div class="art"></div><span>&#9654;</span><span>&#9193;</span></div></div>';
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < 240; i++) { var d = document.createElement('div'); d.className = 'card'; d.textContent = 'Hydrated row ' + i; frag.appendChild(d); }
+    document.getElementById('main').appendChild(frag);
+    old.parentNode.replaceChild(pb, old);
+    queueMicrotask(function () {
+      requestAnimationFrame(function tick() {
+        S.playerFrames++;
+        if (S.playerNow()) S.playerBad++;
+        if (S.playerFrames < 6) requestAnimationFrame(tick);
+      });
+    });
+  }, 2000);
+  document.getElementById('menu').addEventListener('click', function () {
+    var nav = document.getElementById('nav');
+    nav.classList.add('is-expanded');
+    this.setAttribute('aria-expanded', 'true');
+    document.getElementById('navigation').setAttribute('aria-hidden', 'false');
+    queueMicrotask(function () {
+      requestAnimationFrame(function tick() {
+        S.menuFrames++;
+        if (S.menuNow()) S.menuBad++;
+        if (S.menuFrames < 10) requestAnimationFrame(tick);
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

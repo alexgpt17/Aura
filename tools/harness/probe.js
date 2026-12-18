@@ -292,7 +292,7 @@
     var curPass = null;
     window.AuraDebug = !isTop ? { enabled: false } : {
         enabled: true,
-        registerEngine: function (opts) { AH.sets = (opts && opts.sets) || null; },
+        registerEngine: function (opts) { AH.sets = (opts && opts.sets) || null; AH.explain = (opts && opts.explain) || null; },
         storageResolved: function () { if (AH.marks.storageResolved == null) AH.marks.storageResolved = now(); },
         cssApplied: function () { if (AH.marks.cssApplied == null) AH.marks.cssApplied = now(); },
         passStart: function (root) {

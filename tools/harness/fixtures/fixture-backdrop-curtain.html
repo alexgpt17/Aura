@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backdrop curtain fixture</title>
+<!--
+  Session 22 final sweep, two layers Aura left see-through (theming off
+  clean), each from the live markup:
+  - Stanford's pull quote: a full-screen panel the page's script makes
+    fixed while its gap is on screen, under an earlier z-index 10 sibling
+    holding the page's opaque sections and a screen-tall gap. The sections
+    slide over the quote; stripped, the quote showed through the cards.
+  - Zoom's ☰ drawer: fixed, three levels inside the fixed header, shown by
+    aria-hidden alone (0 px tall and hidden when closed; visibility and
+    opacity fade, 0.2 s). The site sets
+    aria-hidden="true" again on its menus at init, so the drawer was
+    decided once closed; the open didn't change its key and it waited for
+    a pass, see-through under the menu for up to 2 s.
+  Checks: curtain sections over the fixed quote with no opaque fill under
+  their text; frames of the open drawer (opacity over 0.05) with no fill
+  (first 20).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #111; font: 17px -apple-system, Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { html, body { background: #121212; color: #eee; } }
+  main { padding-top: 72px; }
+  p { font-size: 20px; line-height: 26px; margin: 0 0 12px; }
+  .intro { padding: 16px; }
+  /* Zoom */
+  .z-head { position: fixed; top: 0; left: 0; right: 0; height: 72px; background: #fff; z-index: 500; }
+  .z-top { position: relative; z-index: 10; height: 72px; display: flex; align-items: center; padding: 0 16px; }
+  .z-drawer { position: fixed; top: 72px; left: 0; right: 0; height: 0; overflow: hidden; background: #fff; z-index: 20; padding: 0 16px; box-sizing: border-box; visibility: hidden; opacity: 0; transition: visibility .2s, opacity .2s; }
+  .z-drawer[aria-hidden="false"] { visibility: visible; opacity: 1; height: calc(100vh - 72px); overflow: auto; padding-top: 24px; }
+  .z-drawer button { display: block; width: 100%; text-align: left; font-size: 20px; padding: 10px 0; border: 0; background: transparent; color: inherit; }
+  /* Stanford */
+  .s-wrap { position: relative; }
+  .s-curtain { position: relative; z-index: 10; }
+  .s-block { background: #fff; padding: 16px; }
+  @media (prefers-color-scheme: dark) { .s-block { background: #121212; } }
+  .s-card { border: 1px solid #ccc; border-radius: 12px; padding: 16px; margin: 0 0 16px; }
+  .s-gap { height: 100vh; }
+  .s-quote { background: #fff; height: 100vh; display: flex; align-items: center; padding: 0 24px; box-sizing: border-box; }
+  .s-quote.is-fixed { position: fixed; top: 0; left: 0; right: 0; }
+  .s-quote blockquote { margin: 0; font: 32px/44px Georgia, serif; text-align: center; }
+</style>
+</head>
+<body>
+<header class="z-head" id="zHead"><div class="z-top"><div class="z-header"><button id="zBurger" aria-label="Open menu" aria-expanded="false">&#9776;</button><b style="margin-left:12px">zoom</b>
+  <div class="z-drawer" id="zDrawer" aria-hidden="true"><nav><ul style="list-style:none;margin:0;padding:0"><li><button>Products</button></li><li><button>Solutions</button></li><li><button>Resources</button></li><li><button>Plans &amp; Pricing</button></li></ul></nav></div>
+</div></div></header>
+<main>
+  <div class="intro">
+    <p>Since the start of the season the league has added new rules for replay review and clock management.</p>
+    <p>Readers asked how the changes affect late-game situations, so we put together a short guide.</p>
+  </div>
+  <div class="s-wrap" id="sWrap">
+    <div class="s-curtain" id="sCurtain">
+      <div class="s-block" id="sBlock">
+        <div class="s-card"><b>News</b><p>New undergraduate minor launches this fall</p><time>Sep 30, 2026</time></div>
+        <div class="s-card"><b>Research</b><p>Researchers map the coastline's changing shape</p><time>Oct 2, 2026</time></div>
+        <div class="s-card"><b>Campus</b><p>A new exhibit opens in the arts district</p><time>Oct 5, 2026</time></div>
+        <div class="s-card"><b>Health</b><p>Study links sleep patterns to memory</p><time>Oct 7, 2026</time></div>
+        <div class="s-card"><b>Science</b><p>Telescope team shares its first images</p><time>Oct 9, 2026</time></div>
+        <div class="s-card"><b>Sports</b><p>The team wins its third straight game</p><time>Oct 12, 2026</time></div>
+      </div>
+      <div class="s-gap"></div>
+    </div>
+    <div class="s-quote" id="sQuote"><blockquote>“Our culture of innovation is built on the idea that anything is possible.”</blockquote></div>
+  </div>
+  <div class="intro">
+    <p>Weather: a cold front moves through the region on Thursday, bringing rain and wind.</p>
+    <p>Business: markets closed higher after a volatile session driven by earnings reports.</p>
+  </div>
+</main>
+<script>
+(function () {
+  function alphaOf(c) {
+    const m = c && c.match(/[\d.]+/g);
+    if (!m) return 0;
+    if (/^color\(/.test(c)) { const sl = /\/\s*([\d.]+)\s*\)$/.exec(c); return sl ? parseFloat(sl[1]) : 1; }
+    return m.length > 3 ? parseFloat(m[3]) : 1;
+  }
+  function filled(el, stop) {
+    for (let n = el; n; n = n.parentElement) {
+      if (alphaOf(getComputedStyle(n).backgroundColor) >= 0.9) return true;
+      if (n === stop) break;
+    }
+    return false;
+  }
+  const S = window.__bc22 = { drawerFrames: 0, drawerBad: 0 };
+  // Stanford: the quote is fixed while the curtain's gap is on screen.
+  const quote = document.getElementById('sQuote');
+  const wrap = document.getElementById('sWrap');
+  function place() {
+    const w = wrap.getBoundingClientRect();
+    const gap = document.querySelector('.s-gap').getBoundingClientRect();
+    quote.classList.toggle('is-fixed', gap.top < innerHeight && w.bottom > innerHeight);
+  }
+  addEventListener('scroll', place, { passive: true });
+  place();
+  // Curtain cards over the fixed quote whose text has no fill under it.
+  S.curtainBad = function () {
+    if (!quote.classList.contains('is-fixed')) return -1;
+    let bad = 0;
+    document.querySelectorAll('#sBlock .s-card p').forEach(p => {
+      const r = p.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < innerHeight && !filled(p, document.getElementById('sCurtain'))) bad++;
+    });
+    return bad;
+  };
+  S.toCurtain = function () {
+    const b = document.getElementById('sBlock').getBoundingClientRect();
+    scrollBy(0, b.bottom - innerHeight * 0.6);
+  };
+  // Zoom: the site's init sets aria-hidden on its menus again.
+  setTimeout(function () { document.getElementById('zDrawer').setAttribute('aria-hidden', 'true'); }, 1200);
+  document.getElementById('zBurger').addEventListener('click', function () {
+    const d = document.getElementById('zDrawer');
+    this.setAttribute('aria-expanded', 'true');
+    d.setAttribute('aria-hidden', 'false');
+    document.getElementById('zHead').classList.add('is-open');
+    requestAnimationFrame(function tick() {
+      const cs = getComputedStyle(d);
+      if (parseFloat(cs.opacity) > 0.05) { S.drawerFrames++; if (alphaOf(cs.backgroundColor) < 0.9) S.drawerBad++; }
+      if (S.drawerFrames < 20) requestAnimationFrame(tick);
+    });
+  });
+})();
+</script>
+</body>
+</html>

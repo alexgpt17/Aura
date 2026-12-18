@@ -286,7 +286,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | 20 | Dec 15–16 ✓ | AMZ-9, AMZ-8, SCR-2, PERF-1 (see "Session 20 prompt"); committed `a954055`; phone check Dec 16 passed; new Load-7 (SEL-1, Type-4 also happen with theming off) |
 | 21 | Dec 16 ✓ | PERF-2 (3 fixes, committed `8426d3e` as Session 21a) and the site sweep (330 sites, 274 reached; 8 theming and 5 performance clusters ranked for S22). 10-site phone spot check after. |
 | — | Dec 17 ✓ | Phone check of S21: load, smoothness, typing and most spot-check sites passed; blockers SM-1 (smudged text) and SEE-1 (see-through menu); TB-1, AMZ-10, FAN-1, SOFI-1, NFL slower (see "Plan after the Dec 17 phone check") |
-| 22 | Dec 18–20 | Blockers to zero (smudged text, see-through layers) over the 330-site rerun, then TB-1, AMZ-10, smoothness (P-1 first), the remaining clusters; full A/B vs S21; phone check after (see "Session 22 prompt") |
+| 22 | Dec 17–18 ✓ | SM-1 and SEE-1 fixed in the engine; 333-site rerun: 0 Aura-caused text over text and see-through layers (every flag rerun with theming off). TB-1, AMZ-10, FAN-1, SWP-6, SWP-7, SOFI-1 (override); P-2, P-3 (P-1 dropped). Full fixture A/B vs S21: layout Δ 0, detectors not up. Phone check after (see TEST_SITES "Phone check after Session 22") |
 | 23 | Dec 21–22 | Release: full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
@@ -2252,6 +2252,80 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 - Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
 - Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
 
+### Session 22 (Dec 17–18): blockers SM-1 and SEE-1 to zero, TB-1, AMZ-10, smoothness, FAN-1, SOFI-1, SWP-6, SWP-7. Baseline `cd37144` (S21; worktree `../Aura-s21`)
+**Start:** the Dec 17 notes committed (`bb05abd`, docs only). `../Aura-s21` created at `cd37144`. Everything below is Playwright Chromium 1243, iPhone 15 Pro, dark scheme, P3, `AURA_HARNESS_SAFARI_CS`; WebKit still hangs at `newPage`.
+
+#### Blockers: causes and fixes
+| Finding | Cause (read on the live markup, theming on vs off) | Fix (general) | Before → after |
+|---|---|---|---|
+| **SM-1** smudged text (Apple Music cards, AMC filters; SWP-1) | A copy the site keeps invisible with a **transparent text color**: Apple Music's full-card `a.editorial-card__link` (`color: rgba(0,0,0,0)`), AMC's `<select class="text-transparent">` laid over its label. Aura's `a` / `select` / heading color rules (`!important`) made them visible. Opacity, clip and screen-reader twins were never the cause (Aura doesn't touch them). | The site's transparent-text rules are mirrored into one ID-boosted sheet (`#aura-hidden-ink`, from a CSSOM scan) that outranks Aura's text colors; the contrast step leaves transparent text alone. | Live: Apple Music and AMC 12 → 0 doubled texts each. Fixtures hidden-twin 2 → 0, select-label 5 → 0 |
+| **SEE-1** see-through menu (Apple Music ☰) | Aura's sheet removed `backdrop-filter` on layout tags, and the overlay rule read the open frosted panel (`rgba(38,38,40,.6)` behind `blur(16px)`) as a dimming backdrop, so it kept its 60 % alpha with nothing blurred. | `backdrop-filter` is kept; a covering frosted layer with its own text and no card of its own is painted opaque. Fixed bars at the screen edges and bars a site swaps in later are decided in the frame they appear. | Apple Music menu see-through on S21, 0 now. Fixture frosted-menu fails on S21, passes. **Also SWP-7:** Steam's layout Δ 3 → 0 (the frosted header stays the containing block of its fixed box) |
+| **SWP-1 / SEE-2** layers left see-through on other sites (first S22 sweep: 33 sites) | Different blind spots in the layer walk: `background: inherit` read as clear (Tumblr); the walk stopping at 0 px and `display: contents` wrappers (Kayak cookie card, HuffPost masthead); dropdowns stacked by their header (TIME, Archive.org in shadow DOM); layers still animating open in the reveal frame (Archive.org, HuffPost toaster); a fixed modal card left to the next pass (HuffPost, 2.7 s); a search bar opened over the logo (Google News). Final sweep: Zoom's drawer opened by `aria-hidden` alone (decided once while closed, so the open didn't change its reveal key), and Stanford's pull quote, a full-screen fixed backdrop under a z-index 10 sibling whose opaque sections were stripped. | One fix per blind spot, all in the layer engine (`readInheritedPaint`, walk through 0 px / contents wrappers, `isHungStackedSheet`, `recheckAfterAnimations`, the reveal frame runs the overlay walk on fixed cards, decide-at-focus for search bars, shadow-root watchers feed the reveal, the reveal key includes `hidden` / `aria-hidden`, positioned siblings stacked over a full-screen fixed backdrop keep their authored-opaque fills). | Fixtures stacked-layers (7 shapes) and backdrop-curtain (2) fail without the fixes and pass with them. Live: Zoom's drawer filled while its opacity is still 0 (4 of 4 runs), Stanford 0 of 6 runs flagged |
+
+**Detectors** (so the gate means something): text over text reads form controls (a `<select>`'s shown text isn't a text node) and ignores lines clipped by an overflow box (MSN's two-line clamped headlines keep a third, undrawn line); a new screenshot-pixel check (`tools/harness/seethrough.js`: shot A, shot B with everything outside the layers hidden through `adoptedStyleSheets`, shot A2 for stability; edges in A that B doesn't have, inside the layer's text boxes) counts see-through covering layers. Both catch Apple Music and AMC on S21 and pass with theming off.
+
+#### Other fixes
+- **TB-1:** Safari tints its toolbar from what's fixed at the screen edges. An anchor ad's transparent fixed footer left only the cross-origin ad frame there. The box around an edge ad now takes the theme fill; the ad frame is untouched. Only the phone shows the toolbar.
+- **AMZ-10:** S21a's heavy-page path merged every observer callback's records into one batch per frame; 16 small card batches became one big batch, whose off-screen part was queued, so a scroll into it showed Amazon's dark text. Records stay grouped per callback; idle frames decide small groups in full. Low-contrast element-frames scrolling into new Amazon cards: S20 25–29, S21 115–131, **S22 27–30**.
+- **FAN-1:** Fandom's community bar holds the wiki name twice on separate lines; both were taken for stacked copies and skipped. Copies now count as stacked only when drawn in the same place. The bottom bar's strip is covered by the layer fixes.
+- **SWP-6:** a control's muted label is lifted to 4.5:1 on the theme, as links and status text already were (Airbnb 5 → 1, CNN 2 → 0).
+- **SOFI-1:** Aura-caused (theming off keeps the turquoise box). The hero slides are cross-origin photos with SoFi's turquoise baked in, over a box filled the same turquoise; Aura can't read the photo's pixels to see the two join. **Rule bent:** a `SITE_FIXES` entry for sofi.com keeps the box's color (as an inset shadow, since engine passes write the strip inline).
+
+#### Smoothness
+- **P-1** (cache the viewport between resizes): **dropped**. NFL's Aura time didn't change; the forced recalc moved to the loop's next rect read.
+- **P-2** (heavy pages never reach their last steps): the first screen's buttons and icons are decided with the first screen's text. The full pass now finishes within the measured window on CNN on every load (S21: 1 of 3), which is why CNN's Aura time below went up.
+- **P-3** (unsliced steps): the meaning step runs in chunks of 40 candidates, nearest the screen first.
+
+Results (Aura off / S21 / S22, 4x CPU, live pages, medians of 3 interleaved rounds):
+| Page | FCP ms | Load event ms | Aura ms | Longest Aura task ms | Aura before FCP (longest) ms | Normal frame ms (dropped) | Flick ms (dropped) | After ms (dropped) |
+|---|---|---|---|---|---|---|---|---|
+| NFL | 972 / 768 / 948 | 8777 / 10604 / 9413 | 0 / 3725 / 3867 | 0 / 1443 / 1402 | 0 / 162 (143) / 285 (168) | 383 (374) / 429 (470) / 486 (431) | 302 (280) / 275 (295) / 296 (302) | 335 (178) / 356 (163) / 391 (186) |
+| CNN | 1284 / 1520 / 1732 | 11169 / 12485 / 15170 | 0 / 2892 / 6086 | 0 / 473 / 490 | 0 / 79 (25) / 121 (28) | 17.8 (15) / 21.8 (57) / 20.1 (42) | 16.7 (0) / 22.0 (15) / 22.7 (17) | 16.7 (0) / 17.7 (7) / 103 (135) |
+| Rotten Tomatoes | 1740 / 2352 / 2228 | 10532 / 15264 / 14967 | 0 / 6749 / 6186 | 0 / 2299 / 2331 | 0 / 167 (52) / 321 (171) | 20.6 (46) / 21.5 (54) / 20.6 (46) | 20.9 (13) / 25.4 (23) / 26.0 (24) | 16.7 (0) / 18.7 (13) / 17.7 (7) |
+| Airbnb | 1096 / 1140 / 772 | 3410 / 4438 / 7779 | 0 / 4114 / 5935 | 0 / 225 / 254 | 0 / 177 (153) / 130 (96) | 38.9 (145) / 78.9 (198) / 61.3 (182) | 63.2 (52) / 221 (86) / 35.9 (37) | 18.5 (12) / 139 (103) / 42.6 (73) |
+| YouTube | 2292 / 2868 / 3052 | 1965 / 2308 / 2322 | 0 / 1382 / 1346 | 0 / 70 / 63 | 0 / 475 (70) / 558 (63) | 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) |
+| Reddit (live) | 652 / 720 / 676 | 7669 / 9571 / 11187 | 0 / 7170 / 7362 | 0 / 506 / 543 | 0 / 165 (32) / 134 (68) | 21.2 (52) / 26.5 (91) / 34.3 (126) | 50.3 (97) / 61.1 (48) / 98.3 (49) | 20.9 (24) / 427 (123) / 347 (128) |
+| Amazon search (snapshot) | 900 / 976 / 988 | 2555 / 3017 / 3082 | 0 / 4575 / 4811 | 0 / 359 / 564 | 0 / 11 (9) / 30 (16) | 16.7 (0) / 19.6 (36) / 19.0 (30) | 16.7 (0) / 29.5 (27) / 29.6 (28) | 16.7 (0) / 22.5 (31) / 21.8 (28) |
+| Reddit post (snapshot) | 1204 / 1240 / 1236 | 3497 / 4068 / 4290 | 0 / 4776 / 4882 | 0 / 448 / 256 | 0 / 106 (25) / 143 (27) | 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) |
+
+Amazon search's longest task is the same on both engines: the observer callback that takes the parser's last chunk and pays the browser's post-parse recalc (per round S21 359 / 590 / 97 ms, S22 400 / 564 / 588; S21's median is lower because one round missed it). Reddit's longest task 448 → 256 ms is P-3 (the meaning step in chunks).
+
+**Typing** (hydration fixture, from the fixture A/B): first 4 s max dark 41 → 55 ms, light 376 → 48; settled p95 31 → 31 and 30 → 34.
+
+**Reading the table:** live pages are noisy (NFL's S21 work before first paint ranged 155–514 ms across its own three rounds). Airbnb is clearly better (normal 79 → 61 ms, flick 221 → 36, after 139 → 43). CNN's after-flick window is worse (17.7 → 103 ms): P-2 makes the full pass land there, and inside it one meaning chunk (`settleMeaningFills` on a 40-candidate chunk) sometimes blocks ~1.3 s; S21 has the same stall in its own meaning step (`nearestScreenFirst`, 1,225 ms) when its pass gets that far. Not fixed (S23).
+
+**Against the goals:** scroll within ~10 % of off: Airbnb, CNN normal and Rotten Tomatoes yes or close; Reddit live and CNN after the flick no. No Aura task over 50 ms before FCP: not met on NFL, Rotten Tomatoes, Airbnb, YouTube (63–171 ms). None over 16 ms while typing: not met on the hydration fixture (first 4 s, max 48–55 ms). NFL like plain Safari: not shown in the harness (S21 and S22 within noise).
+
+#### Checkpoint A/B vs S21 (all fixtures, dark + light)
+- **Layout Δ 0** everywhere. Text over text 26 → 8, control text 19 → 15, low-contrast text 12 = 12, icons 0 = 0, slabs 0 = 0. The new fixtures (hidden-twin, select-label, frosted-menu, stacked-layers, backdrop-curtain) fail on S21 and pass.
+- **Paint diffs, all explained:** SWP-6 lifts; the frosted menu's fill; hidden-twin and select-label's transparent twins; stacked-layers fills; WebMD's ad wrapper (TB-1); Wordle's toast mid-fade; ChatGPT bands' closed drawer (equal once opened); Google AI Mode deep and Wordle (DOM differs between runs); hydration's button shades flip both ways between runs, as S21 against itself.
+- **Late inserts:** walmart-popup light 1 → 2 frames, csp-tokens and reveal ±1 between S22 runs (both directions).
+
+#### Sweep rerun (333 sites, dark + light, view only; 276 reached, 57 walled)
+Totals, summed over states (dark / light), **S21 → S22**: text over text 78 / 73 → 19 / 20; see-through layers (new detector) — / — → 3 / 3; low-contrast text 611 / 454 → 620 / 399; control text 648 / 519 → 439 / 375; icons 420 / 264 → 259 / 248; bright slabs 87 / 0 → 74 / 0; meaning fills lost 249 / 334 → 231 / 228; **layout Δ 3 / 3 → 0 / 0**. (First S22 sweep, an earlier build: text over text on 20 sites, see-through on 33.)
+
+**Gate: zero Aura-caused text over text and see-through layers.** The final sweep flagged 9 sites for text over text and 5 for see-through. Rerun with theming off and on:
+- **The site's own (same with theming off):** IRS search results, OpenStreetMap (attribution over the scale line), Prime Video menu, Progressive (floating phone button), Target, Temu.
+- **Didn't repeat:** HuffPost, Shein, US Bank.
+- **Aura's, fixed above:** Zoom's menu, Stanford's flick. **Detector miss, fixed:** MSN.
+
+**Readability went up on 9 sites against S21's sweep** (a day apart, live pages). Rerun with theming off, then S21 and S22 side by side the same hour:
+- **The site's own:** Ulta (35 low-contrast with theming off, 20 with Aura), Steam (off 9, on 7).
+- **Not S22's:** Aldi better (icons 22 → 11 dark), Lichess even, Amtrak's total even (18 → 17 dark: low-contrast text became control text). Coinbase dark: S21's run didn't reach search or the menu, where all of S22's 10 are; in light, where both did, 0 = 0. Newegg: the counts follow its rotating rails (dark load +16 on the header's gradient, light load 6 → 0). Prime Video light: S22's run read more search results (15 vs 10).
+- **Left for S23:** Coinbase's icon-font glyphs (private-use characters) stay near-black in the dark menu on both engines (SWP-2 family).
+
+**Rules bent:**
+- `SITE_FIXES` sofi.com (SOFI-1): keeps the hero box's turquoise; general fix impossible without reading cross-origin pixels.
+- P-2 makes heavy pages finish their full pass sooner, which puts it in windows S21 never reached (CNN's Aura time 2.9 → 6.1 s per load, after-flick frames worse).
+
+**Not fixed (S23):**
+1. **CNN's meaning chunk** (`settleMeaningFills` on a 40-candidate chunk, ~1.3 s, intermittent; S21 stalls the same way in `nearestScreenFirst`).
+2. **Long tasks before first paint** (NFL, Rotten Tomatoes, Airbnb, YouTube: 63–171 ms at 4x) and **typing tasks over 16 ms** on the hydration fixture (48–55 ms in the first 4 s).
+3. **SWP-3** bright slabs, **SWP-4** (other than Fandom), **SWP-8** meaning fills: not worked on. **SWP-2 / SWP-5:** only the first-screen part (P-2); Coinbase's icon-font glyphs.
+4. **SoFi leftovers:** dark "Terms and conditions" link stays link blue on turquoise; light "View your rate" blue on navy, 3.3:1 (SWP-5).
+5. **Intermittent menus** seen during triage, not reproduced on reruns: NBC News, Archive.org (the page shows for ~0.25 s while its menu opens).
+6. **Harness:** `color-mix()` stops in the readability detector (weather.gov); single sweep loads stay noisy, so every flag needs a rerun before triage.
+
 ### Session 21 (Dec 16–17): PERF-2 performance pass (committed as Session 21a), then the site sweep. Baseline `a954055` (S20; worktree `../Aura-s20`)
 **Start:** the Dec 16 notes committed (`83fba53`, docs only). S20's two unfinished A/B rounds were run and added to the S20 section (typing even; fast scroll 0 unthemed frames on both). `../Aura-s19` removed, `../Aura-s20` created at `a954055`.
 
@@ -3585,6 +3659,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 21 (Dec 16, baseline `a954055` = S20, worktree `../Aura-s20`):** S20's leftover A/B rounds finished (even). PERF-2 measured first (Chromium, 4x, Aura off vs S20, CDP traces; WebKit still hangs), three general fixes committed as Session 21a (`8426d3e`): the `!important`-background scan and chunked query (Amazon longest task 706 -> 454 ms, scroll 23 -> 19 ms a frame), heavy-page observer work once per frame (CNN Aura -25 %, scroll 42 -> 29 ms), pseudo rules written per slice (CNN 1.5-1.9 -> 0.2 s). Load-7 is mostly script compile and the first slice (minify in S23). Site sweep: 330 sites, 274 reached; 8 theming clusters (text over text on 18 sites, Aura-caused on all sampled; icons; slabs; text and fill out of step; button links; muted controls; Steam layout Δ; meaning fills) and 5 performance clusters (viewport reads in loops first) ranked for S22; 10-site phone spot check written.
 - **Dec 16 phone check (S20 build, IMG_0972):** AMZ-9, AMZ-8, SCR-2 and PERF-1 scrolling passed ("looks good"). New Load-7 (very slight load delay vs theming off). SEL-1 (Google AI Mode selection handles can't be dragged) and Type-4 (first words lag a little) also happen with theming off: not Aura's. User asked for a general performance pass (PERF-2) on top of the planned sessions. Re-planned: S21 PERF-2 then the ~300-site sweep with per-site performance; S22 fixes (theming clusters and performance outliers); S23 release, upload still Dec 22. Session 21 prompt written. No code changes.
 - **Dec 17 phone check (S21 build, IMG_0976–0982):** "close to App Store ready"; load, smoothness, typing and most spot-check sites passed. Blockers (user: must be zero before submitting): SM-1 smudged text (Apple Music cards, AMC filters; SWP-1 on the phone) and SEE-1 see-through menu (Apple Music). Also TB-1 (Safari toolbar takes a bottom ad's white), AMZ-10 (brief dark-text flash on new Amazon content, a possible S21a regression), FAN-1, SOFI-1, NFL slower than plain Safari. Decided: blockers to zero with overrides as the fallback, upload stays Dec 22; Release minify approved for S23 (pbxproj); Amazon flash fixed in the engine. Session 22 prompt written. No code changes.
+- **Session 22 (Dec 17–18):** the two blockers traced on the live markup and fixed in the engine: SM-1 = a twin the site hides with a transparent text color, revealed by Aura's text colors (mirrored now); SEE-1 = `backdrop-filter` removal plus a frosted panel read as a scrim (filter kept, panel opaque). Layer-walk blind spots fixed on 9 more sites. New detectors (form controls in text over text; a screenshot-pixel see-through check). 333-site rerun: 0 Aura-caused text over text and see-through layers. TB-1, AMZ-10, FAN-1, SWP-6, SWP-7 fixed; SOFI-1 by `SITE_FIXES`; P-2, P-3 in, P-1 dropped (not measurably better). Fixture A/B vs S21: layout Δ 0, detectors not up. Not fixed: CNN's meaning chunk, pre-FCP and typing task goals, SWP-3/4/8. See "Session 22 (Dec 17–18)".
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

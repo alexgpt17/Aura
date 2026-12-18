@@ -680,6 +680,17 @@ async function lowContrastInPage() {
                     rg.selectNodeContents(t);
                     for (const r of rg.getClientRects()) rects.push(r);
                 }
+                // Lines past an overflow clip aren't drawn (Session 22: MSN's
+                // two-line clamped heading keeps a third line under its
+                // card's social bar, clipped by its own overflow: hidden).
+                let clip = null;
+                for (let p = e; p && p !== document.documentElement; p = parentOf(p)) {
+                    const pcs = getComputedStyle(p);
+                    if (pcs.overflowX === 'visible' && pcs.overflowY === 'visible' && pcs.clipPath === 'none') continue;
+                    const b = p.getBoundingClientRect();
+                    clip = clip ? { left: Math.max(clip.left, b.left), top: Math.max(clip.top, b.top), right: Math.min(clip.right, b.right), bottom: Math.min(clip.bottom, b.bottom) } : { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+                }
+                if (clip) rects = rects.map(r => ({ left: Math.max(r.left, clip.left), top: Math.max(r.top, clip.top), right: Math.min(r.right, clip.right), bottom: Math.min(r.bottom, clip.bottom) })).filter(r => r.right > r.left && r.bottom > r.top);
                 glyphCache.set(e, rects);
             }
             return rects.some(r => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1);
@@ -764,6 +775,40 @@ async function lowContrastInPage() {
                     overlapItems.push({ el: (el.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(el), under: (hit.getRootNode() !== document ? '›' : '') + window.__AH.describeNode(hit) });
                     break;
                 }
+            }
+        }
+        // Session 22 (SM-1): a form control's shown text isn't a text node
+        // (a <select>'s option, an input's value), so the loop above never
+        // reads it. AMC lays a transparent-text <select> over the label it
+        // mirrors; Aura's select color revealed it over the label. A
+        // control with visible ink and no fill of its own, over another
+        // element's glyphs, is text over text.
+        const controls = Array.from(document.querySelectorAll('select, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], textarea'));
+        for (const el of controls) {
+            if (overlapItems.length >= 200 || flagged.has(el)) continue;
+            const shown = el.tagName === 'SELECT' ? (el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent.trim() : '') : String(el.value || '').trim();
+            if (!shown || inkOf(el) < 0.2) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) continue;
+            if (await opaqueAt(el, r.left + 1, r.top + 1)) continue;
+            const y = Math.min(vh - 1, Math.max(0, r.top + r.height / 2));
+            let hit = null;
+            for (const fx of [0.2, 0.5, 0.8]) {
+                const x = Math.min(vw - 1, Math.max(0, r.left + r.width * fx));
+                const stack = stackAt(x, y);
+                const i = stack.indexOf(el);
+                if (i < 0) continue;
+                for (let j = i + 1; j < stack.length && !hit; j++) {
+                    const u = stack[j];
+                    if (u.contains(el)) { if (await opaqueAt(u, x, y)) break; }
+                    if (glyphAt(u, x, y) && inkOf(u) >= 0.2) hit = u;
+                    else if (await opaqueAt(u, x, y)) break;
+                }
+                if (hit) break;
+            }
+            if (hit) {
+                flagged.add(el);
+                overlapItems.push({ el: window.__AH.describeNode(el) + ' (control text)', under: window.__AH.describeNode(hit) });
             }
         }
     }

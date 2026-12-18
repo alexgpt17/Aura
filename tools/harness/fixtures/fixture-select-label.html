@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Select over label fixture</title>
+<!--
+  SM-1 (Session 22), from amctheatres.com showtimes read live (Dec 18,
+  iPhone 15 Pro profile, dark): each filter is a <label> holding a native
+  <select class="absolute inset-0 w-full appearance-none bg-transparent
+  text-transparent ..."> laid over the icon and the label text it
+  mirrors (Tailwind: `.text-transparent { color: transparent }`). Aura's
+  `select { color: var(--aura-text) !important }` drew the select's own
+  text over the label (IMG_0982: every filter doubled). Also a fifth
+  filter added at 1.5 s, and a select the site shows normally (a guard).
+  Checks: selects over their label drawn with visible ink (of 5); the
+  plain select with no ink (of 1).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #000; font: 16px Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1d1d1f; color: #fff; } }
+  .flex { display: flex; } .relative { position: relative; } .absolute { position: absolute; } .inset-0 { inset: 0; }
+  .w-full { width: 100%; } .appearance-none { -webkit-appearance: none; appearance: none; }
+  .bg-transparent { background-color: transparent; } .text-transparent { color: transparent; }
+  .cursor-pointer { cursor: pointer; }
+  .bar { display: flex; border-bottom: 1px solid #444; }
+  label.filter { flex: 1; max-width: 25%; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; padding: 6px; font-size: 12px; text-align: center; }
+  .icon { width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 4px; }
+  .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .plain { margin: 20px; font-size: 16px; }
+</style>
+</head>
+<body>
+<h1 style="text-align:center;font-size:20px">Showtimes</h1>
+<div class="bar" id="bar"></div>
+<select class="plain" id="plain"><option>Sort by time</option><option>Sort by name</option></select>
+<p style="margin:20px">Movies start 25-30 minutes after showtime.</p>
+<script>
+(function () {
+  function filter(name, opts) {
+    var o = opts.map(function (t) { return '<option>' + t + '</option>'; }).join('');
+    return '<label aria-label="' + name + ' Filter" class="filter relative flex w-full"><select class="absolute inset-0 w-full cursor-pointer appearance-none bg-transparent text-transparent" name="' + name + '">' + o + '</select><div class="icon" aria-hidden="true"></div><span class="line-clamp-2">' + opts[0] + '</span><div aria-hidden="true">&#8964;</div></label>';
+  }
+  var bar = document.getElementById('bar');
+  bar.innerHTML = filter('theatre', ['AMC La Jolla 12', 'AMC Mission Valley 20']) + filter('date', ['Today', 'Tomorrow']) + filter('movie', ['All Movies', 'Avengers: Doomsday']) + filter('premiumOffering', ['Premium Offerings', 'IMAX']);
+  setTimeout(function () {
+    var t = document.createElement('div');
+    t.innerHTML = filter('format', ['All Formats', '3D']);
+    bar.appendChild(t.firstChild);
+  }, 1500);
+  function ink(el) {
+    var cs = getComputedStyle(el);
+    var c = cs.webkitTextFillColor || cs.color;
+    var m = c.match(/[\d.]+/g);
+    var a = m && m.length > 3 ? parseFloat(m[3]) : 1;
+    var sl = /\/\s*([\d.]+)\s*\)$/.exec(c);
+    if (sl) a = parseFloat(sl[1]);
+    return a * parseFloat(cs.opacity);
+  }
+  window.__sl = {
+    twins: function () { return Array.prototype.filter.call(document.querySelectorAll('label.filter select'), function (s) { return ink(s) > 0.05; }).length; },
+    guard: function () { return ink(document.getElementById('plain')) > 0.5 ? 0 : 1; },
+  };
+})();
+</script>
+</body>
+</html>
