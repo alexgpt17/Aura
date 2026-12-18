@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stacked layers fixture</title>
+<!--
+  Session 22 sweep, text over text and see-through layers Aura caused on
+  seven sites (theming off clean), each from the live markup:
+  - TIME's ☰: a top-full absolute panel at z-index auto under a 47 px nav
+    in a z-index 10002 header; its section holds the fill. No path
+    claimed it (a covering absolute without a positive z-index reads as a
+    page wrapper).
+  - Archive.org's ☰, in shadow DOM: a class change opens an absolute clip
+    box (z-index -1, in a z-index 4 top nav) from 0 px while the filled
+    panel slides down; in the reveal frame neither qualified.
+  - Tumblr's fixed header: `background: inherit` from a wrapper; the probe
+    lifted Aura's strip from the header only and read it clear.
+  - Kayak's cookie card: role=dialog box 0 px tall around an absolute
+    viewport holding the card; the layer walk stopped at 0 px.
+  - HuffPost's sticky masthead: its filled header under a display:
+    contents hydrator, which the layer walk stopped at.
+  - HuffPost's campaign toaster: a fixed card shown by a class, sliding
+    up from below the screen; a modal card the reveal frame left to the
+    overlay walk of the next pass (2.7 s later).
+  - Google News's search: an absolute <form> holding the field, opened
+    over the "News" logo; it holds the field, so it was never a popup.
+  Checks: layers whose text has no opaque fill under it, settled (of 7);
+  frames of the toaster on screen see-through (first 30 from its reveal).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #111; font: 17px -apple-system, Helvetica, Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { html, body { background: #121212; color: #eee; } }
+  main { padding: 60px 16px 200px; }
+  main p { font-size: 20px; line-height: 26px; margin: 0 0 12px; }
+  /* TIME */
+  .t-head { position: relative; z-index: 10002; }
+  .t-nav { position: relative; z-index: 10; height: 47px; background: #fff; display: flex; align-items: center; padding: 0 12px; }
+  .t-drop { position: absolute; left: 0; top: 100%; width: 100%; }
+  .t-menu { background: #1b1b1b; color: #fff; padding: 12px 16px; height: 420px; }
+  .t-menu a { display: block; color: #fff; padding: 8px 0; text-decoration: none; font-size: 20px; }
+  /* Archive.org (host styles; the panel's are in its shadow root) */
+  .a-top { position: relative; z-index: 4; }
+  /* Tumblr */
+  .tb-wrap { background: #0d0d0d; }
+  .tb-head { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: inherit; color: #fff; display: flex; align-items: center; padding: 0 12px; z-index: 50; }
+  /* Kayak */
+  .k-fixed { position: fixed; inset: 0; z-index: 100000; background: rgba(0,0,0,.4); }
+  .k-viewport { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: center; }
+  .k-card { background: #fff; color: #111; margin-top: 140px; width: 300px; padding: 16px; border-radius: 12px; }
+  /* HuffPost */
+  .h-mast { position: sticky; top: 0; z-index: 60; }
+  .h-header { background: #fff; color: #111; height: 44px; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px; }
+  .h-toast { position: fixed; left: 0; right: 0; bottom: 0; height: 300px; display: none; z-index: 5000010; background: #fff; color: #111; padding: 20px; transform: translateY(100%); transition: transform 1.2s ease-out; }
+  .h-toast.vis { display: block; }
+  .h-toast.vis.in { transform: none; }
+  /* Google News */
+  .g-bar { position: relative; height: 52px; display: flex; align-items: center; padding: 0 12px; }
+  .g-form { position: absolute; left: 3px; top: 3px; width: 247px; height: 46px; background: #fff; border-radius: 8px; display: none; align-items: center; padding: 0 8px; box-sizing: border-box; }
+  .g-form.open { display: flex; }
+  .g-form input { border: 0; background: transparent; font-size: 18px; color: #444; width: 100%; }
+  .g-logo { margin-left: 56px; font-size: 22px; }
+  /* Stage the layers apart. */
+  .stage { position: relative; }
+</style>
+</head>
+<body>
+<div class="tb-wrap"><header class="tb-head" id="tb"><span id="tbText">tumblr · Open app</span></header></div>
+<div class="h-mast" style="margin-top:44px"><div style="display:contents"><header class="h-header" id="hh"><a href="#" id="hhText">Log In</a></header></div></div>
+<div class="t-head"><nav class="t-nav"><button id="tMenu" aria-label="Open menu" aria-expanded="false">&#9776;</button><b style="margin-left:12px">TIME</b><div class="t-drop" id="tDrop"></div></nav></div>
+<div class="g-bar" id="gBar"><button id="gOpen" aria-label="Search">&#128269;</button><span class="g-logo" id="gLogo">News</span><form class="g-form" id="gForm" role="search"><input id="gInput" type="text" role="combobox" aria-label="Search" placeholder="Search"></form></div>
+<div class="a-top"><a-menu id="aHost"></a-menu></div>
+<main id="main">
+  <p>Since the start of the season the league has added new rules for replay review and clock management.</p>
+  <p>Readers asked how the changes affect late-game situations, so we put together a short guide.</p>
+  <p>Top stories: the budget talks continue through the weekend with no agreement in sight.</p>
+  <p>Weather: a cold front moves through the region on Thursday, bringing rain and wind.</p>
+  <p>Sports: the home team won its third straight game behind a strong defensive effort.</p>
+  <p>Business: markets closed higher after a volatile session driven by earnings reports.</p>
+  <p>Culture: a new exhibit opens downtown featuring works from local artists.</p>
+  <p>Science: researchers announced progress on a long-running study of coastal erosion.</p>
+  <p>Travel: holiday flights are filling up quickly as airlines add routes for the season.</p>
+  <p>Opinion: why the city should rethink its approach to public transit funding.</p>
+</main>
+<div class="h-toast" id="toast"><p id="toastText">Since Trump returned to office, our newsroom has relied on readers. Help us reach our goal.</p></div>
+<script>
+(function () {
+  // Archive.org-style component: the menu in a shadow root, opened by a
+  // class; the clip box grows from 0 px and the panel slides down.
+  class AMenu extends HTMLElement {
+    constructor() {
+      super();
+      const r = this.attachShadow({ mode: 'open' });
+      r.innerHTML = '<style>' +
+        'nav{position:relative;height:41px;background:#222;color:#fff;display:flex;align-items:center;padding:0 12px}' +
+        '.box{position:static}' +
+        '.clip{position:absolute;left:0;top:41px;width:100%;height:0;overflow:hidden;z-index:-1;transition:height .25s}' +
+        '.box.open .clip{height:400px}' +
+        '.inner{position:absolute;left:0;top:0;width:100%;height:320px;background:#222;z-index:-1;transform:translateY(-100%);transition:transform .25s}' +
+        '.box.open .inner{transform:none}' +
+        '.inner a{display:block;color:#fff;padding:10px 16px;font-size:20px;text-decoration:none}' +
+        '</style><nav><button id="b" aria-label="menu">&#9776;</button><span style="margin-left:12px">INTERNET ARCHIVE</span>' +
+        '<div class="box" id="box"><div class="clip"><div class="inner" id="inner"><a href="#">Wayback Machine</a><a href="#">Texts</a><a href="#">Video</a><a href="#">Audio</a></div></div></div></nav>';
+      r.getElementById('b').addEventListener('click', () => r.getElementById('box').classList.toggle('open'));
+    }
+  }
+  customElements.define('a-menu', AMenu);
+
+  function alphaOf(c) {
+    const m = c && c.match(/[\d.]+/g);
+    if (!m) return 0;
+    if (/^color\(/.test(c)) { const sl = /\/\s*([\d.]+)\s*\)$/.exec(c); return sl ? parseFloat(sl[1]) : 1; }
+    return m.length > 3 ? parseFloat(m[3]) : 1;
+  }
+  // Text has an opaque fill under it inside its layer.
+  function filled(textEl, stop) {
+    for (let n = textEl; n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) {
+      if (alphaOf(getComputedStyle(n).backgroundColor) >= 0.9) return true;
+      if (n === stop) break;
+    }
+    return false;
+  }
+  const S = window.__sl22 = { toastFrames: 0, toastBad: 0 };
+  S.layers = function () {
+    const a = document.getElementById('aHost').shadowRoot;
+    const cases = [
+      [document.querySelector('#tDrop a'), document.getElementById('tDrop')],
+      [a.querySelector('.inner a'), a.querySelector('.clip')],
+      [document.getElementById('tbText'), document.getElementById('tb')],
+      [document.querySelector('.k-card p'), document.querySelector('.k-fixed')],
+      [document.getElementById('hhText'), document.querySelector('.h-mast')],
+      [document.getElementById('toastText'), document.getElementById('toast')],
+      [document.getElementById('gInput'), document.getElementById('gForm')],
+    ];
+    S.which = cases.map(c => c[0] ? (filled(c[0], c[1]) ? 0 : 1) : 9).join('');
+    return cases.reduce((s, c) => s + (c[0] && !filled(c[0], c[1]) ? 1 : 0), 0);
+  };
+  // Kayak: the cookie card at 1 s.
+  setTimeout(function () {
+    const f = document.createElement('div');
+    f.className = 'k-fixed';
+    f.innerHTML = '<div role="dialog" aria-modal="true" class="k-ulo"><div class="k-viewport"><div class="k-card"><b>Welcome</b><p>This site uses cookies. By using the site, you agree to our Terms &amp; Conditions.</p></div></div></div>';
+    document.body.appendChild(f);
+  }, 1000);
+  // HuffPost: the toaster shown by a class at 2 s, sliding up.
+  setTimeout(function () {
+    const t = document.getElementById('toast');
+    t.classList.add('vis');
+    requestAnimationFrame(() => requestAnimationFrame(() => t.classList.add('in')));
+    requestAnimationFrame(function tick() {
+      const r = t.getBoundingClientRect();
+      if (r.top < innerHeight - 4) { S.toastFrames++; if (!filled(document.getElementById('toastText'), t)) S.toastBad++; }
+      if (S.toastFrames < 30) requestAnimationFrame(tick);
+    });
+  }, 2000);
+  // TIME: content mounted on open.
+  document.getElementById('tMenu').addEventListener('click', function () {
+    const d = document.getElementById('tDrop');
+    d.innerHTML = '<div><section class="t-menu"><a href="#">Log In</a><a href="#">Newsletters</a><a href="#">Politics</a><a href="#">Health</a></section></div>';
+    this.setAttribute('aria-expanded', 'true');
+  });
+  // Google News: the search bar opened over the logo.
+  document.getElementById('gOpen').addEventListener('click', function () {
+    document.getElementById('gForm').classList.add('open');
+    document.getElementById('gInput').focus();
+  });
+})();
+</script>
+</body>
+</html>

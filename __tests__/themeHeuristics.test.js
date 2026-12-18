@@ -1895,6 +1895,24 @@ describe('light-theme / stacked-label helpers', () => {
     expect(H.isThemeBackgroundLight('#1C1C1E')).toBe(false);
   });
 
+  test('SWP-6: mutedTextLift lifts a neutral gray to 4.5:1 on the theme, hue kept; hues and readable text untouched', () => {
+    const dark = { r: 28, g: 28, b: 30, a: 1 };
+    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const up = H.mutedTextLift({ r: 108, g: 108, b: 108, a: 1 }, dark, 4.5);
+    expect(up).not.toBeNull();
+    expect(ratio(up, dark)).toBeGreaterThanOrEqual(4.5);
+    expect(Math.max(up.r, up.g, up.b) - Math.min(up.r, up.g, up.b)).toBeLessThanOrEqual(24);
+    expect(H.mutedTextLift({ r: 220, g: 220, b: 220, a: 1 }, dark, 4.5)).toBeNull();
+    expect(H.mutedTextLift({ r: 200, g: 40, b: 40, a: 1 }, dark, 4.5)).toBeNull();
+    const red = H.mutedTextLift({ r: 218, g: 18, b: 73, a: 1 }, dark, 4.5, true);
+    expect(ratio(red, dark)).toBeGreaterThanOrEqual(4.5);
+    expect(red.r).toBeGreaterThan(red.g);
+    const light = { r: 242, g: 242, b: 247, a: 1 };
+    const down = H.mutedTextLift({ r: 150, g: 150, b: 150, a: 1 }, light, 4.5);
+    expect(ratio(down, light)).toBeGreaterThanOrEqual(4.5);
+  });
+
   test('isStackedDuplicateLabel detects sibling copies of the same caption', () => {
     const parent = document.createElement('div');
     const a = document.createElement('span');
@@ -2911,8 +2929,8 @@ describe('see-through layer decisions (content.js source)', () => {
   });
 
   test('a covering absolute layer with a positive z-index is a sheet', () => {
-    const f = new Function('isOverlayCoveringSheet', 'window', fn('isCoveringAbsoluteSheet') + '\nreturn isCoveringAbsoluteSheet;')(
-      r => r.width >= 300 && r.height >= 400, { innerHeight: 852, innerWidth: 393 });
+    const f = new Function('isOverlayCoveringSheet', 'layoutViewport', fn('isCoveringAbsoluteSheet') + '\nreturn isCoveringAbsoluteSheet;')(
+      r => r.width >= 300 && r.height >= 400, () => ({ vh: 852, vw: 393 }));
     expect(f({ position: 'absolute', zIndex: '40' }, rect(0, 120, 393, 640))).toBe(true);
     expect(f({ position: 'absolute', zIndex: 'auto' }, rect(0, 120, 393, 640))).toBe(false);
     expect(f({ position: 'absolute', zIndex: '-1' }, rect(0, 120, 393, 640))).toBe(false);
@@ -3124,7 +3142,7 @@ describe('Session 18: theme first for neutral state fills', () => {
     expect(src).toMatch(/for \(const tier of \[0, 1\]\) if \(run\('bright', tier\)\) run\('text', tier\);/);
     expect(src).toMatch(/if \(left\) scheduleScrollAhead\(\);/);
     expect(src).toMatch(/if \(walkSliceTimer && \(scrolled \|\| scrollAheadCarry\.length\)/);
-    expect(src).toMatch(/!hasScreenReaderTwin\(el\)\) return null;/);
+    expect(src).toMatch(/!hasScreenReaderTwin\(el\) && overlapsSameTextSibling\(el, rect\)\) return null;/);
     expect(src).toMatch(/if \(addedIconTried\.has\(el\) \|\| !isActionableMarkup\(el\)\) continue;/);
   });
   test('PERF-1: the pass yields while the page scrolls; scroll frames skip hit-tests inside walked cards', () => {
@@ -3153,12 +3171,14 @@ describe('Session 18: theme first for neutral state fills', () => {
   });
   test('PERF-2: on a heavy page the observer fast paths run once per frame, not in each callback', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
-    expect(src).toMatch(/if \(performance\.now\(\) < heavyCallbacksUntil\) \{\s*for \(let i = 0; i < mutationsList\.length; i\+\+\) heavyRecords\.push\(mutationsList\[i\]\);\s*if \(!heavyFrame\) heavyFrame = requestAnimationFrame\(runHeavyRecords\);\s*\} else \{\s*runFastPaths\(mutationsList\);/);
+    // AMZ-10 (Session 22): one group per callback.
+    expect(src).toMatch(/if \(performance\.now\(\) < heavyCallbacksUntil\) \{[^}]*heavyRecords\.push\(mutationsList\);\s*if \(!heavyFrame\) heavyFrame = requestAnimationFrame\(runHeavyRecords\);\s*\} else \{\s*runFastPaths\(mutationsList\);/);
     expect(src).toMatch(/if \(t1 - t0 > HEAVY_CALLBACK_MS\) heavyCallbacksUntil = t1 \+ HEAVY_CALLBACK_HOLD_MS;/);
     // In that frame every batch takes the budgeted path, and a big one is decided at once, not a frame later.
-    expect(src).toMatch(/if \(els\.length <= FAST_CONTRAST_MAX_ELEMENTS && !inHeavyFrame\) \{/);
+    // ...unless the page isn't scrolling: then a small group is decided in full, as on a light page (AMZ-10).
+    expect(src).toMatch(/if \(els\.length <= FAST_CONTRAST_MAX_ELEMENTS && \(!inHeavyFrame \|\| heavyFrameIdle\)\) \{/);
     expect(src).toMatch(/if \(inHeavyFrame\) decideAddedBatch\(\);\s*else if \(!addedBigFrame\) addedBigFrame = requestAnimationFrame/);
-    expect(src).toMatch(/inHeavyFrame = true;\s*try \{ runFastPaths\(records\); \} finally \{ inHeavyFrame = false; \}/);
+    expect(src).toMatch(/heavyFrameIdle = !isUserScrolling\(\);\s*try \{\s*if \(heavyFrameIdle\) for \(let i = 0; i < groups\.length; i\+\+\) runFastPaths\(groups\[i\]\);\s*else runFastPaths\(\[\]\.concat\.apply\(\[\], groups\)\);/);
     // Collect-only paths stay in the callback; their decisions are already in a frame.
     expect(src).toMatch(/runFastPaths\(mutationsList\);\s*\}\s*safePass\(\(\) => settleRevealedFixedLayers\(mutationsList\)\);\s*safePass\(\(\) => settleFieldTypingPopups\(mutationsList\)\);\s*safePass\(\(\) => settleMeaningChanges\(mutationsList\)\);/);
   });

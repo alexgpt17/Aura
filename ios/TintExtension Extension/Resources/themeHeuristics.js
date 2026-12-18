@@ -3169,6 +3169,29 @@
         return null;
     }
 
+    // SWP-6 (Session 22): a site's muted gray (#6c6c6c reads 5:1 on its
+    // white) kept on a dark theme reads ~3.3:1. Neutral text only (a hue
+    // is the status or link rules'): its lightness stepped away from the
+    // background until it reads at `min`; null when it already does or
+    // isn't neutral. `anyHue`: a control's brand hue (Airbnb's selected
+    // "Explore" #da1249, 3.4:1 on dark) is lifted the same way, hue kept.
+    var MUTED_TEXT_MAX_CHROMA = 24;
+    function mutedTextLift(fg, bg, min, anyHue) {
+        if (!fg || !bg || fg.a < 0.5) return null;
+        if (!anyHue && Math.max(fg.r, fg.g, fg.b) - Math.min(fg.r, fg.g, fg.b) > MUTED_TEXT_MAX_CHROMA) return null;
+        var Lbg = relativeLuminance(bg.r, bg.g, bg.b);
+        if (contrastRatio(relativeLuminance(fg.r, fg.g, fg.b), Lbg) >= min) return null;
+        var hsl = rgbToHsl(fg);
+        var dir = Lbg > 0.18 ? -1 : 1;
+        var c = fg;
+        for (var l = hsl.l, k = 0; k < 25; k++) {
+            l = Math.min(0.98, Math.max(0.02, l + dir * 0.03));
+            c = hslToRgb(hsl.h, hsl.s, l);
+            if (contrastRatio(relativeLuminance(c.r, c.g, c.b), Lbg) >= min) return { r: c.r, g: c.g, b: c.b };
+        }
+        return null;
+    }
+
     // Session 17 corpus (control text < 4.5:1 on 80 of 90 sites on the
     // light preset: #007AFF links on #F2F2F7 are 3.6:1): the theme's link
     // color, its hue kept, stepped in lightness away from the theme
@@ -3550,6 +3573,7 @@
         isChromaticFill: isChromaticFill,
         isMeaningSizedRect: isMeaningSizedRect,
         shownText: shownText,
+        mutedTextLift: mutedTextLift,
         meaningFillKind: meaningFillKind,
         meaningFillPaint: meaningFillPaint,
         meaningTextColor: meaningTextColor,

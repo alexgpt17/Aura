@@ -370,6 +370,60 @@ const SITES = [
             { check: { label: 'AMZ-8 frames from the first expand with an expanded pill see-through', js: 'window.__pp.expandedClearFrames' } },
             { shot: 'pills', contrast: true }],
     },
+    // Session 22: SM-1, twins the site keeps transparent (Apple Music's
+    // full-card links, a late CSS-in-JS twin; gradient text and a plain
+    // link as guards).
+    {
+        id: 'fixture-hidden-twin', rows: ['SM-1'], fixture: true,
+        actions: [{ wait: 3000 },
+            { check: { label: 'SM-1 card-link twins drawn with visible ink (of 3)', js: 'window.__ht.twins()' } },
+            { check: { label: 'SM-1 first 6 frames of the late card with its twin drawn', js: 'window.__ht.lateBadFrames' } },
+            { check: { label: 'SM-1 guards with no ink (gradient text, plain link; of 2)', js: 'window.__ht.guards()' } },
+            { shot: 'twins', contrast: true }],
+    },
+    // Session 22: SM-1, AMC's native selects laid over their labels.
+    {
+        id: 'fixture-select-label', rows: ['SM-1'], fixture: true,
+        actions: [{ wait: 2500 },
+            { check: { label: 'SM-1 selects over their label drawn with visible ink (of 5)', js: 'window.__sl.twins()' } },
+            { check: { label: 'SM-1 plain select with no ink (of 1)', js: 'window.__sl.guard()' } },
+            { shot: 'filters', contrast: true }],
+    },
+    // Session 22: SEE-1, Apple Music's frosted ☰ panel and the frosted
+    // mini-player swapped in with a hydration batch.
+    {
+        id: 'fixture-frosted-menu', rows: ['SEE-1'], fixture: true,
+        actions: [{ wait: 3500 },
+            { check: { label: 'SEE-1 first 6 frames of the swapped-in player see-through', js: 'window.__fm.playerBad' } },
+            { eval: "document.getElementById('menu').click()" }, { wait: 1200 },
+            { check: { label: 'SEE-1 first 10 frames of the open menu see-through', js: 'window.__fm.menuBad' } },
+            { check: { label: 'SEE-1 open menu and player see-through, settled (of 2)', js: 'window.__fm.menuNow() + window.__fm.playerNow()' } },
+            { shot: 'menu', contrast: true }],
+    },
+    // Session 22 sweep: seven layer shapes Aura left see-through (TIME,
+    // Archive.org, Tumblr, Kayak, HuffPost twice, Google News).
+    {
+        id: 'fixture-stacked-layers', rows: ['SEE-2'], fixture: true,
+        actions: [{ wait: 3500 },
+            { eval: "document.getElementById('tMenu').click()" },
+            { eval: "document.getElementById('aHost').shadowRoot.getElementById('b').click()" },
+            { eval: "document.getElementById('gOpen').click()" }, { wait: 1500 },
+            { check: { label: 'SEE-2 layers with text on no opaque fill, settled (of 7)', js: 'window.__sl22.layers()' } },
+            { check: { label: 'SEE-2 frames of the toaster on screen with no fill (first 30)', js: 'window.__sl22.toastBad' } },
+            { shot: 'layers', contrast: true }],
+    },
+    // Session 22 final sweep: Stanford's fixed pull quote under the page's
+    // z-index 10 sections, Zoom's drawer opened by aria-hidden alone.
+    {
+        id: 'fixture-backdrop-curtain', rows: ['SEE-2'], fixture: true,
+        actions: [{ wait: 3000 },
+            { eval: 'window.__bc22.toCurtain()' }, { wait: 1200 },
+            { check: { label: 'SEE-2 curtain cards over the fixed quote with no fill (-1: quote not fixed)', js: 'window.__bc22.curtainBad()' } },
+            { eval: 'scrollTo(0, 0)' }, { wait: 600 },
+            { eval: "document.getElementById('zBurger').click()" }, { wait: 1200 },
+            { check: { label: 'SEE-2 frames of the open drawer with no fill (first 20)', js: 'window.__bc22.drawerBad' } },
+            { shot: 'drawer', contrast: true }],
+    },
     // Session 20: AMZ-9, Amazon's home deal badges in a multiply-blended
     // column on a stripped tile, below the first screen (scrolled to),
     // and a second card inserted at 1.5 s.
