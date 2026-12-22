@@ -263,7 +263,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   - Cuts: niche passes, time-based rule, Native Dark Mode (only if no shipping UI exposes it).
   - Split themes are kept.
 
-## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check"; Dec 17 blockers, see "Plan after the Dec 17 phone check")
+## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check"; Dec 17 blockers, see "Plan after the Dec 17 phone check"; Dec 22 blockers, release moves to S24, see "Plan after the Dec 22 phone findings")
 | Session | Date | Scope |
 |---|---|---|
 | 2 | Oct 23 ✓ | Debug HUD + inspect + quick wins (committed Nov 4 as `57b516a`) |
@@ -287,7 +287,9 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | 21 | Dec 16 ✓ | PERF-2 (3 fixes, committed `8426d3e` as Session 21a) and the site sweep (330 sites, 274 reached; 8 theming and 5 performance clusters ranked for S22). 10-site phone spot check after. |
 | — | Dec 17 ✓ | Phone check of S21: load, smoothness, typing and most spot-check sites passed; blockers SM-1 (smudged text) and SEE-1 (see-through menu); TB-1, AMZ-10, FAN-1, SOFI-1, NFL slower (see "Plan after the Dec 17 phone check") |
 | 22 | Dec 17–18 ✓ | SM-1 and SEE-1 fixed in the engine; 333-site rerun: 0 Aura-caused text over text and see-through layers (every flag rerun with theming off). TB-1, AMZ-10, FAN-1, SWP-6, SWP-7, SOFI-1 (override); P-2, P-3 (P-1 dropped). Full fixture A/B vs S21: layout Δ 0, detectors not up. Phone check after (see TEST_SITES "Phone check after Session 22") |
-| 23 | Dec 21–22 | Release: full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user) by Dec 22 |
+| — | Dec 19–22 ✓ | Partial phone check of S22 (what was tested looked good; the rest moves to after S23). Real-use blockers BL-1 (a focused field turns white, typed text invisible; Toast checkout) and RD-2 (Reddit blocks in the community's own color), plus BL-2 and R-6 (see "Plan after the Dec 22 phone findings") |
+| 23 | from Dec 22 | BL-1, BL-2, RD-2, R-6 in the engine; coverage: a state detector, a detector for fills in the site's own colors, deep pages and forms in the corpus; full rerun as the gate; phone check after (S22's list plus S23's) |
+| 24 | after the S23 phone check | Release (was S23): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
@@ -2252,6 +2254,158 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 - Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
 - Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
 
+### Plan after the Dec 22 phone findings (upload moved; date to be set by the user)
+**Dec 19–22, S22 build (committed `671a344`), real use rather than the checklist; screenshots ~/Downloads/IMG_0986–0988 and IMG_1026, a dark preset.** The user only got through part of the S22 phone check ("some of what I tested looked good"). The rest moves to after S23. Real use turned up two new failures. User: "We cannot be having issues like either of these on any website." Both block release, as SM-1 and SEE-1 did.
+
+What I read in the screenshots (causes unverified):
+- **BL-1 Focused field turns white (blocker).** order.burgerlounge.com checkout (a Toast online-ordering site; IMG_0986–0988), on the Contact step. Every field the user taps (Email, First name) turns into a white box. The box fills the inside of the outlined field and covers the bottom half of the floating label. What the user types can't be seen, most likely the theme's light text on white. Unfocused fields are themed correctly. So the white comes from a style that applies only on focus (`:focus`, `:focus-within`, `:focus-visible`, `:-webkit-autofill`, a class the site adds on focus, or iOS's native field look). Aura decided the field before that style applied and didn't redecide it afterward. The static sheet makes inputs `background-color: transparent !important`, which a more specific site rule, or one in a shadow root, may beat.
+- **BL-2 White strip above the keyboard.** The same screenshots show a full-width white line, about 4 px, right above the keyboard's accessory bar. Likely suspects: the root background showing between the page's end and the visual viewport while the keyboard is open, or the top edge of a fixed bottom bar. Phone-only (the harness has no keyboard).
+- **RD-2 Reddit: blocks in the community's own color (blocker).** IMG_1026, a comment thread in r/DatingProfileHelp. The page and comments are the theme's teal. Two things are a dark maroon (about #200a0b) instead: a tall column to the left of a reply, filling the thread-line indent from the parent's "⊖ / vote / Reply" row down past the reply, and the community header bar ("r/DatingProfileHelp / Open App"). The maroon looks like the community's own theme color: Reddit lets each community set its colors, and this one's icon is red lips. Aura doesn't theme that color, or a mask element painted with it. This breaks "nothing shows the site's own colors". The user hadn't seen it before, and other threads are fine.
+- **R-6 Small box over the reply lines (R-4/R-5 again).** On some threads, a small box covers the thread lines where they curve, as in R-4 and R-5. These are connector masks that keep the site's color. The user says it happens "sometimes"; no screenshot.
+
+**Decisions (Dec 22):**
+- **S23 is a fix and coverage round:**
+  - BL-1, BL-2, RD-2 and R-6, fixed in the engine.
+  - Coverage that finds every issue of these kinds before the user does: styles that apply only when a field or control changes state, site colors kept on fills, and deep pages and forms, not only home pages.
+- **Release moves to S24:** the S23 scope from the Dec 17 plan, with the Release minify still approved.
+- **The S22 phone check moves to after S23.** It merges with S23's own list.
+
+| Session | Dates | Scope |
+|---|---|---|
+| 23 | from Dec 22 | BL-1, BL-2, RD-2 and R-6 in the engine. Coverage: a state detector (forced pseudo-states and focused fields), a detector for fills in the site's own colors, and a corpus of deep pages and forms. Full rerun as the gate. A/B vs S22. Phone check after (S22's list plus S23's). |
+| 24 | after the S23 phone check | Release (full A/B with load, scroll and typing gates, Release minify, version bump, notes, privacy page). Archive and upload (user). |
+
+### Session 23 prompt
+Session 23 of Aura (~/Developer/Aura). The release moves to S24. This session goes after two kinds of failure the user hit in real use of the S22 build:
+- **BL-1:** a field the user taps turns white, and the text typed into it can't be seen.
+- **RD-2 and R-6:** blocks in the site's own color left on a themed page.
+
+The user's bar: "We cannot be having issues like either of these on any website." Fix the four findings in the engine. Then build coverage that would have caught them, and drive it to zero across the corpus. Correct and verified beats done: reproduce before fixing, and prove every detector on the phone cases before trusting a clean result.
+
+**Baseline.**
+- S22 is committed (`671a344`). The Dec 22 notes and this prompt are uncommitted in RELEASE_PLAN.md and TEST_SITES.md. Commit those two files first, as "Dec 22 phone findings: …" (docs only).
+- `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification. Leave it alone and never commit it.
+- Create `../Aura-s22` at `671a344` for A/B, then `git worktree remove ../Aura-s21`.
+- Disk is about 0.9 GB free and RAM is 8 GB, so run 2 corpus workers at most. `tools/harness/out` is empty.
+
+**Read first:**
+- RELEASE_PLAN:
+  - "Plan after the Dec 22 phone findings".
+  - The S22 section: detectors, gate triage, and the sweep's method and totals.
+  - The R-4/R-5 history: "What the black squares are" in Session 8d, and S12–S13's late masks.
+- TEST_SITES rows: BL-1, BL-2, RD-2, R-4, R-5, R-6, F-2, F-4, U-1, SY-1, and the covered-sites table.
+- Memory notes:
+  - layer-walk-blind-spots
+  - hidden-twins-and-frost
+  - computed-style-lies
+  - phone-dark-scheme
+  - safari-computed-style-custom-props
+  - see-through-layers
+  - never-cancel-site-transitions
+  - theme-first-engine-lessons ("Reddit blocked")
+  - sweep-lessons
+- `tools/harness/README.md` (corpus, `AURA_SWEEP`).
+- The screenshots: ~/Downloads/IMG_0986–0988 and IMG_1026.
+
+**1. BL-1 and BL-2: a focused field turns white (blocker).**
+- **Reproduce on the live markup.** Use order.burgerlounge.com (Toast) in Playwright with the iPhone 15 Pro profile, `--scheme dark`, Aura on and off.
+  - Reaching checkout needs an item in the cart. **Ask me before adding one.**
+  - Meanwhile, use Toast fields you can reach without a cart (location or search fields, the item notes field on an item page if it opens without adding). Also try other Toast restaurant sites, which share the markup.
+  - Focus each field. Do **not** type into checkout or contact fields on a live page. To see typed text, set `value` on a saved copy or a fixture.
+- **For the white box, find:**
+  - the rule that makes it white (its selector, the state it depends on, its specificity and origin: document, shadow root or adopted sheet);
+  - why Aura's static field rule loses to it;
+  - why no pass redecides the field after focus.
+  - Aura already listens for `focusin`, so say why that path missed this field.
+- **For BL-2,** find what sits at the bottom edge of the layout viewport and what the root background is beyond the page's content. The harness can't open the iOS keyboard. Emulate a shorter visual viewport, or reason from the markup, and say which you did.
+- **General fix.**
+  - Every state a site styles has a themed fill and readable text: focus, focus-within, focus-visible, autofill, active, checked, invalid, disabled, `[aria-expanded]`, `[aria-selected]`, `[open]`, and class toggles on focus.
+  - The theme's text never lands on a light fill the site applies in a state, and the floating label is never covered.
+  - Prefer deciding state rules ahead of time (from the stylesheets, as the `!important` background scan does) to redeciding after the state changes. That way the first focused frame is already right, which matters as much as the typing lag did.
+- **Fixture:** `fixture-field-states`, built from the live Toast markup, plus the other shapes you find (shadow-root fields, `:focus-within` wrappers, focus classes, autofill). It must fail on S22.
+
+**2. RD-2 and R-6: Reddit blocks in the community's own color (blocker).**
+- Live Reddit is blocked in Playwright. Read the live markup in my Chrome with Claude in Chrome, view only:
+  - DOM structure and computed styles only;
+  - never vote, join, post, reply or dismiss;
+  - opening "N more replies" or a collapsed thread to read it is fine.
+- Use a community with a custom theme color (r/DatingProfileHelp, red), plus 2–3 others with strong colors. Read the thread's indent column, the elements and pseudo-elements that draw thread lines and their masks, and the community header bar.
+- Then save a snapshot for the harness and read it with the phone's dark scheme: community colors can come through custom properties that differ between light and dark.
+- Answer:
+  - where the maroon comes from (a community token, a mask set to the community's background, a shadow-root style, an inline `style` var);
+  - why Aura keeps it.
+  - R-6: the small box over the reply lines. Find the shape that still slips past S13's late-mask decision (late rows, shadow roots, pseudo masks, community backgrounds).
+- **General fix.** A fill whose color is the site's own page background (or a token derived from it) takes the theme's color. This covers masks that hide part of a line, wherever they are: element, pseudo-element, shadow root, or late inserted. A community or brand color on a large surface (a bar, a column, a panel) is themed. Logos, avatars and meaning hues keep their colors.
+- **Fixture:** extend `fixture-masks`, or add `fixture-community-theme`, with community-colored tokens, the indent column, the header bar and late rows. It must fail on S22.
+
+**3. Coverage: find every issue of these kinds, not only these sites.** The S21/S22 sweep only opened a site's first page, its search and its menu. Neither failure was in reach of that sweep. Add:
+- **A state detector.**
+  - For every corpus page, list the stylesheet rules (document, shadow roots, adopted sheets) whose selectors depend on a state: the pseudo-classes and attributes in step 1. Keep the ones that set background, color, text fill, border, box-shadow or outline.
+  - Then trigger each state without touching the site. In Chromium, use CDP `CSS.forcePseudoState` (`:focus`, `:focus-within`, `:focus-visible`, `:active`, `:hover`, `:checked` where supported) on the matching elements. Also call `element.focus()` on every visible field.
+  - Wait for transitions to end, as the probes do, then check:
+    - the fill under the element's text against the theme;
+    - text and placeholder contrast;
+    - a label covered by the field's fill;
+    - a light fill under the theme's text.
+  - Compare with theming off, so the site's own state colors aren't blamed on Aura.
+- **A detector for fills in the site's own colors (pixel-based).**
+  - Over the scrolled page and open layers, find regions of meaningful size whose color is neither a theme shade nor inside an image, video, canvas, iframe, logo, avatar or meaning hue.
+  - Map each region back to the element or pseudo-element that paints it.
+  - Read the color with theming off: if it's the site's own background or a brand or community color kept by Aura, flag it.
+  - It must catch IMG_1026's column and bar on the fixture before you trust it.
+- **Deep pages and forms in the corpus.**
+  - Per site, go one level deeper than the home page, view only: an article, a product, a listing, a recipe, a thread. Scroll to the bottom. Expand comments or "more" sections to read them. Focus every visible field.
+  - Add about 50 form pages reachable signed out and without a cart: sign-up and sign-in pages (focus only), contact and newsletter forms, booking and search forms (airlines, hotels, rentals; typing in their search boxes is fine), restaurant ordering (Toast, ChowNow, Square Online, Olo, Grubhub, DoorDash storefronts), store locators, and checkout pages a direct URL opens without a cart.
+  - Add comment threads on news and forum sites. For Reddit, use snapshots (live is blocked).
+- **The phone's dark scheme** (`--scheme dark`) on every run, since the user's iPhone is in dark mode. Also one light preset.
+
+**4. Gate.**
+- Run the full corpus (the 333 sites, their deep pages and the forms set), dark and light, with every detector.
+- The gate is **zero Aura-caused** of each:
+  - state failures;
+  - fills in the site's own colors;
+  - text over text;
+  - see-through layers.
+- Every remaining flag needs evidence that it's the site's own (the same with theming off).
+- If a site still fails after the general fixes, give it the smallest `SITE_FIXES` override and list it.
+
+**5. Only if time is left:** the S22 leftovers in TEST_SITES (SWP-3/4/8, Coinbase icon fonts, SoFi links, CNN's meaning chunk). Smoothness must not get worse: rerun S22's perf snapshots for any change on a hot path (observer, focus, pass), with the same method (Chromium 1243, 4x CPU, off / S22 / new, 3 interleaved rounds).
+
+**Not this session:** release work and the minify build phase (S24).
+
+**Testing.**
+- Run `npm run test:engine` after each change.
+- Gates: layout Δ 0; paint diffs explained; readability, text over text, see-through and the new detectors not up anywhere, and down to zero on the gate; load, scroll and typing not worse.
+- Full fixture A/B vs `../Aura-s22`, then the gate run.
+
+**Docs.**
+- A RELEASE_PLAN S23 section (results only): causes, fixes, before and after per finding, the new detectors and what they found across the corpus (counts per kind, S22 vs S23), and the gate triage.
+- TEST_SITES:
+  - Update the rows and add the deep-page and form sites to the covered-sites table.
+  - Turn "Phone check after Session 22" into "Phone check after Session 23", adding the S23 items. The draft is already there.
+- Memory only for non-obvious lessons.
+
+**Commit** as "Session 23: …" when the gates pass, never pbxproj. **Final status:**
+- the four findings, with cause and fix;
+- what the new coverage found (counts by kind and the worst sites), what's left and why;
+- the phone check;
+- notes for S24.
+
+**Safety rules:**
+- Live capture is view only. Never sign in or up, and never submit forms.
+- Focusing a field is fine. Type only in search boxes. Never type in sign-in, sign-up, contact, checkout or payment fields on a live page; use a saved copy or a fixture.
+- Ask me before adding anything to a cart.
+- Never accept or dismiss site popups; ask me. Typing in a search box, or opening a menu, a collapsed section or "more replies" to read it, is fine.
+- Never close or click ads.
+- Reddit, live in my Chrome: DOM and computed styles only. Never vote, join, post, reply or dismiss.
+- Gmail: structure and computed styles only, never content.
+- Games: view only in my Chrome; guesses only in Playwright's signed-out browser.
+- No system settings, no App Store Connect, no Simulator builds, no browser downloads.
+- Disk about 0.9 GB free and 8 GB RAM: use `--no-shots` except for failures you need to see, run 2 workers at most, and delete your own harness output folders.
+- Leave project.pbxproj alone.
+
+**Standing rules:** theme everything; nothing shows the site's own colors, first or ever; no see-through covering layers; no smudged text; no field or control that turns light under the theme's text in any state; no layout change; general fix first; when bending a rule, say which and why.
+
 ### Session 22 (Dec 17–18): blockers SM-1 and SEE-1 to zero, TB-1, AMZ-10, smoothness, FAN-1, SOFI-1, SWP-6, SWP-7. Baseline `cd37144` (S21; worktree `../Aura-s21`)
 **Start:** the Dec 17 notes committed (`bb05abd`, docs only). `../Aura-s21` created at `cd37144`. Everything below is Playwright Chromium 1243, iPhone 15 Pro, dark scheme, P3, `AURA_HARNESS_SAFARI_CS`; WebKit still hangs at `newPage`.
 
@@ -3660,6 +3814,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Dec 16 phone check (S20 build, IMG_0972):** AMZ-9, AMZ-8, SCR-2 and PERF-1 scrolling passed ("looks good"). New Load-7 (very slight load delay vs theming off). SEL-1 (Google AI Mode selection handles can't be dragged) and Type-4 (first words lag a little) also happen with theming off: not Aura's. User asked for a general performance pass (PERF-2) on top of the planned sessions. Re-planned: S21 PERF-2 then the ~300-site sweep with per-site performance; S22 fixes (theming clusters and performance outliers); S23 release, upload still Dec 22. Session 21 prompt written. No code changes.
 - **Dec 17 phone check (S21 build, IMG_0976–0982):** "close to App Store ready"; load, smoothness, typing and most spot-check sites passed. Blockers (user: must be zero before submitting): SM-1 smudged text (Apple Music cards, AMC filters; SWP-1 on the phone) and SEE-1 see-through menu (Apple Music). Also TB-1 (Safari toolbar takes a bottom ad's white), AMZ-10 (brief dark-text flash on new Amazon content, a possible S21a regression), FAN-1, SOFI-1, NFL slower than plain Safari. Decided: blockers to zero with overrides as the fallback, upload stays Dec 22; Release minify approved for S23 (pbxproj); Amazon flash fixed in the engine. Session 22 prompt written. No code changes.
 - **Session 22 (Dec 17–18):** the two blockers traced on the live markup and fixed in the engine: SM-1 = a twin the site hides with a transparent text color, revealed by Aura's text colors (mirrored now); SEE-1 = `backdrop-filter` removal plus a frosted panel read as a scrim (filter kept, panel opaque). Layer-walk blind spots fixed on 9 more sites. New detectors (form controls in text over text; a screenshot-pixel see-through check). 333-site rerun: 0 Aura-caused text over text and see-through layers. TB-1, AMZ-10, FAN-1, SWP-6, SWP-7 fixed; SOFI-1 by `SITE_FIXES`; P-2, P-3 in, P-1 dropped (not measurably better). Fixture A/B vs S21: layout Δ 0, detectors not up. Not fixed: CNN's meaning chunk, pre-FCP and typing task goals, SWP-3/4/8. See "Session 22 (Dec 17–18)".
+- **Dec 19–22 phone findings (S22 build, IMG_0986–0988, IMG_1026):** partial phone check, what was tested looked good. New blockers from real use: BL-1 (Toast checkout at order.burgerlounge.com: every focused field turns white and typed text can't be seen), RD-2 (Reddit: a maroon indent column and community bar in the community's own color), plus BL-2 (white strip above the keyboard) and R-6 (small box over reply lines again). Decided: S23 fixes these in the engine and adds coverage (states, site-color fills, deep pages and forms); release moves to S24; S22's phone check moves to after S23. Session 23 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

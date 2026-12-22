@@ -24,6 +24,8 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | R-3 | Start a comment → Cancel → "Save Draft?" sheet | Sheet themed; Save/Discard readable; the backdrop behind the sheet is a dimmed scrim (as with Aura off), not solid theme color; both Save and Discard keep a fill that stands apart from the sheet (neither blends in) | | |
 | R-4 | reddit.com post → comment thread with "N more replies" | No black (or any off-theme) squares at the thread-line connectors, at the "N more replies" corners or the "+" expand nodes (failing Nov 19 with iOS in dark mode: IMG_0728, 0730, 0731, 0741) | ✅ Nov 20 | |
 | R-5 | reddit.com post: scroll down / load more comments | No black squares at the thread connector beside "N more replies" on comments loaded after scrolling (new Nov 22: IMG_0789; 0790 clean) | ⚠️ Nov 23 (S12): squares gone after a moment; they still flash briefly when scrolling / loading comments (decided at the next pass, not on insert). S13. S13: late masks decided as rows arrive (fixture: 48 → 0 masked frames). Phone check | |
+| R-6 | reddit.com post with nested replies (several threads; view only) | No small box over the thread lines where they curve, on first load or on rows loaded later (R-4/R-5 again, "sometimes", Dec 22; no screenshot) | ❌ Dec 22 | |
+| RD-2 | reddit.com thread in a community with its own color (r/DatingProfileHelp, red), iPhone in dark mode | The indent column beside replies and the community bar ("r/… / Open App") take the theme, with no block in the community's color (new Dec 22: IMG_1026, a maroon column and bar on the teal theme) | ❌ Dec 22 | |
 | W-1 | en.m.wikipedia.org article → open ☰ menu, wait 3 s | Menu stays opaque, including after the donate banner appears. HUD inspect on `#mw-mf-page-left` shows it painted | | |
 | W-2 | Wikipedia infobox + tables + search field | Readable, no white boxes | | |
 | W-3 | Another MediaWiki/Fandom wiki → open menu | Menu opaque | | |
@@ -56,6 +58,8 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | X-15 | sky.shiiyu.moe profile page, scroll | Header opaque; nothing scrolls under it (IMG_0717, IMG_0718, before 8b) | | |
 | Load-6 | Dark theme: airbnb.com, reddit.com, github.com, wikipedia; cold load, watch the text | No text stays dark (black/gray) on the dark theme for more than a moment, including the cookie banner at the bottom (failing Nov 18: up to 2–3 s on airbnb.com) | | |
 | F-2 | A checkout/login form with floating labels on the input border (urbanplates.com guest checkout "First Name", and the restaurant search field "Search by city or zip"); dark theme especially | Label text sits on the border cleanly like Aura-off: no white box over the label (failing Nov 18: IMG_0723), label not shifted | ✅ Nov 19 | |
+| BL-1 | order.burgerlounge.com (Toast) checkout → Contact: tap Email, First name, Last name, Phone and type | A focused field keeps the theme's fill, typed text is readable, the floating label isn't covered (new Dec 22: IMG_0986–0988, every focused field turns into a white box and typed text can't be seen). Also two other Toast restaurants and a sign-up form on another site | ❌ Dec 22 | |
+| BL-2 | Same page, keyboard open | No white strip between the page and the keyboard's bar (IMG_0986–0988, about 4 px, full width) | ❌ Dec 22 | |
 | F-3 | urbanplates.com: restaurant search with no results ("No suggested addresses found" dropdown); guest checkout with empty fields ("Enter First Name, Last Name, Email, Phone" bar) | Dropdown and bar opaque, no text behind them showing through; no stray white lines up the card edges (added Nov 16); the bottom "Enter First Name…" bar is frosted with Aura off: themed it should be opaque | | |
 | F-1 | A Google Form with checkboxes (docs.google.com/forms) | Checked vs unchecked boxes clearly distinct; radio buttons and switches visible; "Autosave" dialog fully opaque, no overlapping text | | |
 | GM-1 | mail.google.com (mobile web, logged in), black and one colored theme: open an email; open the ☰ menu | The arrow-shaped "Primary" back button and the account selector at the top of the menu are themed or keep a fill their text reads on: no white button with light text (new Nov 19: IMG_0747, 0745) | ✅ Nov 23 (S12 build: "Gmail looks good") | |
@@ -822,7 +826,13 @@ The engine changes in this build are performance only (S21a). The sweep's themin
    - **npr.org:** scroll right after load: smooth like theming off? (PERF-3)
 5. **Still carried:** OASIS (OAS-1), Mastodon (CSP-1), and the Session 19 list.
 
-## Phone check after Session 22 (one build of `Session 22`; your dark presets as named, the light preset where it says so; theming off where it says so)
+## Phone check after Session 23 (one build of `Session 23`; your dark presets as named, the light preset where it says so; theming off where it says so). Moved Dec 22: S22's check was only partly done, so it runs after S23 with S23's items first
+**S23 items first** (the S23 agent fills in details from its fixes):
+- **order.burgerlounge.com checkout** (BL-1, BL-2): tap each Contact field and type. The field stays themed, your text reads, the label isn't covered, and there's no white strip above the keyboard. Then the same on one other restaurant's online ordering page and one sign-up form (don't submit).
+- **Reddit threads** (RD-2, R-6): r/DatingProfileHelp and two other colorful communities, open a thread with nested replies and scroll through. No maroon (or any community-colored) column or bar, and no small boxes over the reply lines.
+- **10 sites the S23 rerun changed most** (listed by the S23 agent).
+
+**Then S22's list (unchanged):**
 The blockers first. Any smudged text or see-through layer anywhere is a fail: tell me the site and what was opened.
 
 1. **The 7 Dec 17 screenshot cases** (IMG_0976–0982), same sites and presets:
