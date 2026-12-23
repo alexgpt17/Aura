@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State ink fixture</title>
+<!--
+  Session 23 gate: the text of a state the site styles must read on the
+  state's fill. The gate's forced :hover / :active found 164 failures on
+  70 sites in four shapes, rebuilt here (s1, s2, s4 hovered by the
+  harness, one at a time; s3 an attribute state):
+    s1  a button-link whose state fill is white (Discord, CNET): Aura's
+        shade under Aura's link blue, 1.4-2.5:1
+    s2  a link on a kept brand fill (Zoom's #0b5cff): link blue on blue
+    s3  a brand fill with the site's own white ink, a <p> inside (Target's
+        red): Aura's text-tag color beat the state's ink on the light theme
+    s4  a state rule that only sets a dark ink (USCIS, Safeway): black on
+        the dark theme
+    s5  a link whose label is the site's white text, colored by Aura at
+        rest on the light page, on a kept brand fill in the state (Target's
+        store link): Aura's inline color on the label outranked the
+        state's ink (Session 23 gate, 2nd pass)
+    s6  a hover fill from a variable the component sets, not the root
+        (Target's accordion, `--_nds-accordion-button-hover-background-
+        color`), on a button added after load: read as transparent, the
+        white hover went unmirrored under the theme's white text
+  Check: each state's text against the fill under it, under 3:1.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #111; font: 15px -apple-system, Helvetica, Arial, sans-serif; }
+  main { padding: 16px; }
+  .row { margin: 12px 0; }
+  a.btn { display: inline-block; padding: 8px 14px; border-radius: 6px; text-decoration: none; }
+  a.btn:hover { background-color: #ffffff; }
+  .cta { display: inline-block; padding: 8px 14px; border-radius: 6px; text-decoration: none; }
+  .cta:hover { background-color: #0b5cff; }
+  .red { padding: 8px 14px; border-radius: 6px; }
+  .red[aria-selected="true"] { background-color: #aa0000; color: #ffffff; }
+  .red p { margin: 0; }
+  .tab { display: inline-block; padding: 8px 0; }
+  .tab:hover { color: #000000; }
+  .cta2 { display: inline-block; padding: 8px 14px; border-radius: 6px; text-decoration: none; }
+  .cta2:hover { background-color: #6a0000; }
+  .lbl { color: #ffffff; -webkit-text-fill-color: #fafafa; }
+  .acc { --acc-hover-bg: #ffffff; display: block; width: 100%; padding: 10px 14px; border: 0; background: transparent; font: inherit; text-align: left; }
+  .acc:hover { background-color: var(--acc-hover-bg); }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><a class="btn" id="s1" href="#">Download for iOS</a></div>
+  <div class="row"><a class="cta" id="s2" href="#">Sign up free</a></div>
+  <div class="row"><div class="red" id="s3" aria-selected="false"><p id="s3p">Pick up at Downtown store</p></div></div>
+  <div class="row"><span class="tab" id="s4">Topics</span></div>
+  <div class="row"><a class="cta2" id="s5" href="#"><span class="lbl" id="s5s">Store pickup</span></a></div>
+  <div class="row" id="s6row"></div>
+  <p style="height:900px">Body text.</p>
+</main>
+<script>
+(function () {
+  const parse = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const under = el => { for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.5) return c; } return parse(getComputedStyle(document.documentElement).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 }; };
+  const ink = el => { const cs = getComputedStyle(el); const f = parse(cs.webkitTextFillColor); return f && f.a >= 0.5 ? f : parse(cs.color); };
+  const bad = el => cr(ink(el), under(el)) < 3 ? 1 : 0;
+  const q = id => document.getElementById(id);
+  setTimeout(() => { const b = document.createElement('button'); b.className = 'acc'; b.id = 's6'; b.textContent = 'Order details'; document.getElementById('s6row').appendChild(b); }, 1200);
+  window.__si = {
+    run: () => { q('s3').setAttribute('aria-selected', 'true'); },
+    n: 0,
+    add: id => { window.__si.n += bad(q(id)); if (bad(q(id))) window.__si.w.push(id + ' ' + getComputedStyle(q(id)).color + ' on ' + JSON.stringify(under(q(id)))); return window.__si.n; },
+    w: [],
+    bad: () => window.__si.n,
+    which: () => window.__si.w.join('; '),
+  };
+})();
+</script>
+</body>
+</html>

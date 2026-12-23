@@ -3301,4 +3301,94 @@ describe('Session 17 corpus', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
     expect(src).not.toMatch(/::-webkit-scrollbar[\w-]*\s*\{/);
   });
+
+  // Session 23 (BL-1): Toast's fields paint white with an inset spread shadow.
+  test('parseInsetFills: a wide inset shadow is a fill, rings and drop shadows are kept', () => {
+    expect(H.parseInsetFills('rgb(255, 255, 255) 0px 0px 0px 30px inset')).toEqual({ fills: [{ r: 255, g: 255, b: 255, a: 1 }], rest: '' });
+    const mixed = H.parseInsetFills('rgba(0, 0, 0, 0.2) 0px 1px 2px 0px, rgb(255, 255, 255) 0px 0px 0px 1000px inset, rgb(43, 79, 185) 0px 0px 0px 1px inset');
+    expect(mixed.fills).toHaveLength(1);
+    expect(mixed.rest).toBe('rgba(0, 0, 0, 0.2) 0px 1px 2px 0px, rgb(43, 79, 185) 0px 0px 0px 1px inset');
+    expect(H.parseInsetFills('none')).toEqual({ fills: [], rest: '' });
+    expect(H.parseInsetFills('rgba(255, 255, 255, 0.1) 0px 0px 0px 40px inset').fills).toHaveLength(0);
+  });
+  test('isUnreadableStateFill: neutral fills the theme text can\'t read on; colored state fills keep their meaning', () => {
+    const white = { r: 255, g: 255, b: 255, a: 1 }, black = { r: 0, g: 0, b: 0, a: 1 };
+    expect(H.isUnreadableStateFill(white, white)).toBe(true);
+    expect(H.isUnreadableStateFill({ r: 242, g: 242, b: 242, a: 1 }, white)).toBe(true);
+    expect(H.isUnreadableStateFill({ r: 28, g: 28, b: 30, a: 1 }, white)).toBe(false);
+    expect(H.isUnreadableStateFill({ r: 10, g: 132, b: 255, a: 1 }, white)).toBe(false);
+    expect(H.isUnreadableStateFill({ r: 30, g: 30, b: 30, a: 1 }, black)).toBe(true);
+    expect(H.isUnreadableStateFill({ r: 255, g: 255, b: 255, a: 0.2 }, white)).toBe(false);
+  });
+  test('state fills are decided at focus, toggles and in passes, and mirrored ahead of time (BL-1)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/const focusTarget = event\.composedPath \? event\.composedPath\(\)\[0\] : event\.target;\s*safePass\(\(\) => decideFocusChain\(focusTarget\)\);/);
+    // a field's ink must read on what's under it (Wells Fargo, MetaFilter, Mastodon under CSP)
+    expect(src).toMatch(/if \(under && H\.fillContrast\(ink, under\) < FIELD_INK_MIN\)/);
+    expect(src).toMatch(/const STATE_FILL_PROPS = \[[^\]]*'color'\]/);
+    // mirrored state rules carry a readable ink: the theme's text on Aura's shade, never the theme's background
+    expect(src).toMatch(/const ink = fieldy \? \[\] : stateInkDecls\(subjects, under, shaded, c, color, textFill, text\);/);
+    expect(src).toMatch(/' :is\(' \+ STATE_INNER_TEXT \+ '\)'/);
+    // Aura's text colors are rules the mirror (three IDs) outranks in the state, not inline (gate, 2nd pass)
+    expect(src).toMatch(/const INK_BOOST = ':not\(#aura-tk-a\):not\(#aura-tk-b\)';/);
+    // two fixed rules reading an inline custom property: a rule appended per color restyled the page while scrolling (NFL)
+    expect(src).toMatch(/\{ color: var\(--aura-ink-c\) !important; \}/);
+    expect(src).not.toMatch(/function inkToken\(/);
+    // CSP: the ink sheet is tested once; inline writes where it doesn't apply
+    expect(src).toMatch(/inkSheetApplies = !!\(inkStyleEl\.sheet && inkStyleEl\.sheet\.cssRules\.length\)/);
+    expect(src).toMatch(/:not\(#aura-sf-a\):not\(#aura-sf-b\):not\(#aura-sf-c\)/);
+    expect(src).toMatch(/setInk\(el, INK_ATTR, 'color', picked\);/);
+    expect(src).toMatch(/setInk\(el, INK_ATTR, 'color', css\);/);
+    expect(src).toMatch(/summary, \[data-aura-inkf\]';/);
+    // the site's own state pairing shows when it reads
+    expect(src).toMatch(/if \(!under \|\| !\(ruleInk && ruleInk\.a >= 0\.5\)\) return \[\];/);
+    // variables the component sets are read on a rendered target, retried a few times when it isn't (Target's accordion)
+    expect(src).toMatch(/if \(!v && stateFillVarSel\) \{/);
+    expect(src).toMatch(/if \(stateFillVarMissed && tries \+ 1 < STATE_FILLS_RETRIES\)/);
+    expect(src).toMatch(/if \(stateFillsRetry\) scheduleStateFills\(\);/);
+    // variable values cached per theme (Target's mirror: 10-12 s -> ~6 s; next-frame slices cost Amazon +0.5 s and were dropped)
+    expect(src).toMatch(/const stateFillVarCache = new Map\(\);/);
+    // the meaning lift is snapped (Lichess's Register button read mid-fade)
+    expect(src).toMatch(/snapNextWrite\(els\[i\]\); releaseMeaningPaint\(els\[i\]\);/);
+    expect(src).toMatch(/if \(shaded\) return INK_TEXT;/);
+    expect(src).not.toMatch(/'color: ' \+ best/);
+    // a fade Aura repainted into the theme doesn't hide a button's label from the contrast step (AP News)
+    expect(src).toMatch(/H\.isGradientBackgroundImage\(style\.backgroundImage\)\s*&& \(el\.style\.getPropertyValue\('background-image'\) \|\| ''\)\.indexOf\('var\(--aura-'\) < 0/);
+    // frameworks set focus classes after the event (Costco's MUI label)
+    expect(src).toMatch(/requestAnimationFrame\(\(\) => \{ if \(currentTheme\) safePass\(\(\) => decideFocusChain\(focusTarget\)\); \}\);/);
+    expect(src).toMatch(/\(\) => settleFieldFills\(root\.querySelectorAll/);
+    expect(src).toMatch(/safePass\(\(\) => settleStateFlips\(records\)\)/);
+    expect(src).toMatch(/stateFillsStyleEl\.id = 'aura-state-fills'/);
+    // read under the zero-duration mark (Toast's `transition: all .2s`)
+    expect(src).toMatch(/if \(!hadMark\) el\.setAttribute\('data-aura-notrans', ''\);\s*try \{\s*releaseStateFill\(el\);/);
+  });
+  test('site colors: page-colored masks and community tints take the theme (RD-2, R-6)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/visitSiteColorElement\(el, siteColorCandidates\);/);
+    expect(src).toMatch(/\(\) => settleSiteColors\(shadowSiteColors\)/);
+    expect(src).toMatch(/if \(kind === 'chromatic' && isSitePageFamily\(fill, siteColorPageFill\(\)\)\) continue;/);
+    expect(H.lightnessStar({ r: 32, g: 10, b: 11 })).toBeLessThan(6);
+    // gate: undecided dark neutrals take the neutral state shade on dark themes; on the light preset only pale tints (whites and pale grays stay)
+    expect(src).toMatch(/if \(chroma < SITE_TINT_MIN_CHROMA \|\| L < SITE_TINT_MIN_L\) return null;\s*\} else if \(L > SITE_NEUTRAL_DARK_MAX_L\) return null;/);
+    // borders off the theme's line take its border, both themes; colored lines stay
+    expect(H.themedBorderKind({ r: 0, g: 0, b: 0, a: 1 }, false)).toBe('dark');
+    expect(H.themedBorderKind({ r: 208, g: 220, b: 225, a: 1 }, false)).toBe('light');
+    expect(H.themedBorderKind({ r: 90, g: 90, b: 90, a: 1 }, false)).toBe(null);
+    expect(H.themedBorderKind({ r: 208, g: 220, b: 225, a: 1 }, true)).toBe('light');
+    expect(H.themedBorderKind({ r: 220, g: 40, b: 40, a: 1 }, true)).toBe(null);
+    expect(H.themedBorderKind({ r: 255, g: 255, b: 255, a: 1 }, true)).toBe(null);
+    // hsl() in rule text (Lichess's metal hover gradient)
+    expect(H.parseCssRgb('hsl(37, 7%, 22%)')).toEqual({ r: 60, g: 57, b: 52, a: 1 });
+    expect(H.parseCssRgb('hsl(from red h s l)')).toBe(null);
+    expect(src).toMatch(/const neutral = siteNeutralShade\(el, c, page, theme, themeDark, box\);/);
+    // a dark neutral bar or panel takes the page color, not the shade (AP News' header went mid-gray)
+    expect(src).toMatch(/if \(r && isLargeSiteSurface\(r, passViewport\(\)\.vw\)\) return 'var\(--aura-bg\)';/);
+    // a dark site's page color on any theme; a light site's own whites stay the light-surface steps' (hydration light: 2-3x longer passes)
+    expect(src).toMatch(/if \(pageDark && isSitePageFamily\(c, page\)\) return 'page';/);
+    // the new steps run on every host (they had reused the github.com / wtatennis.com top-bar switch)
+    expect(src).toMatch(/function settleSiteColors\(cands\) \{\s*if \(!cands\.length \|\| !currentTheme \|\| !H \|\| !H\.isChromaticFill\) return;/);
+    // a light site's black ☰ line on the dark theme gets a visible shade
+    const shade = H.neutralStateShade({ fill: { r: 4, g: 4, b: 4, a: 1 }, under: { r: 255, g: 255, b: 255, a: 1 }, themedUnder: { r: 28, g: 28, b: 30, a: 1 }, themeText: { r: 255, g: 255, b: 255, a: 1 } });
+    expect(H.lightnessStar(shade) - H.lightnessStar({ r: 28, g: 28, b: 30 })).toBeGreaterThan(10);
+  });
 });

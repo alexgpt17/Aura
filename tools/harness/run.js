@@ -410,7 +410,38 @@ async function lowContrastInPage() {
         return mean;
     };
     // One element's own paint as a list of layers (bottom first).
-    const layersOf = async (cs, op) => {
+    // A linear gradient's color at (x, y) in rect, for the four axis
+    // directions (Session 23: AP News' "Read More" sits on its fade's
+    // opaque end, `to right`; the stops' average read as see-through).
+    // null: another shape.
+    const gradientAt = (img, rect, y, x) => {
+        const m = img.match(/^linear-gradient\((.*)\)$/);
+        if (!m || !rect || !(rect.height > 0)) return null;
+        const parts = m[1].split(/,(?![^(]*\))/).map(p => p.trim());
+        let dir = 'to bottom';
+        if (/^(to |-?[\d.]+(deg|turn))/.test(parts[0])) dir = parts.shift();
+        const down = dir === 'to bottom' || dir === '180deg' || dir === '0.5turn';
+        const up = dir === 'to top' || dir === '0deg';
+        const right = dir === 'to right' || dir === '90deg' || dir === '0.25turn';
+        const left = dir === 'to left' || dir === '270deg' || dir === '0.75turn';
+        if (!down && !up && !right && !left) return null;
+        if ((right || left) && (x == null || !(rect.width > 0))) return null;
+        const stops = parts.map(p => { const c = parse(p); const pos = p.replace(/(rgba?|color)\([^)]*\)/, '').match(/(-?[\d.]+)%/); return c ? { c, pos: pos ? parseFloat(pos[1]) / 100 : null } : null; });
+        if (!stops.length || stops.some(x => !x)) return null;
+        stops.forEach((st, i) => { if (st.pos == null) st.pos = stops.length === 1 ? 0 : i / (stops.length - 1); });
+        let t = right || left ? (x - rect.left) / rect.width : (y - rect.top) / rect.height;
+        if (up || left) t = 1 - t;
+        if (t <= stops[0].pos) return stops[0].c;
+        for (let i = 1; i < stops.length; i++) {
+            if (t <= stops[i].pos) {
+                const a = stops[i - 1], b = stops[i], f = b.pos > a.pos ? (t - a.pos) / (b.pos - a.pos) : 1;
+                const mix = k => a.c[k] + (b.c[k] - a.c[k]) * f;
+                return { r: mix('r'), g: mix('g'), b: mix('b'), a: mix('a') };
+            }
+        }
+        return stops[stops.length - 1].c;
+    };
+    const layersOf = async (cs, op, at) => {
         const out = [];
         const bg = parse(cs.backgroundColor);
         if (bg && bg.a > 0) out.push({ c: { ...bg, a: bg.a * op }, via: '' });
@@ -422,7 +453,9 @@ async function lowContrastInPage() {
                 if (m && m.a > 0) out.push({ c: { ...m, a: m.a * op }, via: 'image' });
             } else {
                 const stops = (img.match(/(rgba?\([^)]+\)|color\(srgb [^)]+\))/g) || []).map(parse).filter(Boolean);
-                if (stops.length) {
+                const exact = at ? gradientAt(img, at.rect, at.y, at.x) : null;
+                if (exact) out.push({ c: { ...exact, a: exact.a * op }, via: 'gradient' });
+                else if (stops.length) {
                     let r = 0, g = 0, b = 0, a = 0;
                     stops.forEach(s => { r += s.r * s.a; g += s.g * s.a; b += s.b * s.a; a += s.a; });
                     if (a > 0) out.push({ c: { r: r / a, g: g / a, b: b / a, a: (a / stops.length) * op }, via: 'gradient' });
@@ -443,7 +476,7 @@ async function lowContrastInPage() {
         const r = { left: host.left + (isNaN(left) ? 0 : left), top: host.top + (isNaN(top) ? 0 : top) };
         r.right = r.left + w; r.bottom = r.top + h; r.width = w; r.height = h;
         if (!covers(r, x, y)) return [];
-        return layersOf(ps, parseFloat(ps.opacity) || 0);
+        return layersOf(ps, parseFloat(ps.opacity) || 0, { rect: r, y, x });
     };
     const chainOf = el => {
         const chain = [];
@@ -698,20 +731,21 @@ async function lowContrastInPage() {
         const inkOf = e => { const cs = getComputedStyle(e); const c = parse(cs.webkitTextFillColor) || parse(cs.color); return c ? c.a * opacityOf(e) : 0; };
         const opaqueCache = new Map();
         const opaqueAt = async (e, x, y) => {
-            const key = e;
-            if (opaqueCache.has(key)) return opaqueCache.get(key);
+            // Not cached where a gradient decides: its color varies by point.
+            const key = /gradient/.test(getComputedStyle(e).backgroundImage) ? null : e;
+            if (key && opaqueCache.has(key)) return opaqueCache.get(key);
             let v = false;
             if (/^(IMG|VIDEO|CANVAS|IFRAME|PICTURE|EMBED|OBJECT)$/.test(e.tagName)) v = true;
             else {
                 const cs = getComputedStyle(e);
                 const op = opacityOf(e);
                 const blur = cs.backdropFilter && cs.backdropFilter !== 'none' || cs.webkitBackdropFilter && cs.webkitBackdropFilter !== 'none';
-                const layers = (await layersOf(cs, op)).concat(await pseudoLayers(e, '::before', x, y), await pseudoLayers(e, '::after', x, y));
+                const layers = (await layersOf(cs, op, { rect: e.getBoundingClientRect(), y, x })).concat(await pseudoLayers(e, '::before', x, y), await pseudoLayers(e, '::after', x, y));
                 let top = { r: 0, g: 0, b: 0, a: 0 };
                 for (const L of layers) { if (L.via === 'image' && L.c.a > 0.5) { top = { ...L.c, a: 1 }; break; } top = over(L.c, top); }
                 v = top.a >= 0.85 || (blur && top.a >= 0.3);
             }
-            opaqueCache.set(key, v);
+            if (key) opaqueCache.set(key, v);
             return v;
         };
         const stackAt = (x, y) => {
