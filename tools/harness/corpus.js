@@ -24,6 +24,8 @@ const fs = require('fs');
 const path = require('path');
 const pw = require('playwright');
 const { seeThroughLayers } = require('./seethrough.js');
+const { siteColorFills } = require('./sitecolor.js');
+const { stateFailures } = require('./states.js');
 
 const HERE = __dirname;
 const REPO = path.resolve(HERE, '../..');
@@ -400,6 +402,74 @@ const CORPUS = [
     { id: 'solwestvillage', cat: 'testsites', url: 'https://www.solatwestvillage.com/' },
     { id: 'homebody', cat: 'testsites', url: 'https://landmark.homebody.com/' },
     { id: 'crowdict', cat: 'testsites', url: 'https://crowdict.com/' },
+    // Session 23: forms reachable signed out and without a cart (fields
+    // focused, never typed in except search boxes; nothing submitted),
+    // and comment threads. `form: true`: no deep page, the page is the
+    // target.
+    { id: 'f-toast-home', cat: 'forms', form: true, url: 'https://order.burgerlounge.com/' },
+    { id: 'f-toast-checkout', cat: 'forms', form: true, url: 'https://order.burgerlounge.com/checkout' },
+    { id: 'f-toast-local', cat: 'forms', form: true, url: 'https://www.toasttab.com/local/' },
+    { id: 'f-grubhub', cat: 'forms', form: true, url: 'https://www.grubhub.com/' },
+    { id: 'f-order-online', cat: 'forms', form: true, url: 'https://order.online/' },
+    { id: 'f-chownow', cat: 'forms', form: true, url: 'https://direct.chownow.com/' },
+    { id: 'f-square-online', cat: 'forms', form: true, url: 'https://squareup.com/us/en/online-ordering' },
+    { id: 'f-olo', cat: 'forms', form: true, url: 'https://www.olo.com/' },
+    { id: 'f-opentable', cat: 'forms', form: true, url: 'https://www.opentable.com/' },
+    { id: 'f-resy', cat: 'forms', form: true, url: 'https://resy.com/' },
+    { id: 'f-github-login', cat: 'forms', form: true, url: 'https://github.com/login' },
+    { id: 'f-github-signup', cat: 'forms', form: true, url: 'https://github.com/signup' },
+    { id: 'f-ms-login', cat: 'forms', form: true, url: 'https://login.live.com/' },
+    { id: 'f-linkedin-login', cat: 'forms', form: true, url: 'https://www.linkedin.com/login' },
+    { id: 'f-netflix-login', cat: 'forms', form: true, url: 'https://www.netflix.com/login' },
+    { id: 'f-dropbox-login', cat: 'forms', form: true, url: 'https://www.dropbox.com/login' },
+    { id: 'f-discord-login', cat: 'forms', form: true, url: 'https://discord.com/login' },
+    { id: 'f-pinterest-login', cat: 'forms', form: true, url: 'https://www.pinterest.com/login/' },
+    { id: 'f-atlassian-login', cat: 'forms', form: true, url: 'https://id.atlassian.com/login' },
+    { id: 'f-paypal-login', cat: 'forms', form: true, url: 'https://www.paypal.com/signin' },
+    { id: 'f-wiki-login', cat: 'forms', form: true, url: 'https://en.m.wikipedia.org/wiki/Special:UserLogin' },
+    { id: 'f-amazon-signin', cat: 'forms', form: true, url: 'https://www.amazon.com/gp/sign-in.html' },
+    { id: 'f-instagram-login', cat: 'forms', form: true, url: 'https://www.instagram.com/accounts/login/' },
+    { id: 'f-mozilla-news', cat: 'forms', form: true, url: 'https://www.mozilla.org/en-US/newsletter/' },
+    { id: 'f-npr-news', cat: 'forms', form: true, url: 'https://www.npr.org/newsletters/' },
+    { id: 'f-hubspot-contact', cat: 'forms', form: true, url: 'https://www.hubspot.com/contact-sales' },
+    { id: 'f-typeform', cat: 'forms', form: true, url: 'https://www.typeform.com/templates/t/contact-form/' },
+    { id: 'f-united', cat: 'forms', form: true, url: 'https://www.united.com/en/us' },
+    { id: 'f-aa', cat: 'forms', form: true, url: 'https://www.aa.com/homePage.do' },
+    { id: 'f-alaska', cat: 'forms', form: true, url: 'https://www.alaskaair.com/' },
+    { id: 'f-jetblue', cat: 'forms', form: true, url: 'https://www.jetblue.com/' },
+    { id: 'f-hotels', cat: 'forms', form: true, url: 'https://www.hotels.com/' },
+    { id: 'f-marriott', cat: 'forms', form: true, url: 'https://www.marriott.com/default.mi' },
+    { id: 'f-hilton', cat: 'forms', form: true, url: 'https://www.hilton.com/en/' },
+    { id: 'f-hyatt', cat: 'forms', form: true, url: 'https://www.hyatt.com/' },
+    { id: 'f-enterprise', cat: 'forms', form: true, url: 'https://www.enterprise.com/en/home.html' },
+    { id: 'f-hertz', cat: 'forms', form: true, url: 'https://www.hertz.com/rentacar/reservation/' },
+    { id: 'f-amtrak', cat: 'forms', form: true, url: 'https://www.amtrak.com/home' },
+    { id: 'f-vrbo', cat: 'forms', form: true, url: 'https://www.vrbo.com/' },
+    { id: 'f-redfin', cat: 'forms', form: true, url: 'https://www.redfin.com/' },
+    { id: 'f-apartments', cat: 'forms', form: true, url: 'https://www.apartments.com/' },
+    { id: 'f-starbucks-stores', cat: 'forms', form: true, url: 'https://www.starbucks.com/store-locator' },
+    { id: 'f-mcd-locator', cat: 'forms', form: true, url: 'https://www.mcdonalds.com/us/en-us/restaurant-locator.html' },
+    { id: 'f-walgreens-stores', cat: 'forms', form: true, url: 'https://www.walgreens.com/storelocator/find.jsp' },
+    { id: 'f-cvs-stores', cat: 'forms', form: true, url: 'https://www.cvs.com/store-locator/landing' },
+    { id: 'f-ikea-stores', cat: 'forms', form: true, url: 'https://www.ikea.com/us/en/stores/' },
+    { id: 'f-usps-track', cat: 'forms', form: true, url: 'https://tools.usps.com/go/TrackConfirmAction_input' },
+    { id: 'f-ups-track', cat: 'forms', form: true, url: 'https://www.ups.com/track?loc=en_US' },
+    { id: 'f-etsy-cart', cat: 'forms', form: true, url: 'https://www.etsy.com/cart' },
+    { id: 'f-target-cart', cat: 'forms', form: true, url: 'https://www.target.com/cart' },
+    { id: 'f-bestbuy-cart', cat: 'forms', form: true, url: 'https://www.bestbuy.com/cart' },
+    { id: 'f-amazon-cart', cat: 'forms', form: true, url: 'https://www.amazon.com/gp/cart/view.html' },
+    { id: 'f-shopify-checkout', cat: 'forms', form: true, url: 'https://www.allbirds.com/cart' },
+    // Comment threads (news and forums; Reddit loads in Playwright again).
+    { id: 't-reddit-thread', cat: 'threads', form: true, url: 'https://www.reddit.com/r/DatingProfileHelp/comments/1yk9pzw/37f_profile_review/' },
+    { id: 't-reddit-permalink', cat: 'threads', form: true, url: 'https://www.reddit.com/r/DatingProfileHelp/comments/1yk9pzw/comment/19u33xrh6c4hx/' },
+    { id: 't-reddit-askreddit', cat: 'threads', url: 'https://www.reddit.com/r/AskReddit/' },
+    { id: 't-reddit-iphone', cat: 'threads', url: 'https://www.reddit.com/r/iphone/top/' },
+    { id: 't-lobsters', cat: 'threads', url: 'https://lobste.rs/' },
+    { id: 't-slashdot', cat: 'threads', url: 'https://m.slashdot.org/' },
+    { id: 't-metafilter', cat: 'threads', url: 'https://www.metafilter.com/' },
+    { id: 't-tildes', cat: 'threads', url: 'https://tildes.net/' },
+    { id: 't-dev-to', cat: 'threads', url: 'https://dev.to/' },
+    { id: 't-guardian-comments', cat: 'threads', url: 'https://www.theguardian.com/commentisfree' },
 ];
 
 const GENERIC = {
@@ -561,6 +631,8 @@ async function detect(page, R, withLayout, noSee) {
     if (withLayout) out.layout = await page.evaluate(R.layoutDiffInPage).catch(e => ({ error: String(e.message).slice(0, 120) }));
     // Session 22 (SEE-1): see-through covering layers, from pixels.
     if (!noSee) out.see = await seeThroughLayers(page).then(x => ({ n: x.seeThrough, items: x.seeThroughItems, layers: x.layers })).catch(e => ({ error: String(e.message).slice(0, 120) }));
+    // Session 23 (RD-2, R-6): fills in the site's own colors, from pixels.
+    if (!noSee) out.siteColor = await siteColorFills(page).catch(e => ({ error: String(e.message).slice(0, 120) }));
     out.ms = Date.now() - t0;
     out.popups = await page.evaluate(popupsInPage).catch(() => []);
     // Layers the engine's backstop decided (its catch rate).
@@ -598,8 +670,9 @@ async function runSite(browser, site, mode, R, blockerAll) {
         });
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
+        let cdp = null;
         try {
-            const cdp = await ctx.newCDPSession(page);
+            cdp = await ctx.newCDPSession(page);
             await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'color-gamut', value: 'p3' }, { name: 'prefers-color-scheme', value: 'dark' }] });
         } catch (e) {}
         const errors = [];
@@ -610,7 +683,7 @@ async function runSite(browser, site, mode, R, blockerAll) {
         await sleep(5000);
         const title = await page.title().catch(() => '');
         const bodyText = await page.evaluate(() => (document.body && document.body.innerText || '').slice(0, 400)).catch(() => '');
-        if ((res.status && res.status >= 400) || /captcha|are you a robot|access denied|verify you are human|unusual traffic|blocked|pardon our interruption/i.test(title + ' ' + bodyText)) {
+        if ((res.status && res.status >= 400) || /captcha|are you a robot|access denied|verify you are human|unusual traffic|you've been blocked|blocked by network security|request blocked|pardon our interruption/i.test(title + ' ' + bodyText)) {
             res.wall = true;
             res.notes.push('bot wall / error ' + res.status);
             return res;
@@ -627,8 +700,9 @@ async function runSite(browser, site, mode, R, blockerAll) {
         res.states.load = await detect(page, R, true);
         // A scroll pass: 2 s at 20 px a frame, then a fast flick (3 screens
         // every 150 ms for 1 s); frame time and Aura's tasks in each, then
-        // the detectors once the flick has stopped (1.5 s).
-        try {
+        // the detectors once the flick has stopped (1.5 s). Session 23's
+        // gate (AURA_GATE) skips it: performance is measured on its own.
+        if (!GATE) try {
             const t0 = await page.evaluate(() => performance.now());
             await page.evaluate(() => new Promise(r => { const end = performance.now() + 2000; const step = () => { window.scrollBy(0, 20); if (performance.now() < end) requestAnimationFrame(step); else r(); }; requestAnimationFrame(step); }));
             const t1 = await page.evaluate(() => performance.now());
@@ -722,9 +796,16 @@ async function runSite(browser, site, mode, R, blockerAll) {
             res.states.more = await detect(page, R);
         }
         // Whatever showed on its own by now (read only).
-        await sleep(2500);
+        await sleep(GATE ? 1500 : 2500);
         const pops = await page.evaluate(popupsInPage).catch(() => []);
         if (pops.length) res.states.popup = await detect(page, R);
+        // Session 23 (BL-1): state rules forced and every field focused.
+        await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+        res.states.fields = { stateCheck: await stateFailures(page, cdp).catch(e => ({ error: String(e.message).slice(0, 120) })) };
+        // Session 23: one level deeper (an article, product, listing,
+        // recipe, thread), view only: scrolled to the bottom, "more" and
+        // comment sections opened to read them, every field focused.
+        if (!site.form && !DEEP_OFF) await deepPage(page, cdp, R, res);
         res.errors = errors.slice(0, 5);
         res.blocked = blocked;
     } catch (e) {
@@ -733,6 +814,97 @@ async function runSite(browser, site, mode, R, blockerAll) {
         await ctx.close().catch(() => {});
     }
     return res;
+}
+
+const DEEP_OFF = !!process.env.AURA_NO_DEEP;
+const GATE = !!process.env.AURA_GATE;
+function deepLinksInPage() {
+    const host = location.hostname.replace(/^(www|m)\./, '');
+    const bad = /login|log-in|signin|sign-in|signup|sign-up|register|account|cart|checkout|basket|subscribe|privacy|terms|cookie|legal|help|support|about|contact|careers|jobs|advert|download|apps?\/|logout|settings|preferences|password|newsletter|gift-?card|store-locator/i;
+    const cands = [];
+    for (const a of document.querySelectorAll('a[href]')) {
+        let u;
+        try { u = new URL(a.href); } catch (e) { continue; }
+        if (!/^https?:$/.test(u.protocol)) continue;
+        const h = u.hostname.replace(/^(www|m)\./, '');
+        if (h !== host && !h.endsWith('.' + host) && !host.endsWith('.' + h)) continue;
+        if (u.pathname === location.pathname || u.pathname.length < 6 || bad.test(u.pathname + u.search)) continue;
+        const r = a.getBoundingClientRect();
+        if (r.width < 40 || r.height < 10 || getComputedStyle(a).visibility !== 'visible') continue;
+        const t = (a.innerText || '').trim();
+        const score = Math.min(t.length, 80) + u.pathname.split('/').filter(Boolean).length * 6 + (/\d{3,}|[a-z]+-[a-z]+-[a-z]+/i.test(u.pathname) ? 25 : 0) - (r.top > innerHeight * 3 ? 20 : 0);
+        cands.push([score, u.href]);
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+    return Array.from(new Set(cands.map(c => c[1]))).slice(0, 3);
+}
+// Controls that open more of the page to read: comments, replies, "more".
+function expandInPage() {
+    const ok = /(more|comments?|repl(y|ies)|show all|read more|expand|view all|see all|continue reading|load more)/i;
+    const no = /(sign|log ?in|subscribe|buy|cart|add to|follow|join|vote|share|download|accept|reject|agree|close|dismiss|cookie|consent|install|open app|get app|report|delete|submit|post|send|upgrade|try|start|book|order|reserve|donate)/i;
+    const out = [];
+    for (const e of document.querySelectorAll('button, summary, [role="button"], details > summary')) {
+        if (out.length >= 3) break;
+        const t = (e.innerText || e.getAttribute('aria-label') || '').trim();
+        if (!t || t.length > 40 || !ok.test(t) || no.test(t)) continue;
+        if (e.closest('a[href], form, [role="dialog"], [aria-modal="true"], header, nav')) continue;
+        const r = e.getBoundingClientRect();
+        if (r.width < 10 || r.height < 10 || getComputedStyle(e).visibility !== 'visible') continue;
+        e.setAttribute('data-s23-more', String(out.length));
+        out.push(t.slice(0, 30));
+    }
+    return out;
+}
+// One deep page per site for every mode (news home pages change their
+// links between runs, and an A/B needs the same article): the first job's
+// choice is pinned, kept in the results file (deepHref) for resumed runs,
+// and the site's other jobs wait for it.
+const DEEP_PIN = new Map();
+async function deepPage(page, cdp, R, res) {
+    const home = page.url();
+    let pin = DEEP_PIN.get(res.site), release = null;
+    if (pin && pin.then) pin = await Promise.race([pin, sleep(120000).then(() => null)]);
+    if (!pin) DEEP_PIN.set(res.site, new Promise(r => { release = r; }));
+    const links = pin ? [pin] : await page.evaluate(deepLinksInPage).catch(() => []);
+    const settle = href => { if (release) { DEEP_PIN.set(res.site, href); release(href); release = null; } };
+    if (!links.length) { settle(null); res.notes.push('no deep link'); return; }
+    let reached = null;
+    for (const href of links.slice(0, 2)) {
+        try { await page.goto(href, { waitUntil: 'domcontentloaded', timeout: 25000 }); } catch (e) { continue; }
+        await sleep(GATE ? 3500 : 4500);
+        const title = await page.title().catch(() => '');
+        const bodyText = await page.evaluate(() => (document.body && document.body.innerText || '').slice(0, 300)).catch(() => '');
+        if (/captcha|are you a robot|access denied|verify you are human|unusual traffic|pardon our interruption/i.test(title + ' ' + bodyText)) continue;
+        reached = href;
+        break;
+    }
+    settle(reached);
+    if (!reached) { res.notes.push('deep page not reached'); return; }
+    res.deep = reached.replace(/[?#].*$/, '');
+    res.deepHref = reached;
+    res.states.deep = await detect(page, R);
+    res.states.deepFields = { stateCheck: await stateFailures(page, cdp).catch(e => ({ error: String(e.message).slice(0, 120) })) };
+    // To the bottom (a few steps: lazy sections load on the way).
+    for (let i = 0; i < 6; i++) {
+        await page.evaluate(() => window.scrollBy(0, innerHeight * 2.5)).catch(() => {});
+        await sleep(600);
+    }
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)).catch(() => {});
+    await sleep(1200);
+    res.states.deepBottom = await detect(page, R);
+    // Comments, replies, "more": opened to read (view only).
+    const opened = await page.evaluate(expandInPage).catch(() => []);
+    if (opened.length) {
+        for (let i = 0; i < opened.length; i++) {
+            const loc = page.locator('[data-s23-more="' + i + '"]').first();
+            await loc.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+            await loc.tap({ timeout: 2500 }).catch(() => loc.click({ timeout: 2000 }).catch(() => {}));
+            await sleep(1200);
+        }
+        if (page.url().replace(/#.*$/, '') !== reached.replace(/#.*$/, '')) { res.notes.push('expand navigated'); return; }
+        res.expanded = opened;
+        res.states.deepMore = await detect(page, R);
+    }
 }
 
 // ---- driver ---------------------------------------------------------------
@@ -788,6 +960,7 @@ async function main() {
     // Resume: a site and mode already in the results file is skipped.
     const file0 = path.join(out, 'results.jsonl');
     const doneKeys = new Set(fs.existsSync(file0) ? fs.readFileSync(file0, 'utf8').trim().split('\n').filter(Boolean).map(l => { const r = JSON.parse(l); return r.site + '|' + r.mode + ':' + r.theme; }) : []);
+    if (fs.existsSync(file0)) fs.readFileSync(file0, 'utf8').trim().split('\n').filter(Boolean).forEach(l => { const r = JSON.parse(l); if (r.deepHref && !DEEP_PIN.has(r.site)) DEEP_PIN.set(r.site, r.deepHref); });
     const jobs = [];
     for (const s of sites) for (const m of modes) if (!doneKeys.has(s.id + '|' + m.label + ':' + m.theme)) jobs.push([s, m]);
     let next = 0, done = 0;
@@ -852,18 +1025,20 @@ function table(dir) {
         if (k === 'collapsed') return st.meaning && st.meaning.collapsed || 0;
         if (k === 'layout') return st.layout && st.layout.changed || 0;
         if (k === 'see') return st.see && st.see.n || 0;
+        if (k === 'siteColor') return st.siteColor && st.siteColor.n || 0;
+        if (k === 'states') return st.stateCheck && st.stateCheck.n || 0;
         return st.read && st.read[k] || 0;
     };
-    const KEYS = ['overlap', 'see', 'low', 'lowControl', 'lowIcon', 'slab', 'meaning', 'collapsed', 'layout'];
+    const KEYS = ['overlap', 'see', 'siteColor', 'states', 'low', 'lowControl', 'lowIcon', 'slab', 'meaning', 'collapsed', 'layout'];
     const L = [];
-    L.push('| Site | Cat | Mode | States | Text over text | See-through layers | Text < 3:1 | Control < 4.5 | Icons < 3 | Bright slabs | Meaning lost | States collapsed | Layout Δ | Aura-caused (vs off, by state) |');
-    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+    L.push('| Site | Cat | Mode | States | Text over text | See-through layers | Site-color fills | State failures | Text < 3:1 | Control < 4.5 | Icons < 3 | Bright slabs | Meaning lost | States collapsed | Layout Δ | Aura-caused (vs off, by state) |');
+    L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
     for (const [site, m] of by) {
         const off = m['off:none'];
         for (const mk of modes) {
             const r = m[mk];
             if (!r) continue;
-            if (r.wall) { L.push(`| ${site} | ${r.cat} | ${mk} | wall | | | | | | | | | | ${r.notes.join('; ')} |`); continue; }
+            if (r.wall) { L.push(`| ${site} | ${r.cat} | ${mk} | wall | | | | | | | | | | | | ${r.notes.join('; ')} |`); continue; }
             if (r.scrollLock) r.notes.push('scroll locked (' + JSON.stringify(r.scrollLock).slice(0, 120) + ')');
             const sums = KEYS.map(k => Object.values(r.states).reduce((n, st) => n + metric(st, k), 0));
             const caused = [];

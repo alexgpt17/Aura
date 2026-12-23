@@ -24,8 +24,8 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | R-3 | Start a comment → Cancel → "Save Draft?" sheet | Sheet themed; Save/Discard readable; the backdrop behind the sheet is a dimmed scrim (as with Aura off), not solid theme color; both Save and Discard keep a fill that stands apart from the sheet (neither blends in) | | |
 | R-4 | reddit.com post → comment thread with "N more replies" | No black (or any off-theme) squares at the thread-line connectors, at the "N more replies" corners or the "+" expand nodes (failing Nov 19 with iOS in dark mode: IMG_0728, 0730, 0731, 0741) | ✅ Nov 20 | |
 | R-5 | reddit.com post: scroll down / load more comments | No black squares at the thread connector beside "N more replies" on comments loaded after scrolling (new Nov 22: IMG_0789; 0790 clean) | ⚠️ Nov 23 (S12): squares gone after a moment; they still flash briefly when scrolling / loading comments (decided at the next pass, not on insert). S13. S13: late masks decided as rows arrive (fixture: 48 → 0 masked frames). Phone check | |
-| R-6 | reddit.com post with nested replies (several threads; view only) | No small box over the thread lines where they curve, on first load or on rows loaded later (R-4/R-5 again, "sometimes", Dec 22; no screenshot) | ❌ Dec 22 | |
-| RD-2 | reddit.com thread in a community with its own color (r/DatingProfileHelp, red), iPhone in dark mode | The indent column beside replies and the community bar ("r/… / Open App") take the theme, with no block in the community's color (new Dec 22: IMG_1026, a maroon column and bar on the teal theme) | ❌ Dec 22 | |
+| R-6 | reddit.com post with nested replies (several threads; view only) | No small box over the thread lines where they curve, on first load or on rows loaded later (R-4/R-5 again, "sometimes", Dec 22; no screenshot) | 🔧 S23 harness: the ⊖/⊕ icons (`svg.collapse-container`, `svg.uncollapse-icon`, `bg-neutral-background`) carried the page's own #0e1113; svg fills are now decided (site colors step). Live Reddit, pixel detector: S22 flags them, S23 0; `fixture-community-theme` m1–m3 and late rows 0 | phone |
+| RD-2 | reddit.com thread in a community with its own color (r/DatingProfileHelp, red), iPhone in dark mode | The indent column beside replies and the community bar ("r/… / Open App") take the theme, with no block in the community's color (new Dec 22: IMG_1026, a maroon column and bar on the teal theme) | 🔧 S23 harness: community colors only show signed in, so `fixture-community-theme` brings them in by every route (token, inline var on a custom element, shadow root, `::before`, late rows): S22 9 dark / 14 light → S23 0 / 0; avatar, Open App and badge keep their colors | phone |
 | W-1 | en.m.wikipedia.org article → open ☰ menu, wait 3 s | Menu stays opaque, including after the donate banner appears. HUD inspect on `#mw-mf-page-left` shows it painted | | |
 | W-2 | Wikipedia infobox + tables + search field | Readable, no white boxes | | |
 | W-3 | Another MediaWiki/Fandom wiki → open menu | Menu opaque | | |
@@ -58,8 +58,8 @@ Before testing, force-quit Safari once (cold start). In debug builds, add `#aura
 | X-15 | sky.shiiyu.moe profile page, scroll | Header opaque; nothing scrolls under it (IMG_0717, IMG_0718, before 8b) | | |
 | Load-6 | Dark theme: airbnb.com, reddit.com, github.com, wikipedia; cold load, watch the text | No text stays dark (black/gray) on the dark theme for more than a moment, including the cookie banner at the bottom (failing Nov 18: up to 2–3 s on airbnb.com) | | |
 | F-2 | A checkout/login form with floating labels on the input border (urbanplates.com guest checkout "First Name", and the restaurant search field "Search by city or zip"); dark theme especially | Label text sits on the border cleanly like Aura-off: no white box over the label (failing Nov 18: IMG_0723), label not shifted | ✅ Nov 19 | |
-| BL-1 | order.burgerlounge.com (Toast) checkout → Contact: tap Email, First name, Last name, Phone and type | A focused field keeps the theme's fill, typed text is readable, the floating label isn't covered (new Dec 22: IMG_0986–0988, every focused field turns into a white box and typed text can't be seen). Also two other Toast restaurants and a sign-up form on another site | ❌ Dec 22 | |
-| BL-2 | Same page, keyboard open | No white strip between the page and the keyboard's bar (IMG_0986–0988, about 4 px, full width) | ❌ Dec 22 | |
+| BL-1 | order.burgerlounge.com (Toast) checkout → Contact: tap Email, First name, Last name, Phone and type | A focused field keeps the theme's fill, typed text is readable, the floating label isn't covered (new Dec 22: IMG_0986–0988, every focused field turns into a white box and typed text can't be seen). Also two other Toast restaurants and a sign-up form on another site | 🔧 S23 harness: Toast fills its fields with `box-shadow: 0 0 0 30px #fff inset` (0 px tall until focus or a value); Aura never decided inset shadows. Live Toast sign-in fields (same component, focus only): S22 white box over the label, S23 themed; `fixture-field-states` S22 fails, S23 0 of 12 | phone |
+| BL-2 | Same page, keyboard open | No white strip between the page and the keyboard's bar (IMG_0986–0988, about 4 px, full width) | 🔧 S23 harness: the strip is Toast's `.checkoutForm .separator` (`border-top: 4px solid #f7f7f7`, full width) between Contact and Pickup, not the keyboard; read from the markup (the page needs a cart). Borders are now decided for content added after the passes too; fixture 0 of 2 (S22 passes it too, so the phone miss isn't reproduced: likely the border step not reaching the separator on the phone) | phone |
 | F-3 | urbanplates.com: restaurant search with no results ("No suggested addresses found" dropdown); guest checkout with empty fields ("Enter First Name, Last Name, Email, Phone" bar) | Dropdown and bar opaque, no text behind them showing through; no stray white lines up the card edges (added Nov 16); the bottom "Enter First Name…" bar is frosted with Aura off: themed it should be opaque | | |
 | F-1 | A Google Form with checkboxes (docs.google.com/forms) | Checked vs unchecked boxes clearly distinct; radio buttons and switches visible; "Autosave" dialog fully opaque, no overlapping text | | |
 | GM-1 | mail.google.com (mobile web, logged in), black and one colored theme: open an email; open the ☰ menu | The arrow-shaped "Primary" back button and the account selector at the top of the menu are themed or keep a fill their text reads on: no white button with light text (new Nov 19: IMG_0747, 0745) | ✅ Nov 23 (S12 build: "Gmail looks good") | |
@@ -789,6 +789,77 @@ Counts are summed over the states each site reached; "over" = text over text, "l
 | homebody | testsites | 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 142 (16) | 16.7 / 16.7 |  | no search field; no menu |
 | crowdict | testsites | 0 / 0 / 0 / 1 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 / 0 / 0 |  | 1706 (100) | 16.9 / 16.7 |  | no search field; no menu |
 
+### Session 23 additions (Dec 22): deep pages, forms and comment threads
+Same setup as the table above, plus the phone's dark scheme on every run and `AURA_GATE=1` (every detector in every state). Every site now also opens **one deep page** (an article, product, listing, recipe or thread, pinned so theming off, dark and light read the same page), scrolls it to the bottom and opens comments or "more" sections to read them, view only. Visible fields are focused (never typed in), and the controls get forced `:hover` / `:active` / `:focus-within` / `:focus-visible` (CDP; no event reaches the page). Of 396 sites, 320 were reached and 76 walled. 241 opened a deep page, 45 had comments or "more" to open, and 5 deep pages weren't reached.
+
+The rows below are the 63 sites new in S23. The counts are Aura-caused, from each site's latest gate run (theming off from the same run): state failures / fills in the site's own colors / text over text / see-through layers. Fills in the site's own colors have no theming-off reading, so every one is counted and was judged by hand (see RELEASE_PLAN "Session 23"). Reddit is walled in Playwright, so its threads are covered by `fixture-community-theme` and Reddit snapshots.
+
+| Site | Category | Deep page | Dark (states / site colors / over / see-through) | Light (same) | Notes |
+|---|---|---|---|---|---|
+| f-toast-home | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |  |
+| f-toast-checkout | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-toast-local | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-grubhub | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no menu |
+| f-order-online | forms | — | wall | wall | bot wall / error 404 |
+| f-chownow | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no menu |
+| f-square-online | forms | — | 0 / 2 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-olo | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no menu |
+| f-opentable | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | goto: page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://www.opentable.com/; no |
+| f-resy | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field |
+| f-github-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-github-signup | forms | — | wall | wall | bot wall / error 403 |
+| f-ms-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-linkedin-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-netflix-login | forms | — | wall | wall | bot wall / error 200 |
+| f-dropbox-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-discord-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-pinterest-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-atlassian-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-paypal-login | forms | — | wall | wall | bot wall / error 403 |
+| f-wiki-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-amazon-signin | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-instagram-login | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-mozilla-news | forms | — | 0 / 2 / 0 / 0 | 0 / 1 / 0 / 0 | no search field; no menu |
+| f-npr-news | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field |
+| f-hubspot-contact | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-typeform | forms | — | wall | wall | bot wall / error 404 |
+| f-united | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | goto: page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://www.united.com/en/us;  |
+| f-aa | forms | — | wall | wall | bot wall / error 403 |
+| f-alaska | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |  |
+| f-jetblue | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no menu |
+| f-hotels | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | goto: page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://www.hotels.com/; no se |
+| f-marriott | forms | — | wall | wall | bot wall / error 403 |
+| f-hilton | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | goto: page.goto: Timeout 30000ms exceeded.; no search field; no menu |
+| f-hyatt | forms | — | wall | wall | bot wall / error 403 |
+| f-enterprise | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field |
+| f-hertz | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-amtrak | forms | — | 0 / 0 / 0 / 0 | 1 / 0 / 0 / 0 |  |
+| f-vrbo | forms | — | wall | wall | bot wall / error 429 |
+| f-redfin | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |  |
+| f-apartments | forms | — | wall | wall | bot wall / error 403 |
+| f-starbucks-stores | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |  |
+| f-mcd-locator | forms | — | wall | wall | bot wall / error 403 |
+| f-walgreens-stores | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |  |
+| f-cvs-stores | forms | — | wall | wall | bot wall / error 403 |
+| f-ikea-stores | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |  |
+| f-usps-track | forms | — | wall | wall | bot wall / error 403 |
+| f-ups-track | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | goto: page.goto: Download is starting; no search field; no menu |
+| f-etsy-cart | forms | — | wall | wall | bot wall / error 403 |
+| f-target-cart | forms | — | 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| f-bestbuy-cart | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | goto: page.goto: Timeout 30000ms exceeded.; no search field |
+| f-amazon-cart | forms | — | 0 / 0 / 0 / 0 | wall | no menu |
+| f-shopify-checkout | forms | — | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field |
+| t-reddit-thread | threads | — | wall | wall | bot wall / error 200 |
+| t-reddit-permalink | threads | — | wall | wall | bot wall / error 200 |
+| t-reddit-askreddit | threads | — | wall | wall | bot wall / error 200 |
+| t-reddit-iphone | threads | — | wall | wall | bot wall / error 200 |
+| t-lobsters | threads | lobste.rs/s/ptiq4n/i_want_write_good_documentation_how_do_i | 0 / 0 / 0 / 0 | 1 / 0 / 0 / 0 | no search field; no menu |
+| t-slashdot | threads | tech.slashdot.org/story/26/12/11/1720238/bill-gates-says-cyb | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| t-metafilter | threads | www.metafilter.com/215580/Heiress-Sparks-Renewed-Interest-in | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no menu |
+| t-tildes | threads | tildes.net/~games/1xfk/what_games_have_you_been_playing_and_ | 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field; no menu |
+| t-dev-to | threads | dev.to/thethirdcup/whats-your-chinese-zodiac-animal-join-the | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no search field |
+| t-guardian-comments | threads | www.theguardian.com/commentisfree/2026/dec/22/the-best-year- | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 | no menu |
+
 ## Phone check after Session 20 — Dec 16 result
 **Passed on the phone:** AMZ-9, AMZ-8, SCR-2 and the scrolling half of PERF-1. "Looks good, didn't really notice any issues." New (screenshot in ~/Downloads, IMG_0972):
 - **SEL-1** (IMG_0972, "Can't drag this"): selection handles in Google's AI Mode composer can't be dragged. **Same with theming off: not Aura's, closed.**
@@ -827,10 +898,36 @@ The engine changes in this build are performance only (S21a). The sweep's themin
 5. **Still carried:** OASIS (OAS-1), Mastodon (CSP-1), and the Session 19 list.
 
 ## Phone check after Session 23 (one build of `Session 23`; your dark presets as named, the light preset where it says so; theming off where it says so). Moved Dec 22: S22's check was only partly done, so it runs after S23 with S23's items first
-**S23 items first** (the S23 agent fills in details from its fixes):
-- **order.burgerlounge.com checkout** (BL-1, BL-2): tap each Contact field and type. The field stays themed, your text reads, the label isn't covered, and there's no white strip above the keyboard. Then the same on one other restaurant's online ordering page and one sign-up form (don't submit).
-- **Reddit threads** (RD-2, R-6): r/DatingProfileHelp and two other colorful communities, open a thread with nested replies and scroll through. No maroon (or any community-colored) column or bar, and no small boxes over the reply lines.
-- **10 sites the S23 rerun changed most** (listed by the S23 agent).
+**S23 items first:**
+- **order.burgerlounge.com checkout** (BL-1, BL-2; the harness never had a cart, so this is the first real test of the checkout page itself):
+  - Tap each Contact field (first name, last name, phone, email) and type a few letters.
+  - Passes: the field stays the theme's color from the first frame, your text reads, and the floating label moves up without a white box behind it.
+  - When the keyboard is up, there's no white strip between the form and the keyboard. Scroll a little with the keyboard up and look again.
+  - Then do the same on the restaurant's sign-in sheet (tap only, don't sign in), one other Toast restaurant's ordering page, and one sign-up form, such as github.com/signup (tap and type, don't submit).
+- **Reddit threads** (RD-2, R-6, signed in):
+  - r/DatingProfileHelp and two other communities with strong colors. Open a thread with nested replies and a highlighted comment (open one from a notification or a "Continue this thread" link), and scroll through.
+  - Passes: no maroon or other community-colored column, bar or header, and no small dark boxes where reply lines curve (⊕ / ⊖). Avatars and the orange "Open App" / join buttons keep their colors.
+  - Then the light preset on the same thread.
+- **Fields on other sites (BL-1's family):** in each one, tap the search or email field and type a few letters (don't submit):
+  - wellsfargo.com: the email sign-up field's text is readable.
+  - costco.com: the email field's floating label doesn't turn white.
+  - metafilter.com: in the search box, white text isn't on a light-blue box.
+  - mastodon.social, light preset: in the search field, the text is dark and readable.
+- **Hover / tap states (the gate's biggest group, 164 flags; second pass Dec 23: Aura's text colors are now rules the pressed state can beat):** tap and hold, then release, on a few buttons that link elsewhere and come back. Passes: no button turns light under white text, or dark under black text, while pressed. Do this on:
+  - discord.com: the "Download" buttons.
+  - zoom.com: "Sign up free".
+  - cnet.com: "See at …" buttons.
+  - investor.vanguard.com: the header buttons.
+  - dmv.ca.gov: the blue buttons (light preset too). While pressed, they show the site's mint with dark-blue text, not white on mint.
+  - target.com: a store or ZIP link in the header and the "Order details" style accordion buttons (light preset too).
+  - wikihow.com: the yellow buttons (dark preset).
+  - nike.com and twitch.tv, light preset: buttons that are link blue at rest aren't link blue on gray while pressed.
+- **lichess.org:** the blue "Register" button's label reads at rest (black on the blue, dark preset). The light preset's buttons don't turn dark under black text while pressed.
+- **Borders (second pass):**
+  - census.gov: the line under the header is a faint theme line on both presets, not a bright light-gray stripe on the dark one.
+  - On a light-preset site with cards (ulta.com search results), card and section lines are faint gray, not cream or tinted.
+- **apnews.com:** any article with a photo carousel: the "Read More" on a caption reads on the dark preset, and no caption text shows under it. On the home page, scroll down: the black header doesn't become a mid-gray band.
+- **squareup.com/us/en/online-ordering:** the ☰ in the header is visible on the dark preset. It should take a second or two after load (it took 7–20 s before): say how long.
 
 **Then S22's list (unchanged):**
 The blockers first. Any smudged text or see-through layer anywhere is a fail: tell me the site and what was opened.

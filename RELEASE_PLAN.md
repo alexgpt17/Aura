@@ -288,7 +288,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | — | Dec 17 ✓ | Phone check of S21: load, smoothness, typing and most spot-check sites passed; blockers SM-1 (smudged text) and SEE-1 (see-through menu); TB-1, AMZ-10, FAN-1, SOFI-1, NFL slower (see "Plan after the Dec 17 phone check") |
 | 22 | Dec 17–18 ✓ | SM-1 and SEE-1 fixed in the engine; 333-site rerun: 0 Aura-caused text over text and see-through layers (every flag rerun with theming off). TB-1, AMZ-10, FAN-1, SWP-6, SWP-7, SOFI-1 (override); P-2, P-3 (P-1 dropped). Full fixture A/B vs S21: layout Δ 0, detectors not up. Phone check after (see TEST_SITES "Phone check after Session 22") |
 | — | Dec 19–22 ✓ | Partial phone check of S22 (what was tested looked good; the rest moves to after S23). Real-use blockers BL-1 (a focused field turns white, typed text invisible; Toast checkout) and RD-2 (Reddit blocks in the community's own color), plus BL-2 and R-6 (see "Plan after the Dec 22 phone findings") |
-| 23 | from Dec 22 | BL-1, BL-2, RD-2, R-6 in the engine; coverage: a state detector, a detector for fills in the site's own colors, deep pages and forms in the corpus; full rerun as the gate; phone check after (S22's list plus S23's) |
+| 23 | Dec 22–23 ✓ | BL-1, RD-2, R-6 fixed in the engine (fixtures fail on S22, pass now); BL-2 covered, not reproduced. New coverage: state and site-color detectors, deep pages, 53 form and 10 thread pages, the dark scheme on every run. Second pass (Dec 23): Aura's text colors became rules that state rules outrank, component variables resolved, borders and pale tints themed on both presets, first-screen site colors. Gate (dark / light), first pass → second pass: state failures 40 / 60 → 20 / 21 (forced combinations, a rule cap, late elements), site colors 34 / 29 → 24 / 13 (mostly kept by design), text over text 3 / 10 → 3 / 4, see-through 3 / 1 (unproven). Fixture A/B vs S22: checks better or equal, layout Δ 0; speed at or below S23's first pass. Committed Dec 23 on the user's word (the gate isn't zero; each leftover is listed). Phone check Dec 23: looks good so far; BL-3 (see "Dec 23 phone findings") (see TEST_SITES "Phone check after Session 23") |
 | 24 | after the S23 phone check | Release (was S23): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
@@ -2406,6 +2406,253 @@ The user's bar: "We cannot be having issues like either of these on any website.
 
 **Standing rules:** theme everything; nothing shows the site's own colors, first or ever; no see-through covering layers; no smudged text; no field or control that turns light under the theme's text in any state; no layout change; general fix first; when bending a rule, say which and why.
 
+### Session 23 (Dec 22): BL-1, BL-2, RD-2 and R-6 in the engine; state, site-color and deep-page coverage; the gate. Baseline `671a344` (S22; worktree `../Aura-s22`)
+**Start:** the Dec 22 notes committed (`bf7b1c6`, docs only). `../Aura-s22` created at `671a344`, `../Aura-s21` removed. Everything below is Playwright Chromium 1243, iPhone 15 Pro, dark scheme, P3, `AURA_HARNESS_SAFARI_CS`; WebKit still hangs at `newPage`. Nothing was added to a cart (the user was asleep): Toast's checkout fields were read on its sign-in modal, which uses the same field component, and on a saved copy.
+
+#### The four findings: causes and fixes
+| Finding | Cause (live markup, theming on vs off) | Fix (general) | Before → after |
+|---|---|---|---|
+| **BL-1** focused field turns white (Toast checkout) | Toast's field is 0 px tall until `:focus` / `:not(:placeholder-shown)` and paints white with `box-shadow: 0 0 0 30px #fff inset` (a cross-origin CloudFront sheet: CSSOM can't read it). Aura's field rule sets `background-color: transparent` and nothing reads box-shadow; every fill step skips INPUT; the `focusin` path only decided label masks and ran a scoped pass, none of which reads shadows. A re-read with Aura's inline lifted mid-`transition: all .2s` read almost no shadow. | **State fills:** every text field is decided in each pass whatever its size, and again in the focus event (the field in its shadow root, wrappers, siblings, labels), next frame and 260 ms later (frameworks set focus classes after the event: Costco's MUI label). A fill the theme's text can't read on is cleared (inset layer dropped, fill made transparent, light gradient removed; a toggled control gets a neutral state shade), read under a zero-duration mark. A field's own ink must read on what's under it (Wells Fargo's grey on grey, MetaFilter's white on light blue, Mastodon under CSP): written inline. Readable state rules are mirrored ahead of time into `#aura-state-fills` (ID-boosted), so the first frame in the state is right. | Live: Toast's focused phone field white under white text on S22, themed now. `fixture-field-states` (12 field shapes + toggles): dark first frame 7 → 0, settled 5 → 0, filled / autofill 3 → 0 |
+| **BL-2** white strip above the keyboard | `.checkoutForm .separator { border-top: 4px solid #f7f7f7; width: 100vw }` between Contact and Pickup (reasoned from the markup: the cart is needed to reach the page; spacing matches both screenshots). S22 decides it in a full pass (border step, 80 per pass), which a heavy page may not reach after the section renders. | Borders, fields and site colors are decided in added batches too, in their frame. | `fixture-field-states` separators (one at load, one in a section added after the passes) pass on S22 and new: the phone miss isn't reproduced; the fix covers the route it most likely took |
+| **RD-2** community-colored column and bar (Reddit) | Signed out: the highlighted thread's indent column is `div.comment-body-hl` / `summary-hl` / `comment-action-row-hl` with `bg-neutral-background-highlighted-strong`; signed in, the community's theme points it at its own dark red (#200a0b), which passes as a chromatic "meaning" fill (chroma 22) on a non-layout tag. | **Site colors:** a fill in the site's page color or its family (a few L* off, low chroma, on a dark page) takes the theme's page color on any element, pseudo-element or shadow root; a chromatic fill on a large surface (a bar, a tall column, a panel) that isn't a control, link, status or media is themed; on dark themes a dark neutral fill no step decided gets the neutral state shade. | `fixture-community-theme` (every route: token, inline var, custom element, shadow root, pseudo, late rows): S22 dark 9 / light 14 of 17 → 0 / 0; avatar, Open App and badge keep their colors |
+| **R-6** small box over reply lines | `svg.collapse-container` / `svg.uncollapse-icon … bg-neutral-background`: the page's #0e1113 as an icon's fill, masking the thread line where it curves. Aura never decided svg fills. | Same site-color rule (svg hosts included). | Live, signed out: the pixel detector flags it on S22, 0 now |
+
+#### Coverage (new)
+- **State detector** (`tools/harness/states.js`): readable state rules counted; their targets and the visible controls get `:hover`, `:active`, `:focus-within`, `:focus-visible` through CDP (no event reaches the page); every visible text field gets a real `focus()`. Checked after transitions: the fill under the text against its ink (inset shadows count), light fills under light text on dark, a field covering its floating label. Elements that already fail at rest aren't counted. Catches Toast on S22.
+- **Site-color detector** (`tools/harness/sitecolor.js`): screenshot cells off the theme's bg→text line, minus media, logos and avatars, grouped into regions; neutral regions of 6+ cells and chromatic bars, columns and panels; each mapped to the opaque element or pseudo-element painting it. Catches IMG_1026's column and bar on the fixture and R-6 live on S22.
+- **Corpus:** deep pages (one level down, pinned per site so every mode reads the same article; scrolled to the bottom; comments and "more" opened to read), 53 form pages (restaurant ordering, sign-in / sign-up pages focused only, newsletters and contact forms, airline, hotel and rental search, store locators, carts a URL opens) and 10 comment-thread pages (Reddit via its signed-out pages, Lobsters, Slashdot, MetaFilter, Tildes, DEV, Guardian comments). `AURA_GATE=1` runs every detector in every state.
+- **Fixtures:** `fixture-field-states`, `fixture-community-theme`, `fixture-state-ink` (hovered button-link, link on a brand fill, a brand fill with the site's own ink, a dark-ink-only state rule). Each fails on S22.
+
+#### Fixes from the gate (general unless marked)
+- **State text** (the gate's biggest group: 164 forced hover / pressed failures on 70 sites in gate 2):
+  - Mirrored state rules (`#aura-state-fills`) now carry a readable text color as well as the fill.
+  - Aura's own shade, or the surface, gets the theme's text, and the text tags inside get `color: inherit`. Aura's `a { color: var(--aura-link) !important }` and text-tag rules beat the site's state rule, which left link blue on Aura's shade: Discord 2.5:1, CNET 1.4:1, Vanguard.
+  - A rule that only sets a dark text color (USCIS, Safeway) gets the theme's text.
+  - A kept tinted fill the theme's text can't read on (DMV's mint, GOV.UK's yellow, Target's red on the light theme) becomes a theme shade with the theme's text. The site's own text color isn't kept, because Aura's inline text color, decided at rest, outranks any sheet, and Aura's rules may already have replaced the fill that ink was meant for (UCLA, Polygon: white on the light page).
+  - **Rule bent:** state tints are themed (theme everything over keeping a hover color).
+- **Field text** (Wells Fargo, MetaFilter, Mastodon under CSP): a field's own text color must read on what's under it. If it doesn't, Aura writes the theme's text inline, and clears a fill the theme's text can't read on either.
+- **Late focus classes** (Costco's MUI label): the focus chain is decided again on the next frame and 260 ms later.
+- **Neutral fills on dark themes** (gate 1: 73 dark site-color flags): a dark neutral fill no step decided (a light site's black ☰ lines, labels and panels; a dark site's near-black headers) gets the neutral state shade, as buttons and meaning fills do. Dark themes only: on the light preset the same rule turned a light site's white modal titles grey.
+- **AP News "Read More"** (also on S22): the contrast step skipped every button whose surface is a gradient. A fade Aura repainted into the theme isn't skipped any more, so the site's black label on the dark theme becomes the theme's text.
+- **GitHub and WTA** (a bug in S23's own work): the new steps (state fills, field fills, site colors) reused the host switch that turns off top-bar repainting on github.com and wtatennis.com, so none of them ran there. They now run everywhere (GitHub's login "or" divider was left in GitHub's page color).
+
+#### Detector fixes
+- **States:** forced targets that already fail at rest aren't counted. Gate 1 blamed off-screen undecided text on hover states: Vox, Kayak, Wikipedia went to 0.
+- **Site colors:** only opaque painters count; Google Maps' rgba(0,0,0,.85) scrim isn't a fill.
+- **Deep pages:** pinned per site. News home pages change their links between runs, so off and on had read different articles.
+- **Light preset** (found in the fixture A/B): the page-color rule had also turned a light site's own whites into the theme's page color on the light preset. On the 7,412-element hydration fixture that made passes 2–3× longer (settled 1.7 → 6.2 s, frames up to 200 ms). Only a dark site's page color is taken now, on any theme; the light preset keeps a light site's light fills, as before. Hydration light is back to settled 1.73 s (S22 1.74), longest task 16 ms.
+
+#### The gate (396 sites, dark + light, every detector in every state; 320 reached, 76 walled)
+Counts are Aura-caused (the same element and reason not flagged with theming off in the same state), summed over states, dark / light. Fills in the site's own colors have no theming-off reading: every one counts.
+
+| Kind | Gate 1 (raw, first engine) | Gate 2 (179 flagged sites) | First pass final (latest run per site) | Sites, first pass (dark / light) | Second pass, Dec 23 (the 68 still-flagged sites) | Sites, second pass |
+|---|---|---|---|---|---|---|
+| State failures | 229 / 217 | 82 / 111 | 40 / 60 | 23 / 28 | **20 / 21** | 17 / 12 |
+| Fills in the site's own colors | 73 / 28 | 37 / 28 | 34 / 29 | 21 / 16 | **24 / 13** | 15 / 8 |
+| Text over text | 21 / 16 | 9 / 10 | 3 / 10 | 2 / 4 | **3 / 4** | 2 / 2 |
+| See-through layers | 8 / 6 | 7 / 9 | 3 / 1 | 3 / 1 | **3 / 1** | 3 / 1 |
+
+Gate runs:
+- **Gate 1:** the full corpus on the first S23 engine.
+- **Gate 2:** every flagged site, theming off and on.
+- **Gate 3:** the 121 sites still flagged.
+- **Gates 5 and 6:** the remaining 65, then 54, with theming off rerun in the same hour.
+
+S22 on a 96-site sample of gate 1 (raw counts, S22 / the first S23 engine): states 136 / 133 dark and 99 / 123 light; site colors 36 / 35 and 9 / 7; text over text 18 / 15 and 12 / 10; see-through 4 / 5 and 3 / 4. Theming off alone has 205 state failures on those sites: most forced states fail on the sites' own colors.
+
+**First pass: not zero.** What was left, and why (the second pass below takes up most of it):
+1. **State failures (40 / 60 on 23 / 28 sites)**:
+   - Worst sites: Wikipedia dark 9 (Codex calculator buttons), Target light 8, Yahoo light 5, GOV.UK dark 4, CA DMV light 4, wikiHow 4, Polygon light 4, Lichess light 3.
+   - Almost all are forced `:hover` / `:active` / `:focus-within`, in two shapes the mirror can't decide:
+     - (a) the state rule is in a sheet served from another domain (Yahoo `s.yimg.com`, Lichess `lichess1.org`), which CSSOM can't read;
+     - (b) the element's text is Aura's own inline color, decided at rest, which outranks any sheet. The mirror shades the fill, but a rule that only changes the text color can't be overridden.
+   - On a phone these states only show while a finger is down, or as a sticky hover after a tap, which usually navigates away. The harness forces them with no event, so Aura's tap and focus paths never run there.
+   - Fixing (b) needs Aura's text decisions written as rules instead of inline styles (S24 candidate). Fixing (a) needs the extension to fetch cross-origin sheets.
+   - No `SITE_FIXES`: 28 sites times hover-only states, each for a state the user rarely sees, would be 28 overrides with no general gain.
+2. **Fills in the site's own colors (34 / 29), judged by hand:**
+   - **Kept by design:** meaning or brand hues on small elements: Budget Bytes' yellow icon, Tom's Hardware's red section header, MDN's note accent bar, UCLA's cookie button, Business Insider's blue button, SoFi's turquoise (`SITE_FIXES`, S22).
+   - **Light preset:** pale tags and alerts (Ulta, Yahoo Mail, Proton Mail, OfferUp, Venmo) and light borders (Crowdict, play2048, Ulta, Census).
+   - **Dark-theme neutrals left:**
+     - Square's ☰ bars: shaded only 7–20 s after load, because the full pass reaches the site-color step late on that heavy page (P-2 family).
+     - Black borders on black: Mozilla, Genius, Investopedia, Urban Plates, Sol West.
+     - Mid-grey input borders: Mozilla.
+     - Elements no pass reached in the run's window: Goal's edition label, SF Chronicle's banner span, Outlook's tab, Snapchat's tab underline, DuckDuckGo's background flourish.
+     - Vanguard's opaque scrim in its disclosure layer.
+3. **Text over text (3 / 10):**
+   - Progressive: the site's own floating phone button (theming off overlaps a different element under it in its run).
+   - Spotify: comment "more" rows that change between runs; the button-over-image overlap is the site's own.
+   - Wikipedia: the random fundraising banner, also flagged on S22.
+   - AP News "Read More": persistent in themed runs. The button's fade is repainted correctly and its label now reads (fixed above). The detector still counts caption text under the fade's opaque end, which theming off reads differently; not resolved.
+4. **See-through (3 / 1):** Census' sticky "page top" bar, GOV.UK's search suggestions, HuffPost's live banner, Wikipedia's fundraising banner. Each is 3–8 % of the layer's text-box pixels, just over the detector's 3 % line, and each is flagged in only some runs. Not proven as see-through on screenshots.
+
+#### Second pass (Dec 23): the rest of the gate
+The user asked to fix what was left before the phone check. They declined adding `host_permissions` for cross-origin sheets. Diagnosis came first: the state detector now records `inl`, the depth of an inline `!important` color on the failing text, and `by`, the element painting the fill. Nearly every remaining state flag had Aura's own inline color on the text (`inl=0`).
+
+**Engine fixes (general):**
+- **Aura's text colors are rules, not inline styles.**
+  - Cause: the contrast step's and the meaning step's picked colors were inline `!important`, which no sheet can outrank. Copied state rules shaded the fill but left the rest-state ink. Examples: Target's, Nike's, Twitch's and CoolMath's link blue on the hover shade; wikiHow's black on its grey hover; GOV.UK's white on its yellow.
+  - Fix: two fixed rules in `#aura-ink`, `[data-aura-ink] { color: var(--aura-ink-c) !important }` and the same for the text fill. They're ID-boosted twice, so they outrank site rules as the inline write did. The color itself is a custom property set inline on the element. Copied state rules carry three IDs, so they win in the state. Text Aura gave a fill of its own inside a state subject inherits the state's ink.
+  - First version: a rule per color, appended as new colors came. Each append restyled the whole page while scrolling, and NFL's fast-scroll frames went 355 → 567 ms (8 rounds each). With the fixed rules: 327 vs S23's 362.
+  - Also measured: matching every `[data-aura-ink]` element in the state rules' inner-text selector doubled the same frames. Only `[data-aura-inkf]` is matched there; color-only text shows the state's inherited fill already.
+  - Writes stay inline in shadow roots, where document sheets don't reach, and over an inline `!important` color.
+- **The site's own state pairing shows when it reads.** DMV's blue button keeps Aura's white at rest. Its mint hover with dark-blue text now shows as the site wrote it, fill and ink together.
+- **Variables set on the component** (Target's `--_nds-accordion-button-hover-background-color`) are read on a rendered target of the rule. A rule whose target isn't rendered yet is retried, at most 8 times, when nodes are added.
+- **The copied state rules arrive in about 6 s instead of 10–12 s on heavy pages (Target).**
+  - Cause: every sync re-read the root's computed variables. On a page still building, that forced a full style recalc that used the whole 4 ms slice, so Target decided one or two rules per slice, with slices 300 ms apart.
+  - Fix: variable values are cached per theme.
+  - Dropped after measuring: continuing a sync in the next frame, and a 50-rule minimum per slice. They got the rules in under 1 s, but cost Amazon search +0.5 s of Aura time, and CNN's frames went from 49 to 117 ms.
+- **`hsl()` colors in rule text are read.** Lichess's metal hover gradient is `hsl(37, 7%, 22%)`.
+- **Meaning text read mid-fade.** Lichess's Register button was link blue on its blue at rest, 1.1:1. The meaning step lifted its own color under the site's `transition: all` and read the fading value as readable. The lift is snapped now; the label is black, 6.6:1.
+- **Borders off the theme's line take the theme border, on both themes.** On dark themes: near-black lines (Mozilla's button, Genius' selects, Investopedia's menu rules, Urban Plates' footer, Sol West's email field) and light neutral lines (Census' header `<hr>`). On the light preset: light and mid-grey hairlines (Census, Ulta, Play2048). The border step had been skipped entirely on light themes. Colored lines stay, and so do form controls' visible outlines.
+- **Pale tints on the light preset** take the neutral shade: Yahoo Mail's lavender tag, Ulta's and OfferUp's pink, Venmo's beige alert. Whites and pale greys stay.
+- **Dark neutral bars and panels take the page color, not the shade.** AP News' black header had become a mid-grey band, and DuckDuckGo's flourish, Vanguard's disclosures and Snapchat's bottom bar (a `::before`, measured by its own size) went the same way. The shade stays for small things: ☰ lines, labels, tabs.
+- **First-screen site colors.** The first-screen step decides site colors after buttons and icons. Square's ☰ bars are shaded 1.5–3 s after the page's own load, down from 7–20 s.
+
+**Detector fixes:**
+- Field checks skip what already failed before the focus (Polygon's newsletter text, white on its image backdrop).
+- Text over text reads a linear gradient's color at the hit point, on all four axis directions, instead of the stops' average. AP News' "Read More" sits on its fade's opaque end, `to right`.
+- **State checks read a black text fill as transparent** (a regex on `, 0)` matched `rgb(0, 0, 0)`), and fell back to the element's `color`. Text showing the state's inherited black fill was flagged under its link-blue `color` (Target, USCIS, Twitch on the light preset). The fill's alpha is parsed now.
+
+**Dropped:** fetching cross-origin sheets with CORS. Toast's CloudFront sheets refuse it, and Yahoo's and Lichess's pages had no unreadable sheets, so S23's guess was wrong.
+
+**The gate after the second pass** (the table's last columns): the 68 sites still flagged after the first pass, dark and light, on the final engine. Theming off comes from the same day's runs (g9, g10).
+- **Regression sample:** 60 sites drawn at random from the 253 the first pass never flagged, theming off and on.
+  - Dark: 1 state, 1 site color, 6 text over text, 2 see-through. Light: 3, 1, 2 and 1.
+  - Checked by hand: Temu's disclaimer over its sign-in bar is the site's own, the same with theming off. Depop's consent sheet is opaque and readable on screenshots; the flag caught it sliding in. Its "Manage preferences" keeps its near-black fill, in a shadow root.
+  - The rest are single flags (Al Jazeera's menu, Amazon's dark badge on the light preset, SSA, NFL, Met Office, Sports Illustrated, Instacart, Samsung at 3.7 %).
+
+**Still not zero.** What's left, and why:
+1. **State failures (20 / 21 on 17 / 12 sites)**, forced :hover / :active / :focus-within / :focus-visible:
+   - **Copied but forced in combinations a phone never makes.** The detector forces all four states at once on many elements. Wikipedia's Codex calculator buttons and GOV.UK's autocomplete are copied and shaded, yet flag under the combination (`:focus-visible` forced on the inner span).
+   - **Cap of 700 copied rules.** Amtrak has 1,123 state rules, and its nav hover is past the cap. Raising the cap costs restyle time on every page with many state rules, so it stays.
+   - **Inline writers that weren't moved:** the button step's kept labels and the field and focus paths (Lichess' analysis move list, Merriam-Webster's and Walgreens' focused fields, inline depth 0–5).
+   - **Elements in states the copy can't decide:** Yahoo's weather refresh button (its sheet isn't on the page at load), Asana's tabs, Census' tag labels.
+   - On a phone these show only under a finger. No `SITE_FIXES`: each would patch one hover rule on one site.
+2. **Fills in the site's own colors (24 / 13), judged by hand:**
+   - **Kept by design:** brand and meaning hues on small elements or controls (UCLA's cookie button, Business Insider's blue button and ad label, SoFi's turquoise, MDN's note accent, Budget Bytes' promo art, IKEA's rating stars, Proton's 22 px icon tile). Crowdict's visible mid-gray lines include its active-tab marker, and Mozilla's field outline is the field's shape.
+   - **Late:** Census' rule and Square's ☰ bars are themed, after the gate's "load" reading. Square's now takes 1.5–3 s after the page's own load, down from 7–20 s.
+   - **Not reached:** DuckDuckGo's flourish is a `::before` on an unpositioned host the walk doesn't read pseudo-elements on (S21's speed rule). Vanguard's scrim and disclosures are in a shadow root the pass reaches late.
+3. **Text over text (3 / 4):**
+   - Progressive's phone bar clips the line above it, opaque on both modes (screenshots).
+   - Wikipedia's fundraising banner is random, and was also flagged on S22.
+   - IKEA's search field text sits over its own placeholder copy.
+   - AP News' "Read More": the detector now reads its `to right` fade at the hit point. The live article changed between runs, so the flag is unresolved.
+4. **See-through (3 / 1):**
+   - HuffPost's live banner is opaque on screenshots; the flag caught its headline ticker mid-slide.
+   - AP News' sticky header: a site popup's dimming overlay covers the page at the article's end.
+   - Census' "page top" bar and Wikipedia's banner were already in the first pass.
+
+#### Checkpoint A/B vs S22 (all 64 fixtures, dark + light, Chromium, dark scheme; final engine)
+- **Layout Δ 0** everywhere.
+- **Fixture checks:** better or equal on all 218.
+  - The new fixtures fail on S22 and pass: field states dark first frame 7 → 0, settled 5 → 0, filled 3 → 0; community theme 9 / 14 → 0 / 0; state ink 1 → 0.
+  - LT-1 below-the-fold text 5 → 4.
+- **Readability detectors** (low contrast, control text, icons, slabs, text over text): equal on every fixture.
+- **Late inserts:** within the spread between runs of one engine (S22's A/B saw ±1–2): walmart-popup light 3 → 6 element-frames (one frame on both), reveal dark 21 → 20 frames, csp-tokens light 16 → 18.
+- **Paint diffs, all explained:**
+  - the three new fixtures;
+  - Reddit's vote group (S18's theme-first shade, now reached);
+  - the masks fixture's "more" fade mask (a shade);
+  - Airbnb chips' selected chip label (the state mirror's text color);
+  - the controls fixture's tapped info button (its state shade);
+  - Wordle's toast mid-fade;
+  - hydration's deep shadow-root button shades, which flip both ways between runs (as in S22's A/B).
+- **Hydration** (7,412 elements):
+  - typing first 4 s p95 dark 35 → 32 ms, light 35 → 34; max 35 → 36 and 46 → 41;
+  - settled p95 33 → 33 and 32 → 34;
+  - Aura time 947 → 1044 ms and 977 → 1020;
+  - settled 1.79 → 1.95 s dark, 1.74 → 1.71 light.
+
+**Second pass, fixture A/B** (the 62 fixtures in the S22 baseline run, dark and light; against S22 and against the first pass's final run):
+- **Layout Δ 0** on all 126 rows.
+- **Checks:** equal to the first pass everywhere. Two regressions found and fixed:
+  - `fixture-csp-tokens`, light: 6 low-contrast texts. A page whose CSP blocks inline `<style>` never applies `#aura-ink`. The ink sheet is now tested once on its first write, and inline writes are used where it doesn't apply. Rerun: 0.
+  - `fixture-state-ink`'s new s5: a label whose text fill equals its color. That shape isn't Target's, so the fixture now uses Target's, with a fill that differs.
+- **`fixture-state-ink` (6 cases):** S22 fails s4 and s6, the first pass fails s5 (light) and s6, the second pass passes all six, with no rest failures.
+- **Late inserts:** within the spread between runs. Reveal dark 20 → 21 frames; csp-tokens light 16 (S22) / 18 (first pass) / 19.
+- **Paint diffs:** not reviewed one by one this time.
+
+#### Smoothness
+The first measurement failed the "not worse" gate. Causes and fixes:
+- **Before first paint:** Aura's work before first paint rose on every page. Longest task before first paint: Amazon search 17 → 155 ms, Toast 29 → 217, NFL 86 → 257.
+- **CNN scrolling:** CNN's flick went from 39 to 400 ms a frame.
+- **Cause: the state-rule mirror.** On Amazon search at 4x it cost about 1.7 s per load:
+  - every sync read a computed root style, forcing a full style recalc;
+  - the text-color rules multiplied what it converted, in one task;
+  - it ran at the start of every pass, before first paint too;
+  - it ran again on every frame a sheet arrived.
+- **Fix:**
+  - The theme's colors come from the theme data.
+  - Collecting and converting share a 4 ms budget per frame, and the sheet is written once everything is converted.
+  - Syncs happen at most every 300 ms and skip when no sheet changed. Passes schedule them instead of running them.
+  - Fields are decided again when the mirror changes.
+  - Added content skips the `::before` / `::after` reads; the next pass reads them.
+
+Final (Aura off / S22 / S23, 4x CPU, iPhone 15 Pro, dark scheme, medians of 3 interleaved rounds; live pages except the two snapshots):
+| Page | FCP ms | Load event ms | Aura ms | Longest Aura task ms | Aura before FCP (longest) ms | Normal frame ms (dropped) | Flick ms (dropped) | After ms (dropped) |
+|---|---|---|---|---|---|---|---|---|
+| NFL | 1372 / 1276 / 1320 | 7707 / 9678 / 10422 | 0 / 3540 / 4282 | 0 / 1458 / 1418 | 0 (0) / 217 (137) / 277 (114) | 398 (183) / 258 (217) / 275 (196) | 203 (67) / 510 (148) / 429 (99) | 230 (154) / 532 (233) / 593 (242) |
+| CNN | 1360 / 1560 / 1556 | 13579 / 13793 / 12698 | 0 / 1798 / 2073 | 0 / 343 / 384 | 0 (0) / 78 (32) / 96 (44) | 55.8 (169) / 420 (219) / 462 (214) | 18.2 (5) / 262 (59) / 280 (65) | 18.4 (11) / 30.4 (37) / 33.3 (56) |
+| Amazon search (snapshot) | 960 / 1012 / 964 | 2384 / 3174 / 3115 | 0 / 4747 / 4896 | 0 / 460 / 587 | 0 (0) / 30 (17) / 30 (16) | 16.7 (0) / 19.2 (31) / 19.5 (35) | 16.7 (0) / 25.8 (22) / 27.6 (25) | 16.7 (0) / 22.9 (32) / 22.3 (30) |
+| Reddit post (snapshot) | 1148 / 1396 / 1328 | 3386 / 4509 / 4316 | 0 / 5147 / 5564 | 0 / 269 / 264 | 0 (0) / 147 (29) / 144 (29) | 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) |
+| Toast (order.burgerlounge.com) | 2784 / 2960 / 2060 | 0 / 0 / 0 | 0 / 880 / 810 | 0 / 210 / 145 | 0 (0) / 132 (28) / 203 (36) | 32.6 (114) / 216 (215) / 250 (250) | 16.7 (0) / 19.6 (9) / 19.6 (7) | 16.7 (0) / 16.7 (0) / 16.7 (0) |
+
+**Reading the table:**
+- **Aura time:** up 3–21 % on four pages (the new steps: field fills in every pass, the site-color step, the mirror) and down on Toast.
+- **Longest tasks:** within noise, except Amazon search 460 → 587 ms. That's the parser's last-chunk observer callback, which varies by round on both engines (S22's own A/B: 400–590 ms).
+- **Before first paint:** the longest task is within about 15 ms of S22 or lower: NFL 137 → 114, CNN 32 → 44, Toast 28 → 36.
+- **Frames:** within the rounds' noise; NFL's live frames differ by more between rounds than between engines.
+- **Typing** (hydration fixture): even.
+
+#### Smoothness, second pass
+The first measurement failed the "not worse" gate against S23's first pass:
+
+| Page | Aura time, S23 → second pass | Normal frame |
+|---|---|---|
+| CNN | 1,965 → 3,651 ms | 49 → 117 ms |
+| Amazon search | 4,861 → 5,685 ms | even |
+
+Bisected with engine copies, one change off at a time; the Amazon snapshot loads the same way every time:
+- **Mirror scheduling** (next-frame continuation and a 50-rule minimum per slice): dropped. The variable cache alone gets Target's mirror to about 6 s.
+- **A rule appended to `#aura-ink` per color:** each append restyled the page, and NFL's flick went 355 → 567 ms over 8 rounds. Two fixed rules reading an inline custom property replaced it.
+- **`[data-aura-ink]` in the state rules' inner-text selector:** dropped; `[data-aura-inkf]` stays.
+
+Final (Aura off / S22 / S23 first pass / second pass; 4x CPU, iPhone 15 Pro, dark scheme, medians of 3 interleaved rounds; live pages except the two snapshots):
+
+| Page | FCP ms | Aura ms | Longest Aura task ms | Aura before FCP (longest) ms | Normal frame ms (dropped) | Flick ms (dropped) | After ms (dropped) |
+|---|---|---|---|---|---|---|---|
+| NFL | 924 / 1208 / 916 / 1120 | 0 / 3715 / 4028 / 3894 | 0 / 1452 / 1416 / 1445 | 0 (0) / 223 (202) / 82 (76) / 232 (147) | 473 (219) / 295 (217) / 254 (202) / 315 (203) | 272 (92) / 367 (89) / 330 (115) / 517 (95) | 273 (154) / 514 (209) / 1004 (237) / 581 (288) |
+| CNN | 1368 / 1436 / 1468 / 1512 | 0 / 2303 / 2944 / 2756 | 0 / 331 / 368 / 356 | 0 (0) / 85 (30) / 116 (31) / 118 (28) | 20.3 (41) / 30.4 (106) / 33.6 (110) / 43 (131) | 16.7 (0) / 18.5 (6) / 24.7 (23) / 23 (19) | 17 (2) / 18.5 (12) / 20.4 (22) / 22.9 (36) |
+| Amazon search (snapshot) | 992 / 912 / 896 / 952 | 0 / 4681 / 4829 / 4688 | 0 / 590 / 578 / 578 | 0 (0) / 30 (17) / 205 (184) / 30 (16) | 16.7 (0) / 19.3 (33) / 19.6 (36) / 20.1 (41) | 16.7 (0) / 26.5 (23) / 28.2 (25) / 26.6 (24) | 16.7 (0) / 22.3 (30) / 21.9 (28) / 19.8 (19) |
+| Reddit post (snapshot) | 1144 / 1336 / 1320 / 1360 | 0 / 5117 / 5457 / 5504 | 0 / 284 / 273 / 264 | 0 (0) / 141 (28) / 150 (28) / 148 (26) | 16.7 (0) / 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) / 16.7 (0) | 16.7 (0) / 16.7 (0) / 16.7 (0) / 16.7 (0) |
+| Toast (order.burgerlounge.com) | 3004 / 1564 / 2976 / 2236 | 0 / 674 / 805 / 686 | 0 / 115 / 160 / 108 | 0 (0) / 95 (34) / 304 (81) / 138 (28) | 32 (112) / 239 (253) / 239 (240) / 162 (210) | 16.7 (0) / 22.6 (17) / 19.5 (10) / 18.2 (5) | 16.7 (0) / 16.7 (0) / 16.7 (0) / 16.7 (0) |
+
+**Reading the table:**
+- **Aura time:** at or below S23's first pass on NFL, CNN, Amazon and Toast; Reddit +1 %.
+- **Longest tasks:** even.
+- **Frames:**
+  - NFL's flick in this run, 517 against 330, is within its spread. Pooled over the 8 rounds with the final engine (this run plus 5 NFL-only rounds), the median is 382 against 346 ms, with ranges of 189–544 and 183–414. Dropped frames are 94 against 116; normal and after frames are slightly better.
+  - CNN's normal frames, 43 against 34 in this run, were 31–36 against 44–53 in the two runs before it.
+- **Before first paint:** the longest task is about even with S22 everywhere. S23's first pass varied between runs, 76–184 ms on single samples.
+
+#### Rules bent
+- **State tints are themed.** A kept tinted hover or pressed fill the theme's text can't read on becomes a theme shade, instead of keeping the site's hover color.
+- **Undecided dark neutral fills on dark themes take the neutral state shade.** Square's ☰ lines become a mid grey, not the theme's text. Second pass: bars and panels take the page color instead.
+- **Second pass:**
+  - A site's own state pairing (its hover fill with its hover ink) shows over the color Aura chose at rest, when it reads.
+  - Neutral borders take the theme border on the light preset too, which before kept every authored line.
+  - Pale tints on the light preset take the neutral shade.
+- **No `SITE_FIXES` added**, though the user allowed them (twice). What's left is forced-state combinations, a rule cap, and elements the pass reaches late; a per-site override would patch one hover rule on one site.
+
+#### Notes for S24
+1. ~~Inline text colors outrank the state mirror.~~ Done in the second pass for the contrast and meaning steps (`#aura-ink`). The button step's kept labels and the field and focus paths still write inline.
+2. **Cross-origin state sheets:** the user declined `host_permissions` (Dec 23). A CORS fetch helps nothing: Toast's CloudFront refuses it, and Yahoo's and Lichess's pages had no unreadable sheets.
+3. ~~Late passes on heavy pages.~~ The first-screen step decides site colors and borders now (Square's ☰ after 1.5–3 s). DuckDuckGo's `::before` on an unpositioned host and Vanguard's shadow root are still reached late.
+4. ~~AP News "Read More" detector case.~~ The detector reads gradients at the hit point now. Recheck on a stable article.
+4a. **The mirror's 700-rule cap** (Amtrak: 1,123 state rules). Measure what raising it costs.
+5. **Aura time:** the second pass is at or below S23's first pass, which was 3–21 % over S22. Still worth profiling the S23 steps per pass on NFL and CNN: field fills, the site-color visit and settle, and the mirror.
+6. **Release (S24):** the gate's remaining state flags are forced hover and pressed states the phone shows only under a finger. Whether they block the release is the user's call. BL-1's real checkout and Reddit signed in still need the phone check.
+
 ### Session 22 (Dec 17–18): blockers SM-1 and SEE-1 to zero, TB-1, AMZ-10, smoothness, FAN-1, SOFI-1, SWP-6, SWP-7. Baseline `cd37144` (S21; worktree `../Aura-s21`)
 **Start:** the Dec 17 notes committed (`bb05abd`, docs only). `../Aura-s21` created at `cd37144`. Everything below is Playwright Chromium 1243, iPhone 15 Pro, dark scheme, P3, `AURA_HARNESS_SAFARI_CS`; WebKit still hangs at `newPage`.
 
@@ -3815,6 +4062,18 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Dec 17 phone check (S21 build, IMG_0976–0982):** "close to App Store ready"; load, smoothness, typing and most spot-check sites passed. Blockers (user: must be zero before submitting): SM-1 smudged text (Apple Music cards, AMC filters; SWP-1 on the phone) and SEE-1 see-through menu (Apple Music). Also TB-1 (Safari toolbar takes a bottom ad's white), AMZ-10 (brief dark-text flash on new Amazon content, a possible S21a regression), FAN-1, SOFI-1, NFL slower than plain Safari. Decided: blockers to zero with overrides as the fallback, upload stays Dec 22; Release minify approved for S23 (pbxproj); Amazon flash fixed in the engine. Session 22 prompt written. No code changes.
 - **Session 22 (Dec 17–18):** the two blockers traced on the live markup and fixed in the engine: SM-1 = a twin the site hides with a transparent text color, revealed by Aura's text colors (mirrored now); SEE-1 = `backdrop-filter` removal plus a frosted panel read as a scrim (filter kept, panel opaque). Layer-walk blind spots fixed on 9 more sites. New detectors (form controls in text over text; a screenshot-pixel see-through check). 333-site rerun: 0 Aura-caused text over text and see-through layers. TB-1, AMZ-10, FAN-1, SWP-6, SWP-7 fixed; SOFI-1 by `SITE_FIXES`; P-2, P-3 in, P-1 dropped (not measurably better). Fixture A/B vs S21: layout Δ 0, detectors not up. Not fixed: CNN's meaning chunk, pre-FCP and typing task goals, SWP-3/4/8. See "Session 22 (Dec 17–18)".
 - **Dec 19–22 phone findings (S22 build, IMG_0986–0988, IMG_1026):** partial phone check, what was tested looked good. New blockers from real use: BL-1 (Toast checkout at order.burgerlounge.com: every focused field turns white and typed text can't be seen), RD-2 (Reddit: a maroon indent column and community bar in the community's own color), plus BL-2 (white strip above the keyboard) and R-6 (small box over reply lines again). Decided: S23 fixes these in the engine and adds coverage (states, site-color fills, deep pages and forms); release moves to S24; S22's phone check moves to after S23. Session 23 prompt written. No code changes.
+- **Session 23 (Dec 22):**
+  - **BL-1:** Toast's focused fields paint white with an inset box-shadow from a sheet on another domain. Every field is now decided in passes and at focus (next frame and 260 ms later too). Readable state rules are mirrored ahead of time with their text color, and a field's own text must read on what's under it.
+  - **RD-2 / R-6:** fills in a dark site's page color take the theme's page color on any element, pseudo-element or shadow root; community colors on large surfaces and undecided dark neutrals on dark themes are themed.
+  - **BL-2:** borders, fields and site colors are decided in added batches. Not reproduced: the fixture passes on S22 too.
+  - **Coverage:** new state and site-color detectors, deep pages, 63 form and thread pages, the dark scheme on every run. Six gate runs.
+  - **Gate not zero:** forced hover states in sheets Aura can't read, or under its own inline text colors (40 / 60); see "Session 23 (Dec 22)".
+  - **Fixture A/B vs S22:** checks better or equal, layout Δ 0, hydration even after a light-preset fix.
+  - **Second pass (Dec 23):** the user asked for the rest to be fixed before the phone check, and declined `host_permissions` for cross-origin sheets.
+    - **Engine:** Aura's contrast and meaning text colors became rules that copied state rules outrank, with an inline fallback under CSP. The site's own state pairing shows. Variables set on components are resolved. Neutral borders and pale tints are themed on both presets. Dark bars take the page color. First-screen site colors and borders. Lichess' meaning text was read mid-fade.
+    - **Gate on the 68 still-flagged sites:** state failures 20 / 21, site colors 24 / 13, text over text 3 / 4, see-through 3 / 1. A 60-site regression sample has only single, explained flags.
+    - **Speed:** first failed against S23's first pass (CNN, Amazon, NFL's flick). Bisected and fixed; now at or below it.
+  - **Committed Dec 23 on the user's word.** Tests, A/B and speed passed; the gate isn't zero (each leftover is listed under "Still not zero" in the S23 section).
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

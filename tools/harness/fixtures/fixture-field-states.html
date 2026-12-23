@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field states fixture</title>
+<!--
+  BL-1 / BL-2 (Session 23), from order.burgerlounge.com (Toast) read live
+  Dec 22 (iPhone 15 Pro profile, dark scheme; the sign-in modal's phone
+  field is the same component as the checkout's Contact fields; Toast's
+  public_*.min.css, cross-origin, so CSSOM can't read it).
+    t1  Toast's field: div.formInputContainer > div.inputFieldInner > label
+        > input + span. The input is `height: 0` until `:focus` or
+        `:not(:placeholder-shown)` (then 67 %), and its fill is
+        `box-shadow: 0 0 0 30px #fff inset`, not a background: Aura's
+        `background-color: transparent` never touched it, so the focused
+        field was a white box under the theme's white text, over the
+        floating label's lower half (IMG_0986-0988).
+    t2  the same field already filled (value set: typed text, unfocused).
+    t3  BL-2: `.checkoutForm .separator { border-top: 4px solid #f7f7f7 }`,
+        a full-width near-white divider between checkout sections,
+        rendered late (the checkout is client-rendered).
+  Other state shapes (generic):
+    s1  label:focus-within wrapper painted white (label isn't a layout tag)
+    s2  a focus class the site's script adds to a span wrapper
+    s3  a field in an open shadow root, `input:focus { box-shadow: inset … #fff }`
+    s4  an ID-scoped !important focus fill (outranks Aura's field rule)
+    s5  an autofill-style inset fill (Adyen's `:-webkit-autofill` rule,
+        applied here by class: autofill can't be triggered in a fixture)
+    s6  details[open] > summary filled white
+    s7  button[aria-expanded="true"] filled white
+    s8  :checked + label pill filled #f2f2f2 (a neutral state)
+  Checks (dark themes): fields and controls whose text sits on a light
+  fill (or under 4.5:1), the floating label covered, the separator light;
+  in the first frame after each focus and settled. Theming off passes
+  (the site is light: dark text on white).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #252525; font: 16px -apple-system, Helvetica, Arial, sans-serif; }
+  main { padding: 16px; }
+  h2 { font-size: 20px; margin: 24px 0 8px; }
+  /* Toast public_*.min.css (verbatim rules) */
+  .formInputContainer .inputFieldInner{position:relative;border:1px solid rgba(0,0,0,.12);border-radius:8px;display:flex;height:56px;margin-bottom:8px}
+  .formInputContainer .inputFieldInner label{display:flex;justify-content:center;flex-direction:column-reverse;transform:none;flex-grow:1}
+  .formInputContainer .inputFieldInner label span{transition:all .2s;transform-origin:top left;transform:translateY(0%);font-size:16px;display:flex;flex-direction:column;justify-content:center;color:#646464;height:100%;line-height:18px}
+  .formInputContainer .inputFieldInner label input,.formInputContainer .inputFieldInner label textarea{transition:all .2s;transform-origin:top left;height:0;padding:0;border:none;outline:none;box-shadow:0 0 0 30px #fff inset;line-height:unset}
+  .formInputContainer .inputFieldInner label input:focus,.formInputContainer .inputFieldInner label input:not(:placeholder-shown),.formInputContainer .inputFieldInner label textarea:focus,.formInputContainer .inputFieldInner label textarea:not(:placeholder-shown){height:67%}
+  .formInputContainer .inputFieldInner label input:focus~span,.formInputContainer .inputFieldInner label input:not(:placeholder-shown)~span,.formInputContainer .inputFieldInner label textarea:focus~span,.formInputContainer .inputFieldInner label textarea:not(:placeholder-shown)~span{height:33%;font-size:12px;transform:translateY(40%);pointer-events:none}
+  .inputField:not(.inputFieldOtp) .inputFieldInner{margin-bottom:12px;padding-left:16px;padding-right:16px}
+  .inputField:not(.inputFieldOtp) .inputFieldInner label .inputFieldLabel{display:flex;flex-direction:row;justify-content:flex-start}
+  .checkoutForm .separator{border-top:4px solid #f7f7f7;margin-block:32px;width:100vw;margin-left:calc(-50vw + 50%)}
+  /* generic shapes */
+  label.fw { display: block; border: 1px solid #ccc; border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+  label.fw:focus-within { background: #fff; border-color: #2b4fb9; }
+  label.fw input { border: 0; font: inherit; width: 100%; }
+  span.wrap { display: block; border: 1px solid #ccc; border-radius: 6px; padding: 10px; margin: 8px 0; }
+  span.wrap.is-focused { background-color: #ffffff; }
+  span.wrap input { border: 0; font: inherit; width: 100%; }
+  #s4box input.imp:focus { background-color: #fff !important; }
+  #s4box input.imp { border: 1px solid #ccc; padding: 10px; font: inherit; width: 90%; }
+  input.af, .adyen-checkout__input:-webkit-autofill { color: #00112c !important; -webkit-text-fill-color: #00112c !important; box-shadow: 0 0 0 1000px #fff inset !important; }
+  input.af { border: 1px solid #ccc; padding: 10px; font: inherit; width: 90%; }
+  details { margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; }
+  details[open] > summary { background: #fff; color: #222; }
+  summary { padding: 10px; }
+  button.exp { font: inherit; padding: 10px 14px; border: 1px solid #ccc; border-radius: 6px; background: transparent; color: #222; }
+  button.exp[aria-expanded="true"] { background: #fff; }
+  ul.fulfil { list-style: none; padding: 0; margin: 0; }
+  ul.fulfil li:not(:last-child) { border-bottom: 1px solid #e5e5e5; padding: 6px 0; font-size: 13px; }
+  .pill input { position: absolute; opacity: 0; }
+  .pill label { display: inline-block; padding: 8px 14px; border-radius: 20px; border: 1px solid #ccc; }
+  .pill input:checked + label { background: #f2f2f2; color: #111; }
+</style>
+</head>
+<body>
+<main>
+  <h2>Your order</h2>
+  <ul class="fulfil" id="rows0"></ul>
+  <h2>Contact</h2>
+  <form class="checkoutForm" id="cf" onsubmit="return false">
+    <div class="inputField formInputContainer" id="t1w"><div class="inputFieldInner"><label for="email"><input id="email" name="email" type="email" autocomplete="email" placeholder=" " aria-required="true"><span class="inputFieldLabel"><span>Email</span><span style="color:#c42b44">*</span></span></label></div></div>
+    <div class="inputField formInputContainer" id="t2w"><div class="inputFieldInner"><label for="firstName"><input id="firstName" name="firstName" type="text" placeholder=" "><span class="inputFieldLabel"><span>First name</span></span></label></div></div>
+    <p style="font-size:14px">By providing a mobile number, you give Toast permission to send you a one-time verification code.</p>
+    <div id="sepSlot"></div>
+    <h2>Pickup details</h2>
+  </form>
+  <ul class="fulfil" id="rows"></ul>
+  <h2>Other field states</h2>
+  <label class="fw" id="s1">Search <input id="s1i" placeholder="City or zip"></label>
+  <span class="wrap" id="s2"><input id="s2i" placeholder="Promo code"></span>
+  <state-field id="s3"></state-field>
+  <div id="s4box"><input class="imp" id="s4i" placeholder="Name on order"></div>
+  <p><input class="af" id="s5i" value="name@example.com"></p>
+  <details id="s6"><summary>Allergy info</summary><p>Contains gluten.</p></details>
+  <p><button class="exp" id="s7" aria-expanded="false">Pickup time</button></p>
+  <div class="pill"><input type="radio" name="tip" id="tip1"><label for="tip1" id="s8">15%</label> <input type="radio" name="tip" id="tip2" checked><label for="tip2" id="s8b">18%</label></div>
+  <p style="height:600px"></p>
+</main>
+<script>
+customElements.define('state-field', class extends HTMLElement {
+  connectedCallback() {
+    const r = this.attachShadow({ mode: 'open' });
+    r.innerHTML = '<style>:host{display:block;margin:8px 0} input{font:inherit;border:1px solid #ccc;border-radius:6px;padding:10px;width:90%;background:transparent;color:#222} input:focus{box-shadow:inset 0 0 0 40px #fff;outline:none}</style><input id="in" placeholder="Car make and color">';
+  }
+});
+document.getElementById('s2i').addEventListener('focus', () => document.getElementById('s2').classList.add('is-focused'));
+document.getElementById('s2i').addEventListener('blur', () => document.getElementById('s2').classList.remove('is-focused'));
+document.getElementById('s7').addEventListener('click', e => { const b = e.currentTarget; b.setAttribute('aria-expanded', b.getAttribute('aria-expanded') === 'true' ? 'false' : 'true'); });
+// Toast's checkout lists: many light-bordered rows (order items, pickup
+// options), more light borders than one pass decides.
+document.getElementById('rows0').innerHTML = Array.from({ length: 120 }, (_, i) => '<li>Item ' + (i + 1) + ' · Classic burger · $12.00</li>').join('');
+// The checkout renders its sections late (client-rendered), with the separator.
+setTimeout(() => { document.getElementById('sepSlot').outerHTML = '<div class="separator" id="t3"></div>'; }, 1000);
+// typed text (t2): a value set as the user would have typed it
+setTimeout(() => { document.getElementById('firstName').value = 'Alex'; }, 400);
+
+(function () {
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const parse = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // The fill an element's text shows on: its own inset spread shadow
+  // (a fill when the spread covers half its height), its background,
+  // then its ancestors' (shadow hosts crossed).
+  const insetFill = cs => { const sh = cs.boxShadow; if (!sh || sh === 'none') return null; for (const part of sh.split(/,(?![^(]*\))/)) { if (!/inset/.test(part)) continue; const c = parse(part); const nums = part.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px/g) || []; const spread = nums.length >= 4 ? parseFloat(nums[3]) : 0; if (c && c[3] >= 0.5 && spread >= 6) return c; } return null; };
+  const fillOf = el => { for (let n = el; n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) { const cs = getComputedStyle(n); if (cs.visibility === 'hidden') continue; const r = n.getBoundingClientRect(); if (r.height < 1) continue; const i = insetFill(cs); if (i) return i; const c = parse(cs.backgroundColor); if (c && c[3] >= 0.5) return c; } return [255, 255, 255, 1]; };
+  const darkTheme = () => lum(parse(getComputedStyle(document.documentElement).backgroundColor) || [255, 255, 255]) < 0.2;
+  const badText = el => { if (!el || !el.isConnected) return 0; const r = el.getBoundingClientRect(); if (r.height < 2) return 0; const cs = getComputedStyle(el); const ink = parse(cs.webkitTextFillColor && !/0\)$/.test(cs.webkitTextFillColor) ? cs.webkitTextFillColor : cs.color); const f = fillOf(el); if (darkTheme() && lum(f) > 0.5) return 1; return ink && contrast(ink, f) < 4.5 ? 1 : 0; };
+  // A floating label covered: the input's inset fill box overlaps the label's text box.
+  const covered = (inp, lab) => { if (!inp || !lab) return 0; const f = insetFill(getComputedStyle(inp)) || parse(getComputedStyle(inp).backgroundColor); if (!f || f[3] < 0.5) return 0; if (darkTheme() && lum(f) < 0.5) return 0; if (!darkTheme()) return 0; const a = inp.getBoundingClientRect(), b = lab.getBoundingClientRect(); return a.height > 1 && a.top < b.bottom - 2 && a.bottom > b.top + 2 && a.left < b.right && a.right > b.left ? 1 : 0; };
+  const sepBad = () => { let n = 0; for (const s of document.querySelectorAll('.separator')) { if (!darkTheme()) break; const c = parse(getComputedStyle(s).borderTopColor); if (c && c[3] >= 0.5 && lum(c) > 0.5) n++; } return n; };
+  const q = id => document.getElementById(id);
+  const cases = [
+    ['t1', () => q('email'), () => q('email'), () => covered(q('email'), q('t1w').querySelector('.inputFieldLabel'))],
+    ['s1', () => q('s1i'), () => q('s1i'), () => 0],
+    ['s2', () => q('s2i'), () => q('s2i'), () => 0],
+    ['s3', () => q('s3').shadowRoot.getElementById('in'), () => q('s3').shadowRoot.getElementById('in'), () => 0],
+    ['s4', () => q('s4i'), () => q('s4i'), () => 0],
+  ];
+  const S = window.__fs = { first: {}, settled: {}, unfocused: 0, sep: 0, firstTotal: 0, settledTotal: 0 };
+  const frame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  S.run = async () => {
+    // Unfocused, already filled (t2) and autofill (s5), separator (t3).
+    S.unfocused = badText(q('firstName')) + covered(q('firstName'), q('t2w').querySelector('.inputFieldLabel')) + badText(q('s5i'));
+    // A section rendered after the passes settled (the next checkout
+    // step), with its separator; read after 1 s.
+    const late = document.createElement('div');
+    late.innerHTML = '<div class="separator"></div><h2>Payment</h2><div class="inputField formInputContainer"><div class="inputFieldInner"><label><input id="late1" placeholder=" "><span class="inputFieldLabel"><span>Card name</span></span></label></div></div>';
+    q('cf').appendChild(late);
+    await new Promise(r => setTimeout(r, 1000));
+    S.sep = sepBad();
+    cases.push(['late', () => q('late1'), () => q('late1'), () => covered(q('late1'), late.querySelector('.inputFieldLabel'))]);
+    for (const [name, focusEl, textEl, cov] of cases) {
+      focusEl().focus();
+      await frame();
+      const f = badText(textEl()) + cov();
+      await new Promise(r => setTimeout(r, 700));
+      const s = badText(textEl()) + cov();
+      S.first[name] = f; S.settled[name] = s; S.firstTotal += f; S.settledTotal += s;
+      focusEl().blur();
+      await frame();
+    }
+    // States set by a tap or a toggle (no focus).
+    q('s6').open = true; q('s7').click(); q('tip1').click();
+    await frame();
+    const f2 = badText(q('s6').querySelector('summary')) + badText(q('s7')) + badText(q('s8'));
+    await new Promise(r => setTimeout(r, 700));
+    const s2 = badText(q('s6').querySelector('summary')) + badText(q('s7')) + badText(q('s8'));
+    S.first.toggles = f2; S.settled.toggles = s2; S.firstTotal += f2; S.settledTotal += s2;
+    S.done = true;
+  };
+})();
+</script>
+</body>
+</html>

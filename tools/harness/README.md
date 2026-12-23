@@ -166,3 +166,32 @@ Note: Chromium runs init scripts before `<html>` exists; Safari runs document_st
 - **`seethrough.js`** (corpus `see` per state, except `flick`): fixed and sticky boxes, open ARIA overlays and covering absolute sheets with visible text are compared across three screenshots: the page (A), the page with everything outside those layers `visibility: hidden` (B, through `adoptedStyleSheets`, so the engine's observer sees no mutation), and the page again (A2). A layer is see-through when, inside its own text boxes, enough pixels that A and A2 agree on have an edge in A that B lacks: page detail behind the layer. A frosted layer blurs those edges away; a flat translucent tint has none. Proven on music.apple.com: theming off 0 (frosted), S21 menu and card twin flagged, S22 0.
 - **Text over text** also reads form controls: a `<select>`'s selected option or an input's value isn't a text node, so a control with visible ink and no fill of its own over another element's glyphs counts (AMC's transparent selects over their labels: off 0, S21 4, S22 0).
 - `corpus.js` relaunches a browser the system killed (memory pressure) and reruns that job once. Use `--workers 2` on this Mac (8 GB RAM).
+
+## States, site colors, deep pages and forms (Session 23)
+- **`states.js`** (corpus `stateCheck` per state; with `AURA_GATE=1` also the `fields`, `deepFields` states):
+  - Rules: every readable state rule (document, open shadow roots, adopted sheets: `:focus`, `:focus-within`, `:focus-visible`, `:active`, `:hover`, `:checked`, autofill, `:invalid`, `:disabled`, `:placeholder-shown`, `[aria-expanded]`, `[aria-selected]`, `[open]`) that sets a fill, text color, text fill, border, box-shadow or outline is counted.
+  - Forced states: the elements those rules name, plus visible controls, get `:hover`, `:active`, `:focus-within` and `:focus-visible` at once through CDP `CSS.forcePseudoState`. No event reaches the page, so Aura's runtime focus and tap paths don't run, only what its sheets decided ahead of time.
+  - Focus: every visible text field gets a real `focus()`, one at a time. Nothing is ever typed.
+  - Checked after transitions: the text against the fill under it (inset spread shadows count) under 3:1; a light fill under light text on dark themes; a field whose fill covers its floating label.
+  - A forced target that already fails at rest isn't counted (`restFails`): off-screen text Aura hasn't decided yet was being blamed on the state.
+  - Proven on Toast (S22 flags the focused fields, S23 0).
+- **`sitecolor.js`** (corpus `siteColor` per state): screenshot cells off the line from the theme's background to its text, excluding media, logos and avatars, grouped into regions:
+  - a neutral region of 6+ cells;
+  - a chromatic bar, column or panel.
+  - Each is mapped to the opaque element or pseudo-element painting it (translucent scrims don't count), with its border or inset shadow named.
+  - Theming off returns 0.
+  - Proven on `fixture-community-theme` and on Reddit's ⊕ masks (S22 flags them, S23 0).
+- **Deep pages:** one level below the home page (an article, product, listing, recipe or thread).
+  - The first job's choice is pinned for the site's other modes, and kept in `results.jsonl` (`deepHref`) for resumed runs, so off, dark and light read the same article.
+  - Then `deep` (the detectors), `deepFields` (states), `deepBottom` (after scrolling to the end) and `deepMore` (after opening comments or "more" to read them, view only).
+- **Corpus additions:** 53 form pages (`f-*`) and 10 comment-thread pages (`t-*`).
+  - Form pages: restaurant ordering, sign-in and sign-up pages (focus only), newsletter and contact forms, airline, hotel and rental search, store locators, carts a URL opens.
+  - Thread pages: Reddit through its signed-out pages, Lobsters, Slashdot, MetaFilter, Tildes, DEV, Guardian comments.
+- **`AURA_GATE=1`:** every detector in every state, with shorter waits.
+  - Seed `results.jsonl` with an earlier run's `off:none` rows to rerun only the themed modes. The deep-page pins come with them.
+  - Triage element by element against theming off. Every gate flag needs a rerun before it counts.
+- **Second pass (Dec 23):**
+  - Each state flag carries `inl`, the depth of an inline `!important` color on the failing text (-1 for none, 0 for the text itself), and `by`, the element painting the fill (`[inline]` when its fill is inline). Read these before choosing a fix.
+  - Field checks skip what already fails before the focus, as forced states skip rest failures.
+  - The text color read is the text fill unless its alpha is under 0.3. A regex on `, 0)` had read black fills as transparent.
+  - Text over text reads a linear gradient's color at the hit point, for the four axis directions, instead of its stops' average. Gradient elements aren't cached by element.

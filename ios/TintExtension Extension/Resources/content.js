@@ -4617,8 +4617,13 @@
             // reaches its button and icon steps (CNN's ☰ still #0c0c0c at
             // 20 s, SWP-2; Amazon's "Sign in securely" in the link blue on
             // its yellow fill, SWP-5). The walk decides them again later.
+            // Its fills in the site's own colors and its borders too, after
+            // the buttons (gate: Square's black ☰ bars waited 7-20 s for the
+            // walk's site-color step; Goal's edition label, Outlook's tab;
+            // Census' header rule). No pseudo-elements here: the walk reads
+            // them.
             () => {
-                const buttons = [], states = [], icons = [];
+                const buttons = [], states = [], icons = [], siteColors = [];
                 for (const el of onScreen) {
                     safeVisit(e => visitControlElement(e, buttons, states, null), el);
                     visitIconCandidate(el, icons);
@@ -4627,6 +4632,11 @@
                 if (buttons.length) steps.push(() => settleButtons(buttons));
                 if (states.length) steps.push(() => settleStateControls(states));
                 if (icons.length) steps.push(() => settleIcons(icons));
+                const borders = [];
+                steps.push(() => [{
+                    items: onScreen,
+                    visit(el) { visitSiteColorElement(el, siteColors, true); visitBorderElement(el, borders); },
+                }, () => { if (siteColors.length) settleSiteColors(siteColors); }, () => { if (borders.length) settleBorders(borders); }]);
                 return steps;
             },
             () => { if (parsed) firstScreenReadable = true; },
@@ -4673,18 +4683,87 @@
     // the site's and isn't marked.
     const contrastFillForced = new WeakSet();
     const contrastFillWritten = new Set();
+    // The contrast step's colors are rules, not inline styles (Session 23
+    // gate): a site's state rule mirrored into #aura-state-fills can't
+    // outrank an inline !important color decided at rest (Target's and
+    // Nike's link blue on the hover shade, GOV.UK's white on its yellow).
+    // Two fixed rules, ID-boosted (2,1,0) so they outrank the site's rules
+    // as the inline write did, take the color from a custom property set
+    // inline on the element; the mirror's three IDs outrank them in the
+    // state. Fixed: a rule per color appended to the sheet restyled the
+    // whole page for each new color while scrolling (NFL's fast-scroll
+    // frames 355 -> 567 ms). Inline where a sheet can't win: in a shadow
+    // root (document sheets don't reach it), or over an inline !important
+    // color (the site's own, or another step's, which this write replaced
+    // in one slot before).
+    const INK_ATTR = 'data-aura-ink';
+    const INK_FILL_ATTR = 'data-aura-inkf';
+    const INK_VARS = { 'data-aura-ink': '--aura-ink-c', 'data-aura-inkf': '--aura-ink-f' };
+    const INK_BOOST = ':not(#aura-tk-a):not(#aura-tk-b)';
+    const INK_CSS = '[' + INK_ATTR + ']' + INK_BOOST + ' { color: var(--aura-ink-c) !important; }\n'
+        + '[' + INK_FILL_ATTR + ']' + INK_BOOST + ' { -webkit-text-fill-color: var(--aura-ink-f) !important; }';
+    const inkAttrEls = new Set();
+    let inkStyleEl = null;
+    function inkBySheet(el, prop) {
+        if (el.style.getPropertyPriority(prop) === 'important') return false;
+        const root = el.getRootNode ? el.getRootNode() : document;
+        return root === document;
+    }
+    // A page whose CSP blocks inline <style> (Mastodon's nonce; the
+    // csp-tokens fixture) never applies #aura-ink: inline writes there, as
+    // before (CSSOM writes aren't blocked).
+    let inkSheetApplies = null;
+    function inkSheetReady() {
+        if (inkSheetApplies === false) return false;
+        if (!inkStyleEl) {
+            inkStyleEl = document.createElement('style');
+            inkStyleEl.id = 'aura-ink';
+            inkStyleEl.textContent = INK_CSS;
+        }
+        if (!inkStyleEl.isConnected) (document.head || document.documentElement).appendChild(inkStyleEl);
+        if (inkSheetApplies === null) {
+            try { inkSheetApplies = !!(inkStyleEl.sheet && inkStyleEl.sheet.cssRules.length); } catch (e) { inkSheetApplies = false; }
+        }
+        return inkSheetApplies;
+    }
+    function setInk(el, attr, prop, picked) {
+        if (!inkBySheet(el, prop) || !inkSheetReady()) {
+            dropInk(el, attr);
+            el.style.setProperty(prop, picked, 'important');
+            return;
+        }
+        if (el.style.getPropertyValue(INK_VARS[attr]) !== picked) el.style.setProperty(INK_VARS[attr], picked);
+        if (!el.hasAttribute(attr)) el.setAttribute(attr, '');
+        inkAttrEls.add(el);
+    }
+    function inkOf(el, attr) {
+        return el.hasAttribute(attr) ? el.style.getPropertyValue(INK_VARS[attr]) : '';
+    }
+    function dropInk(el, attr) {
+        if (el.hasAttribute(attr)) el.removeAttribute(attr);
+        el.style.removeProperty(INK_VARS[attr]);
+    }
+    // Lifts the contrast step's color (rule and inline) from el.
+    function clearInk(el, fill) {
+        dropInk(el, INK_ATTR);
+        el.style.removeProperty('color');
+        if (fill) {
+            dropInk(el, INK_FILL_ATTR);
+            el.style.removeProperty('-webkit-text-fill-color');
+        }
+    }
     function writeContrastColor(el, picked) {
         // A late text-color fix snaps instead of fading through the site's
         // own `transition: color` (Walmart: 24 elements): the old color
         // animating into the new one read as a flash (X-11). Transitions
         // come back next frame, as after a probe.
-        if (el.style.getPropertyValue('color') !== picked) snapNextWrite(el);
-        el.style.setProperty('color', picked, 'important');
+        if (inkOf(el, INK_ATTR) !== picked && el.style.getPropertyValue('color') !== picked) snapNextWrite(el);
+        setInk(el, INK_ATTR, 'color', picked);
         // A fill color written earlier is rewritten with it, forced now or
         // not: a stale one wins over `color` (white text left on a light
         // card after a meaning fill gave way to a layer's, Session 17).
         if (contrastFillForced.has(el) || contrastFillWritten.has(el)) {
-            el.style.setProperty('-webkit-text-fill-color', picked, 'important');
+            setInk(el, INK_FILL_ATTR, '-webkit-text-fill-color', picked);
             contrastFillWritten.add(el);
         }
         contrastModified.add(el);
@@ -5393,11 +5472,24 @@
         const fades = [];
         const pseudoMasks = [];
         const masks = [];
+        // BL-2 (Session 23): a light divider in an added section (Toast's
+        // checkout `.separator`, a 4 px #f7f7f7 border) is decided in its
+        // batch's frame too, not only by a full pass that a heavy page may
+        // not finish. So are the section's fields.
+        const borders = [];
+        const fields = [];
+        const siteColors = [];
         for (let i = 0; i < els.length; i++) {
             safeVisit(el => visitFadeElement(el, fades, pseudoMasks), els[i]);
             safeVisit(el => visitMaskElement(el, masks), els[i]);
+            safeVisit(el => visitBorderElement(el, borders), els[i]);
+            if (els[i].matches && els[i].matches(FIELD_FILL_SELECTOR)) fields.push(els[i]);
+            safeVisit(el => visitSiteColorElement(el, siteColors, true), els[i]);
         }
-        if (!fades.length && !pseudoMasks.length && !masks.length) return;
+        if (borders.length) settleBorders(borders);
+        if (fields.length) settleFieldFills(fields);
+        if (siteColors.length) settleSiteColors(siteColors);
+        if (!fades.length && !pseudoMasks.length && !masks.length) { if (borders.length || fields.length || siteColors.length) discardOwnMutationRecords(); return; }
         if (masks.length) settleMasks(masks);
         if (fades.length) settleFades(fades);
         if (pseudoMasks.length) settlePseudoMasks(pseudoMasks);
@@ -5989,7 +6081,11 @@
         // a change can't be confirmed to help. Scoped to button-like
         // elements only, matching the reported bug.
         const isButtonLike = tag === 'BUTTON' || (el.getAttribute && el.getAttribute('role') === 'button');
-        if (isButtonLike && H.isGradientBackgroundImage && H.isGradientBackgroundImage(style.backgroundImage)) {
+        // Except a fade Aura repainted into the theme (Session 23: AP News'
+        // "Read More", a clear-to-white fade with the site's black label,
+        // left black on the dark theme): its surface is the theme's.
+        if (isButtonLike && H.isGradientBackgroundImage && H.isGradientBackgroundImage(style.backgroundImage)
+            && (el.style.getPropertyValue('background-image') || '').indexOf('var(--aura-') < 0) {
             return null;
         }
         // A decorative shape whose visible fill IS its own `color` via
@@ -6341,12 +6437,12 @@
         for (let i = 0; i < buttons.length; i++) {
             const b = buttons[i];
             const ours = buttonPaints.has(b) ? buttonFillKept.has(b) : contrastModified.has(b);
-            if (!ours || !b.style.getPropertyValue('color')) continue;
+            if (!ours || !(b.style.getPropertyValue('color') || b.hasAttribute(INK_ATTR))) continue;
             contrastLifted.push([b, b.style.getPropertyValue('color'), b.style.getPropertyPriority('color'),
-                b.style.getPropertyValue('-webkit-text-fill-color'), b.style.getPropertyPriority('-webkit-text-fill-color'), buttonPaints.has(b)]);
+                b.style.getPropertyValue('-webkit-text-fill-color'), b.style.getPropertyPriority('-webkit-text-fill-color'), buttonPaints.has(b),
+                inkOf(b, INK_ATTR), inkOf(b, INK_FILL_ATTR)]);
             snapNextWrite(b);
-            b.style.removeProperty('color');
-            b.style.removeProperty('-webkit-text-fill-color');
+            clearInk(b, true);
         }
         const allPaints = readAuthoredPaint(probeList.length ? buttons.concat(probeList) : buttons, force);
         const paints = allPaints;
@@ -6579,12 +6675,14 @@
         }
         // Writes after all reads (one style recalc).
         for (let i = 0; i < contrastLifted.length; i++) {
-            const [b, c, cp, f, fp, held] = contrastLifted[i];
+            const [b, c, cp, f, fp, held, ink, inkf] = contrastLifted[i];
             // A decision of ours released above (a key flipped to green)
             // takes its color with it.
             if (held && !buttonPaints.has(b)) continue;
-            b.style.setProperty('color', c, cp);
+            if (c) b.style.setProperty('color', c, cp);
             if (f) b.style.setProperty('-webkit-text-fill-color', f, fp);
+            if (ink) setInk(b, INK_ATTR, 'color', ink);
+            if (inkf) setInk(b, INK_FILL_ATTR, '-webkit-text-fill-color', inkf);
         }
         for (let i = 0; i < decisions.length; i += 4) {
             const b = decisions[i];
@@ -7169,8 +7267,12 @@
                 // The site's own inline text color comes back (a card's
                 // inline `color: #fff`, Walmart's language popup), each
                 // property only while it still holds our write.
+                if (rec.ink && inkOf(el, INK_ATTR) === rec.ink) {
+                    dropInk(el, INK_ATTR);
+                    dropInk(el, INK_FILL_ATTR);
+                }
                 (rec.prevText || []).forEach(([p, v, pr]) => {
-                    if (el.style.getPropertyValue(p) !== rec.wroteText) return;
+                    if (!rec.wroteText || el.style.getPropertyValue(p) !== rec.wroteText) return;
                     el.style.removeProperty(p);
                     if (v) el.style.setProperty(p, v, pr);
                 });
@@ -7197,10 +7299,13 @@
             return false;
         });
         if (!els.length) return [];
-        // Lift our own writes first: the state may have flipped.
+        // Lift our own writes first: the state may have flipped. Snapped:
+        // under the site's `transition: all` the text read below caught
+        // our own color fading out, read as readable and went unwritten
+        // (Lichess's Register button: Aura's link blue on its blue).
         const lifted = new Set();
         for (let i = 0; i < els.length; i++) {
-            if (meaningPaints.has(els[i])) { releaseMeaningPaint(els[i]); lifted.add(els[i]); }
+            if (meaningPaints.has(els[i])) { snapNextWrite(els[i]); releaseMeaningPaint(els[i]); lifted.add(els[i]); }
         }
         const peerLists = els.map(meaningPeers);
         const batch = els.slice();
@@ -7236,6 +7341,9 @@
                 const peerDistinct = peerLists[i].some(p => index.has(p) && meaningFillKey(paints[index.get(p)]) !== key && meaningSignature(p) !== sig);
                 const kind = H.meaningFillKind({ fill, sized: H.isMeaningSizedRect(box[0], box[1], vwNow), peerDistinct });
                 if (!kind) continue;
+                // A tint of the page's own family (Reddit's community
+                // #200a0b on #0e1113, RD-2) is the page, not a meaning hue.
+                if (kind === 'chromatic' && isSitePageFamily(fill, siteColorPageFill())) continue;
                 decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, split });
                 if (!decision) continue;
                 if (meaningStateDecisions.size < MEANING_STATE_KEYS_MAX) meaningStateDecisions.set(stateKey, decision);
@@ -7262,8 +7370,8 @@
         for (let i = 0; i < painted.length; i++) {
             const el = painted[i][0];
             if (!contrastModified.has(el)) continue;
-            el.style.removeProperty('color');
-            if (contrastFillWritten.has(el)) { el.style.removeProperty('-webkit-text-fill-color'); contrastFillWritten.delete(el); }
+            clearInk(el, contrastFillWritten.has(el));
+            contrastFillWritten.delete(el);
             contrastModified.delete(el);
         }
         for (let i = 0; i < painted.length; i++) {
@@ -7276,9 +7384,13 @@
             const css = 'rgb(' + text.r + ', ' + text.g + ', ' + text.b + ')';
             const rec = meaningPaints.get(el);
             rec.prevText = ['color', '-webkit-text-fill-color'].map(p => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]);
-            el.style.setProperty('color', css, 'important');
-            el.style.setProperty('-webkit-text-fill-color', css, 'important');
+            // A rule, as the contrast step's, so a state rule mirrored over
+            // it wins in the state (wikiHow's kept yellow button turns grey
+            // on hover under the black written for the yellow).
+            setInk(el, INK_ATTR, 'color', css);
+            setInk(el, INK_FILL_ATTR, '-webkit-text-fill-color', css);
             rec.wroteText = el.style.getPropertyValue('color');
+            rec.ink = inkOf(el, INK_ATTR);
             rec.text = true;
         }
         // Text nested in a painted box: the contrast step, against the
@@ -7664,11 +7776,25 @@
     const BORDER_MAX_PER_PASS = 80;
     const BORDER_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 
+    // The theme's lightness, per theme background (read in the walk).
+    let borderThemeKey = null, borderThemeLight = false;
+    function borderThemeIsLight() {
+        const bg = (currentTheme && currentTheme.background) || '#121212';
+        if (bg !== borderThemeKey) {
+            borderThemeKey = bg;
+            borderThemeLight = !!(H.isThemeBackgroundLight && H.isThemeBackgroundLight(bg));
+        }
+        return borderThemeLight;
+    }
     function visitBorderElement(el, out) {
         if (out.length >= BORDER_MAX_PER_PASS) return;
         if (borderPaints.has(el)) { out.push([el, null]); return; }
-        if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) return;
-        if (isButtonLikeElement(el)) return;
+        // Controls keep their outline (their shape), unless it's a dark
+        // line no one sees on a dark theme (Sol West's email field).
+        // An <hr> is a hairline, not a control (Census' header rule).
+        const control = el.tagName !== 'HR' && ((H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) || isButtonLikeElement(el));
+        if (control && !/^(INPUT|TEXTAREA|SELECT|BUTTON|A|DIV|SPAN)$/.test(el.tagName)) return;
+        const themeLight = borderThemeIsLight();
         let cs;
         try { cs = getComputedStyle(el); } catch (e) { return; }
         for (let i = 0; i < 4; i++) {
@@ -7678,8 +7804,14 @@
             // is the element's shape, not a hairline.
             if (cs['border' + s + 'Color'] === cs.color) continue;
             const c = H.parseCssRgb(cs['border' + s + 'Color']);
-            // Light only here; the fill it's compared with is read in settle.
-            if (c && c.a >= 0.5 && H.relativeLuminance(c.r, c.g, c.b) >= 0.7) { out.push([el, c]); return; }
+            if (!c || c.a < 0.5) continue;
+            const kind = H.themedBorderKind ? H.themedBorderKind(c, themeLight) : null;
+            // A button-like box's pale hairline on the light preset too
+            // (Play2048's score box); a form control's outline is its shape.
+            const formControl = control && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName);
+            if (formControl ? kind === 'dark' : kind) { out.push([el, c]); return; }
+            // Light (dark themes); the fill it's compared with is read in settle.
+            if (!control && !themeLight && H.relativeLuminance(c.r, c.g, c.b) >= 0.7) { out.push([el, c]); return; }
         }
     }
 
@@ -7699,10 +7831,7 @@
 
     function settleBorders(cands) {
         if (!cands.length || !currentTheme || !H || !H.isSubtleLightBorder) return;
-        if (H.isThemeBackgroundLight && H.isThemeBackgroundLight(currentTheme.background || '#121212')) {
-            cands.forEach(([el]) => releaseBorderPaint(el));
-            return;
-        }
+        const themeLight = borderThemeIsLight();
         // Our own border-color is lifted for the read (a re-check of a
         // painted card reads the site's border again), unless the element's
         // class is the one its border was read with: lifting, reading and
@@ -7749,13 +7878,598 @@
                 const c = H.parseCssRgb(paints[k + j] && paints[k + j].bg);
                 if (c && c.a >= 0.5) fill = c;
             }
-            if (!el.isConnected || !H.isSubtleLightBorder(borders[i], fill)) { releaseBorderPaint(el); continue; }
+            const kind = H.themedBorderKind ? H.themedBorderKind(borders[i], themeLight) : null;
+            const themed = kind || (!themeLight && H.isSubtleLightBorder(borders[i], fill));
+            if (!el.isConnected || !themed) { releaseBorderPaint(el); continue; }
             if (!borderPaints.has(el)) borderPaints.set(el, [el.style.getPropertyValue('border-color'), el.style.getPropertyPriority('border-color')]);
             if (el.style.getPropertyValue('border-color') !== 'var(--aura-border)') {
                 snapNextWrite(el);
                 el.style.setProperty('border-color', 'var(--aura-border)', 'important');
             }
         }
+    }
+
+    // 3d-ter-ter. STATE FILLS (Session 23, BL-1) — a field or control whose
+    // fill appears only in a state the site styles: focus, a value typed,
+    // autofill, open, expanded, checked. Toast's checkout fields are 0 px
+    // tall until `:focus` / `:not(:placeholder-shown)` and paint white with
+    // `box-shadow: 0 0 0 30px #fff inset`, which no fill rule of Aura's
+    // touched: the focused field was a white box under the theme's white
+    // text, over the floating label (IMG_0986-0988). Every text field is
+    // decided in each pass whatever its size (its computed shadow is there
+    // at 0 px), and again synchronously on focus changes, toggles and
+    // state-attribute flips (the field, the wrappers holding it, its
+    // siblings and labels), so the first frame in the new state is right.
+    // A fill the theme's text can't read on (H.isUnreadableStateFill:
+    // neutral, under 4.5:1) is cleared: an inset fill layer dropped (other
+    // shadows kept), a fill made transparent (a positioned wrapper takes
+    // the theme's overlay; a toggled control a neutral state shade, so its
+    // state still shows), a light gradient removed. Rules the site's
+    // readable sheets apply in a state are also decided ahead of time
+    // (#aura-state-fills below).
+    const FIELD_FILL_SELECTOR = 'input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]), textarea, select';
+    const STATE_FILL_PROPS = ['box-shadow', 'background-color', 'background-image', '-webkit-text-fill-color', 'color'];
+    const stateFillPaints = new Map();   // el -> { prop: [site inline value, priority] }
+    const fieldFillKeys = new WeakMap(); // field -> key it was decided with
+    // Fields, buttons and labels are what this decides: only media and
+    // non-rendering tags are skipped.
+    const STATE_FILL_SKIP_TAGS = { IMG: 1, VIDEO: 1, CANVAS: 1, IFRAME: 1, PICTURE: 1, SCRIPT: 1, STYLE: 1, LINK: 1, META: 1, BR: 1, OPTION: 1 };
+    const FOCUS_CHAIN_UP = 4;
+    const FOCUS_CHAIN_MAX = 16;
+    const FIELD_FILL_MAX_PER_PASS = 120;
+    let stateFillTextKey = null;
+    let stateFillTextRgb = null;
+    function stateFillThemeText() {
+        const key = currentTheme && currentTheme.text || '';
+        if (key !== stateFillTextKey) { stateFillTextKey = key; stateFillTextRgb = key && H ? H.parseCssRgb(key) : null; }
+        return stateFillTextRgb;
+    }
+    function releaseStateFill(el) {
+        const saved = stateFillPaints.get(el);
+        if (!saved) return;
+        for (let i = 0; i < STATE_FILL_PROPS.length; i++) {
+            const s = saved[STATE_FILL_PROPS[i]];
+            if (!s) continue;
+            try {
+                if (s[0]) el.style.setProperty(STATE_FILL_PROPS[i], s[0], s[1]);
+                else el.style.removeProperty(STATE_FILL_PROPS[i]);
+            } catch (e) {}
+        }
+        stateFillPaints.delete(el);
+    }
+    function revertStateFills() {
+        Array.from(stateFillPaints.keys()).forEach(releaseStateFill);
+    }
+    function writeStateFill(el, prop, value) {
+        let saved = stateFillPaints.get(el);
+        if (!saved) { saved = {}; stateFillPaints.set(el, saved); }
+        if (!saved[prop]) saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+        if (el.style.getPropertyValue(prop) !== value || el.style.getPropertyPriority(prop) !== 'important') el.style.setProperty(prop, value, 'important');
+    }
+    function stateShadeCss(fill) {
+        const bg = H.parseCssRgb(currentTheme && currentTheme.background || '');
+        const shade = bg && H.neutralStateShade ? H.neutralStateShade({ fill, under: null, themedUnder: bg, themeText: stateFillThemeText() }) : null;
+        return shade ? `rgb(${shade.r}, ${shade.g}, ${shade.b})` : 'transparent';
+    }
+    // kind: 'field' (a field, or a wrapper or label of the focused one) or
+    // 'control' (a control in a toggled state).
+    function decideStateFill(el, kind) {
+        const text = stateFillThemeText();
+        if (!text || !el || el.nodeType !== 1 || isOwnNode(el)) return;
+        if (STATE_FILL_SKIP_TAGS[el.tagName]) return;
+        // The site's own state first (a re-decision reads it again). Under
+        // a zero-duration mark: Toast's fields have `transition: all .2s`,
+        // so the lifted shadow read mid-way (almost none) and was kept,
+        // and the first write faded the white out instead of removing it.
+        // The mark is dropped after a flush, so no transition starts later.
+        const held = stateFillPaints.has(el);
+        const hadMark = el.hasAttribute('data-aura-notrans');
+        if (!hadMark) el.setAttribute('data-aura-notrans', '');
+        try {
+            releaseStateFill(el);
+            decideStateFillNow(el, kind, text);
+            if (held || stateFillPaints.has(el)) void getComputedStyle(el).boxShadow;
+        } finally {
+            if (!hadMark) el.removeAttribute('data-aura-notrans');
+        }
+    }
+    function decideStateFillNow(el, kind, text) {
+        let cs;
+        try { cs = getComputedStyle(el); } catch (e) { return; }
+        if (cs.display === 'none') return;
+        const inset = H.parseInsetFills(cs.boxShadow);
+
+        // A field's text is what must read on its fill: its own ink (Aura's
+        // field rule makes it the theme's text unless the site overrides).
+        const isField = kind === 'field' && el.matches && el.matches(FIELD_FILL_SELECTOR);
+        const ink = isField ? (H.parseCssRgb(cs.webkitTextFillColor) || H.parseCssRgb(cs.color)) : null;
+        const unreadable = f => H.isUnreadableStateFill(f, text) && (!ink || ink.a < 0.5 || H.isUnreadableStateFill(f, ink));
+        // A fill of its own left on the field (one its own ink reads on).
+        let ownFill = false;
+        if (inset.fills.length) {
+            if (inset.fills.some(unreadable)) writeStateFill(el, 'box-shadow', inset.rest || 'none');
+            else ownFill = true;
+        }
+        const bg = H.parseCssRgb(cs.backgroundColor);
+        if (bg && unreadable(bg)) {
+            const layer = cs.position === 'fixed' || cs.position === 'absolute' || cs.position === 'sticky';
+            writeStateFill(el, 'background-color', kind === 'control' ? stateShadeCss(bg) : layer ? 'var(--aura-overlay)' : 'transparent');
+        } else if (bg && bg.a >= 0.5) ownFill = true;
+        const img = cs.backgroundImage;
+        if (img && img !== 'none' && img.indexOf('url(') < 0 && H.firstGradientStop) {
+            const stop = H.firstGradientStop(img);
+            if (stop && unreadable(stop)) writeStateFill(el, 'background-image', 'none');
+        }
+        // A field with no fill of its own left keeps the site's text-fill
+        // when it's `!important` (Adyen's autofill: `-webkit-text-fill-color:
+        // #00112c !important`, meant for the white fill that's gone). Aura's
+        // field rule sets `color`, so the text-fill is brought into line
+        // with it.
+        if (isField && !ownFill) {
+            const fillInk = H.parseCssRgb(cs.webkitTextFillColor);
+            if (fillInk && fillInk.a >= 0.5 && cs.webkitTextFillColor !== cs.color && H.fillContrast(fillInk, text) >= 4.5) {
+                writeStateFill(el, '-webkit-text-fill-color', 'var(--aura-text)');
+            }
+        }
+        // Gate (Session 23): the field's own ink must read on what's under
+        // it. A site rule can beat the field rule's color (Wells Fargo's
+        // #665e5c on Aura's shade) or its transparent fill (MetaFilter's
+        // light-blue search under the theme's white text), and a page whose
+        // CSP blocks Aura's sheets has no field rule at all (Mastodon):
+        // written inline, the theme's text; on a fill it can't read on,
+        // the field goes clear.
+        if (isField && ink && ink.a >= 0.5) {
+            const kept = ownFill && bg && bg.a >= 0.5 ? bg : (inset.fills.length && ownFill ? inset.fills[0] : null);
+            const under = kept || H.parseCssRgb(currentTheme.background || '');
+            if (under && H.fillContrast(ink, under) < FIELD_INK_MIN) {
+                if (kept && H.fillContrast(text, kept) < FIELD_INK_MIN) {
+                    writeStateFill(el, 'background-color', 'transparent');
+                    if (inset.fills.length) writeStateFill(el, 'box-shadow', inset.rest || 'none');
+                }
+                writeStateFill(el, 'color', 'var(--aura-text)');
+                writeStateFill(el, '-webkit-text-fill-color', 'var(--aura-text)');
+            }
+        }
+    }
+    const FIELD_INK_MIN = 3;
+    // Every text field, whatever its size: a 0 px field (Toast's until
+    // focus) already carries the fill it will show. Decided again only
+    // when its class, state attributes or focus changed.
+    function settleFieldFills(fields) {
+        if (!fields || !fields.length || !currentTheme || !H || !H.parseInsetFills) return;
+        const active = document.activeElement;
+        for (let i = 0; i < fields.length && i < FIELD_FILL_MAX_PER_PASS; i++) {
+            const el = fields[i];
+            if (!el.isConnected) continue;
+            const key = probeKey(el) + (el === active ? '|f' : '') + (el.value ? '|v' : '') + '|' + stateFillsGen;
+            if (fieldFillKeys.get(el) === key) continue;
+            fieldFillKeys.set(el, key);
+            safeVisit(e => decideStateFill(e, 'field'), el);
+        }
+        discardOwnMutationRecords();
+    }
+    // The focused field (inside its shadow root), the wrappers holding it
+    // (`:focus-within`, a focus class on a wrapper), its siblings
+    // (`:focus ~ label`) and its labels. Runs in the focus event, before
+    // the frame that shows the new state.
+    const FOCUS_CHAIN_LATE_MS = 260;
+    function decideFocusChain(target) {
+        if (!target || target.nodeType !== 1 || !currentTheme || !H || !H.parseInsetFills) return;
+        const els = [target];
+        for (let n = target, d = 0; d < FOCUS_CHAIN_UP; d++) {
+            n = n.parentElement || (n.parentNode && n.parentNode.host) || null;
+            if (!n || n === document.body || n === document.documentElement) break;
+            els.push(n);
+        }
+        const parent = target.parentElement;
+        if (parent) {
+            const kids = parent.children;
+            for (let i = 0; i < kids.length && els.length < FOCUS_CHAIN_MAX; i++) if (els.indexOf(kids[i]) < 0) els.push(kids[i]);
+        }
+        try { if (target.labels) for (let i = 0; i < target.labels.length && els.length < FOCUS_CHAIN_MAX; i++) if (els.indexOf(target.labels[i]) < 0) els.push(target.labels[i]); } catch (e) {}
+        for (let i = 0; i < els.length; i++) safeVisit(e => decideStateFill(e, 'field'), els[i]);
+        if (target.matches && target.matches(FIELD_FILL_SELECTOR)) fieldFillKeys.delete(target);
+        discardOwnMutationRecords();
+    }
+    // A control whose state changed without focus: a <details> opened, a
+    // radio or checkbox checked (its labels and the group's), an
+    // aria-expanded / -selected / -pressed or `open` flip.
+    function decideToggledControls(els) {
+        if (!els.length || !currentTheme || !H || !H.parseInsetFills) return;
+        for (let i = 0; i < els.length && i < FOCUS_CHAIN_MAX; i++) safeVisit(e => decideStateFill(e, 'control'), els[i]);
+        discardOwnMutationRecords();
+    }
+    function toggledControlsOf(target) {
+        const out = [];
+        if (!target || target.nodeType !== 1) return out;
+        if (target.tagName === 'DETAILS') {
+            const s = target.querySelector(':scope > summary');
+            if (s) out.push(s);
+            return out;
+        }
+        if (target.tagName === 'INPUT' && /^(radio|checkbox)$/i.test(target.type)) {
+            let group = [target];
+            if (target.type === 'radio' && target.name) {
+                try { group = Array.from((target.form || target.getRootNode()).querySelectorAll('input[type="radio"]')).filter(r => r.name === target.name).slice(0, 8); } catch (e) {}
+            }
+            group.forEach(inp => {
+                try { if (inp.labels) for (let i = 0; i < inp.labels.length; i++) out.push(inp.labels[i]); } catch (e) {}
+                if (inp.nextElementSibling) out.push(inp.nextElementSibling);
+            });
+            return out;
+        }
+        out.push(target);
+        return out;
+    }
+    const STATE_FLIP_ATTRS = { 'aria-expanded': 1, 'aria-selected': 1, 'aria-pressed': 1, open: 1 };
+    function settleStateFlips(records) {
+        if (!fullPassCollected || !currentTheme || !H || !H.parseInsetFills) return;
+        const els = [];
+        for (let r = 0; r < records.length && els.length < FOCUS_CHAIN_MAX; r++) {
+            const rec = records[r];
+            if (rec.type !== 'attributes' || !STATE_FLIP_ATTRS[rec.attributeName] || rec.target.nodeType !== 1 || isOwnNode(rec.target)) continue;
+            toggledControlsOf(rec.target).forEach(e => { if (els.indexOf(e) < 0) els.push(e); });
+        }
+        decideToggledControls(els);
+    }
+
+    // State rules decided ahead of time (Session 23): a rule in the site's
+    // readable sheets that paints a fill only in a state (`:focus`,
+    // `:focus-within`, `:checked + label`, `[open] > summary`,
+    // `[aria-expanded="true"]`, autofill, a sticky iOS `:hover`/`:active`)
+    // with a fill the theme's text can't read on is mirrored as one rule
+    // in #aura-state-fills, boosted by two IDs over Aura's sheet and the
+    // site's own (an ID-scoped !important focus fill too): the state shows
+    // themed from its first frame, before any event reaches Aura.
+    // Cross-origin sheets (Toast's) can't be read; the focus, toggle and
+    // field paths above cover those.
+    const STATE_RULE_RE = /:(focus|focus-within|focus-visible|active|hover|checked|autofill|-webkit-autofill|invalid|user-invalid|placeholder-shown)\b|\[(open|aria-expanded|aria-selected|aria-pressed)\b/;
+    const STATE_RULE_TEXT_RE = /:(focus|active|hover|checked|autofill|invalid|placeholder-shown)|\[(open|aria-expanded|aria-selected|aria-pressed)/;
+    // Layers keep Aura's own overlay decision.
+    const STATE_LAYER_SUBJECT_RE = /(^|[^\w-])(dialog|\[popover|\[role=["']?(dialog|alertdialog|menu|listbox|tooltip))/i;
+    const FIELD_SUBJECT_RE = /^(input|textarea|select)\b|:(-webkit-)?autofill|:placeholder-shown/i;
+    const FOCUS_STATE_RE = /:(focus|focus-within|focus-visible|autofill|-webkit-autofill|invalid|user-invalid|placeholder-shown)\b/;
+    const STATE_FILLS_BUDGET_MS = 4;
+    const STATE_FILLS_MAX = 700;
+    const stateFillSheetScans = new WeakMap();
+    const stateFillDeclMemo = new WeakMap(); // rule entry -> [theme key, css]
+    let stateFillsStyleEl = null;
+    let stateFillsCss = '';
+    let stateFillsSig = '';
+    let stateFillsGen = 0;
+    let stateFillsFrame = 0;
+    let stateFillsRootVars = null;
+    // A variable the root doesn't define is read on an element the rule
+    // targets (gate, 2nd pass: Target's accordion hover is
+    // `var(--_nds-accordion-button-hover-background-color)`, set on the
+    // component; read as transparent, the white hover went unmirrored).
+    // Values are kept across syncs, per theme: a computed read on a page
+    // still building forced a full style recalc in every sync, the whole
+    // 4 ms budget on Target, one or two rules decided a slice.
+    let stateFillVarMissed = false; // a variable whose target isn't rendered yet
+    let stateFillVarSel = null;   // the rule being decided
+    let stateFillVarCtx;          // its target's style, found on the first miss
+    const stateFillVarCache = new Map();   // name -> root value
+    const stateFillCtxCache = new Map();   // selector -> its target's value per name
+    let stateFillVarKey = null;
+    function stateFillVar(name) {
+        const key = stateFillTextKey + '|' + (currentTheme && currentTheme.background || '');
+        if (key !== stateFillVarKey) { stateFillVarKey = key; stateFillVarCache.clear(); stateFillCtxCache.clear(); stateFillsRootVars = null; }
+        let v = stateFillVarCache.get(name);
+        if (v == null) {
+            if (!stateFillsRootVars) { try { stateFillsRootVars = getComputedStyle(document.documentElement); } catch (e) { return ''; } }
+            try { v = stateFillsRootVars.getPropertyValue(name).trim(); } catch (e) { v = ''; }
+            stateFillVarCache.set(name, v);
+        }
+        if (!v && stateFillVarSel) {
+            let byName = stateFillCtxCache.get(stateFillVarSel);
+            if (!byName) { byName = new Map(); if (stateFillCtxCache.size < 2000) stateFillCtxCache.set(stateFillVarSel, byName); }
+            v = byName.get(name);
+            if (v == null) {
+                if (stateFillVarCtx === undefined) stateFillVarCtx = stateFillContext(stateFillVarSel);
+                v = '';
+                if (stateFillVarCtx) { try { v = stateFillVarCtx.getPropertyValue(name).trim(); } catch (e) {} }
+                else stateFillVarMissed = true;
+                // A target not rendered yet is asked again next time.
+                if (stateFillVarCtx) byName.set(name, v);
+            }
+        }
+        return v;
+    }
+    const STATE_PSEUDO_STRIP_RE = /::?(hover|focus-within|focus-visible|focus|active|before|after|placeholder)\b/g;
+    function stateFillContext(sel) {
+        const parts = sel.split(/,(?![^(]*\))/);
+        for (let i = 0; i < parts.length && i < 4; i++) {
+            const base = parts[i].replace(STATE_PSEUDO_STRIP_RE, '').trim();
+            if (!base) continue;
+            let el = null;
+            try { el = document.querySelector(base); } catch (e) { continue; }
+            if (el) { try { return getComputedStyle(el); } catch (e) { return null; } }
+        }
+        return null;
+    }
+    // var(--x, fallback) against the root's computed values, 4 levels.
+    function resolveStateFillVars(v) {
+        for (let k = 0; k < 4 && v.indexOf('var(') >= 0; k++) {
+            v = v.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\)[^()]*)*))?\)/g, (m, name, fb) => stateFillVar(name) || (fb || '').trim() || 'transparent');
+        }
+        return v;
+    }
+    const NAMED_FILLS = { white: '#ffffff', black: '#000000', whitesmoke: '#f5f5f5', ghostwhite: '#f8f8ff', snow: '#fffafa', ivory: '#fffff0', gainsboro: '#dcdcdc', lightgray: '#d3d3d3', lightgrey: '#d3d3d3', silver: '#c0c0c0' };
+    function parseRuleColor(v) {
+        if (!v) return null;
+        v = resolveStateFillVars(v.trim());
+        const m = v.match(/(rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]{3,8}\b|\b[a-z]+\b/i);
+        if (!m) return null;
+        const t = m[0].toLowerCase();
+        if (NAMED_FILLS[t]) return H.parseCssRgb(NAMED_FILLS[t]);
+        return H.parseCssRgb(t);
+    }
+    function collectStateFillRule(rule, out) {
+        if (rule.cssRules && rule.cssRules.length > 0) {
+            for (let k = 0; k < rule.cssRules.length; k++) { try { collectStateFillRule(rule.cssRules[k], out); } catch (e) {} }
+        }
+        const st = rule.style;
+        if (!st) return;
+        const sel = rule.selectorText;
+        if (!sel || !STATE_RULE_RE.test(sel)) return;
+        let bg = '', bgImg = '', shadow = '', color = '', textFill = '';
+        try {
+            bg = st.getPropertyValue('background-color') || '';
+            const short = st.getPropertyValue('background') || '';
+            if (!bg && short && short.indexOf('gradient') < 0 && short.indexOf('url(') < 0) bg = short;
+            bgImg = st.getPropertyValue('background-image') || (short.indexOf('gradient') >= 0 ? short : '');
+            shadow = st.getPropertyValue('box-shadow') || '';
+            color = st.getPropertyValue('color') || '';
+            textFill = st.getPropertyValue('-webkit-text-fill-color') || '';
+        } catch (e) { return; }
+        if (!bg && !bgImg && !shadow && !color && !textFill) return;
+        out.push([sel, bg, bgImg, shadow, color, textFill]);
+    }
+    // The state's text must read on the state's fill (gate, Session 23:
+    // 164 hover / pressed flags across 70 sites). Aura's link blue on the
+    // shade a hovered button-link gets (Discord 2.5:1, CNET 1.4:1), the
+    // theme's text on a kept brand fill (Zoom's blue, GOV.UK's yellow),
+    // and a state rule's own dark ink on the dark theme (USCIS, Safeway).
+    const STATE_INK_MIN = 3;
+    const LINK_SUBJECT_RE = /^a(?![\w-])/i;
+    // `shaded`: the fill is Aura's own state shade (or the surface), which
+    // the theme's text always reads on: the text goes with it, whatever
+    // the subject's tag (a `.btn:hover` link keeps Aura's link blue
+    // otherwise). A kept brand fill the theme's text can't read on is
+    // shaded too: the theme's background as ink failed where Aura's own
+    // rules had already replaced that fill (wikihow's buttons went
+    // page-on-page).
+    const INK_TEXT = ['color: var(--aura-text) !important', '-webkit-text-fill-color: var(--aura-text) !important'];
+    // The theme's page and link colors, from the theme itself, once per
+    // theme: a computed read of the root forced a full style recalc in
+    // every sync (Amazon search at 4x: 40+ ms before first paint).
+    let stateTokensKey = null;
+    let stateTokens = null;
+    function stateFillTokens() {
+        if (!currentTheme) return null;
+        const key = stateFillTextKey + '|' + (currentTheme.background || '');
+        if (key === stateTokensKey && stateTokens) return stateTokens;
+        const parse = v => v ? (H.parseCssRgb(v) || (H.parseHexColor && H.parseHexColor(v))) : null;
+        const bg = parse(currentTheme.background || '');
+        if (!bg) return null;
+        let link = null;
+        try { link = parse(themeLinkColor(currentTheme)); } catch (e) {}
+        stateTokensKey = key;
+        stateTokens = { key, bg, link };
+        return stateTokens;
+    }
+    function stateInkDecls(subjects, under, shaded, c, color, textFill, text) {
+        if (shaded) return INK_TEXT;
+        const tokens = stateFillTokens();
+        const themeBg = tokens && tokens.bg;
+        if (!themeBg) return [];
+        const ruleInk = parseRuleColor(textFill) || parseRuleColor(color);
+        if (!under && !(ruleInk && ruleInk.a >= 0.5)) return [];
+        // A kept fill the theme's text can't read on is shaded whatever
+        // the rule's own ink: the element's text may be Aura's inline color,
+        // decided at rest, which no sheet outranks (DMV's mint hover under
+        // white, GOV.UK's yellow), and Aura's own rules may already have
+        // replaced the fill the site's ink was meant for (UCLA's and
+        // Polygon's white text on the light page).
+        if (under && c && H.fillContrast(text, under) < STATE_INK_MIN) {
+            return ['background-color: ' + stateShadeCss(c) + ' !important'].concat(INK_TEXT);
+        }
+        const ground = under || themeBg;
+        const ink = ruleInk && ruleInk.a >= 0.5 ? ruleInk
+            : subjects.some(sub => LINK_SUBJECT_RE.test(sub)) ? (tokens.link || text) : text;
+        if (H.fillContrast(ink, ground) >= STATE_INK_MIN) {
+            // The site's own pairing reads: it shows, fill and ink together,
+            // over the color Aura chose for the rest state (DMV's blue
+            // button keeps Aura's white, which its mint hover can't carry)
+            // and over Aura's rules that would replace the fill.
+            if (!under || !(ruleInk && ruleInk.a >= 0.5)) return [];
+            const css = o => 'rgb(' + o.r + ', ' + o.g + ', ' + o.b + ')';
+            return ['background-color: ' + css(under) + ' !important',
+                'color: ' + css(ruleInk) + ' !important', '-webkit-text-fill-color: ' + css(ruleInk) + ' !important'];
+        }
+        return H.fillContrast(text, ground) >= STATE_INK_MIN ? INK_TEXT : [];
+    }
+    function stateFillDecls(entry, text) {
+        const [sel, bg, bgImg, shadow, color, textFill] = entry;
+        stateFillVarSel = sel;
+        stateFillVarCtx = undefined;
+        try { return stateFillDeclsIn(entry, text); } finally { stateFillVarSel = null; stateFillVarCtx = undefined; }
+    }
+    function stateFillDeclsIn(entry, text) {
+        const [sel, bg, bgImg, shadow, color, textFill] = entry;
+        const decls = [];
+        // The decision is per selector of the list: its subject (the last
+        // compound) says whether it's a field, a layer or a control.
+        const subjects = sel.split(/,(?![^(]*\))/).map(s => s.trim().split(/\s*[\s>+~]\s*(?![^(]*\))/).pop() || '');
+        if (subjects.some(sub => STATE_LAYER_SUBJECT_RE.test(sub))) return '';
+        const focusy = FOCUS_STATE_RE.test(sel);
+        const fieldy = subjects.every(sub => FIELD_SUBJECT_RE.test(sub));
+        const c = parseRuleColor(bg);
+        let under = null, shaded = false;
+        if (c && H.isUnreadableStateFill(c, text)) {
+            const fill = fieldy ? 'transparent' : focusy ? 'var(--aura-surface)' : stateShadeCss(c);
+            decls.push('background-color: ' + fill + ' !important');
+            shaded = fill !== 'transparent';
+        } else if (c && c.a >= 0.5) under = c;
+        if (bgImg && bgImg.indexOf('url(') < 0) {
+            const stop = H.firstGradientStop ? H.firstGradientStop(resolveStateFillVars(bgImg)) : null;
+            if (stop && H.isUnreadableStateFill(stop, text)) decls.push('background-image: none !important');
+        }
+        if (shadow && /\binset\b/.test(shadow)) {
+            const ins = H.parseInsetFills(resolveStateFillVars(shadow));
+            if (ins.fills.some(f => H.isUnreadableStateFill(f, text))) decls.push('box-shadow: ' + (ins.rest || 'none') + ' !important');
+        }
+        // Fields keep the field path's ink decision.
+        const ink = fieldy ? [] : stateInkDecls(subjects, under, shaded, c, color, textFill, text);
+        decls.push(...ink);
+        if (!decls.length) return '';
+        // Each selector of the list on its own: a pseudo-element can't go
+        // inside :is(), and one invalid part would drop the whole rule.
+        const parts = sel.split(/,(?![^(]*\))/).map(s => s.trim()).filter(Boolean).map(s => {
+            const m = s.match(/^(.*?)(::?(before|after))$/);
+            const base = m ? m[1] : s;
+            if (!base || base.indexOf('::') >= 0) return '';
+            try { stateFillFrag.querySelector(base); } catch (e) { return ''; }
+            return ':is(' + base + '):not(#aura-sf-a):not(#aura-sf-b):not(#aura-sf-c)' + (m ? '::' + m[3] : '');
+        }).filter(Boolean);
+        if (!parts.length) return '';
+        let css = parts.join(', ') + ' { ' + decls.join('; ') + '; }';
+        // The text inside follows the state's ink: the tags Aura's own
+        // sheet colors would keep the link blue or the theme's text.
+        if (ink.length) {
+            const inner = parts.filter(p => p.indexOf('::') < 0).map(p => p + ' :is(' + STATE_INNER_TEXT + ')');
+            if (inner.length) css += '\n' + inner.join(', ') + ' { color: inherit !important; -webkit-text-fill-color: inherit !important; }';
+        }
+        return css;
+    }
+    // And text the contrast step gave a fill of its own (Target's link
+    // span kept link blue on the hover shade). Text it colored with
+    // `color` only shows the state's inherited fill already; matching
+    // every [data-aura-ink] here doubled NFL's fast-scroll frame times.
+    const STATE_INNER_TEXT = 'a, h1, h2, h3, h4, h5, h6, p, li, label, strong, em, b, i, small, cite, code, summary, [data-aura-inkf]';
+    const stateFillFrag = typeof document !== 'undefined' ? document.createDocumentFragment() : null;
+    // At most one sync every STATE_FILLS_GAP_MS: a page adding sheets as
+    // it loads (Amazon: 34 syncs in 3 s at 4x, ~17 ms each) or scrolls
+    // (CNN's ads) rescanned in every frame. States show on a tap, not in
+    // the first frames.
+    const STATE_FILLS_GAP_MS = 300;
+    const STATE_FILLS_RETRY_MS = STATE_FILLS_GAP_MS;
+    const STATE_FILLS_RETRIES = 8;
+    let stateFillsRetry = 0;
+    let stateFillsRetryAt = 0;
+    let stateFillsLast = 0;
+    function scheduleStateFills() {
+        if (stateFillsFrame || !currentTheme) return;
+        const wait = Math.max(0, stateFillsLast + STATE_FILLS_GAP_MS - performance.now());
+        stateFillsFrame = setTimeout(() => requestAnimationFrame(() => {
+            stateFillsFrame = 0;
+            stateFillsLast = performance.now();
+            safePass(syncStateFills);
+        }), wait);
+    }
+    function syncStateFills() {
+        if (!currentTheme || !document.styleSheets || !H || !H.parseInsetFills) return;
+        const text = stateFillThemeText();
+        if (!text) return;
+        // Nothing to do when no sheet changed since the last complete sync
+        // (sheets and rule counts; the theme in the memo key).
+        let sig = '';
+        try {
+            const sheets = document.styleSheets;
+            let n = 0;
+            for (let i = 0; i < sheets.length; i++) { try { n += sheets[i].cssRules.length; } catch (e) {} }
+            sig = sheets.length + ':' + n + '|' + stateFillTextKey + '|' + (currentTheme.background || '');
+        } catch (e) {}
+        // Rules waiting on a target that wasn't rendered are tried again
+        // when nodes are added, at most every STATE_FILLS_RETRY_MS.
+        const retryDue = stateFillsRetry > 0 && performance.now() - stateFillsRetryAt >= STATE_FILLS_RETRY_MS;
+        if (sig && sig === stateFillsSig && !retryDue && (!stateFillsCss || (stateFillsStyleEl && stateFillsStyleEl.isConnected))) return;
+        if (retryDue) stateFillsRetryAt = performance.now();
+        const entries = [];
+        const deadline = performance.now() + STATE_FILLS_BUDGET_MS;
+        let unfinished = false;
+        try {
+            const sheets = document.styleSheets;
+            for (let i = 0; i < sheets.length; i++) {
+                const sheet = sheets[i];
+                const owner = sheet.ownerNode;
+                if (owner && owner.id && owner.id.indexOf('aura-') === 0) continue;
+                let rules;
+                try { rules = sheet.cssRules; } catch (e) { continue; }
+                if (!rules) continue;
+                const len = rules.length;
+                let prev = stateFillSheetScans.get(sheet);
+                if (!prev || len < prev.len) {
+                    prev = { len: 0, entries: [] };
+                    const t = owner && owner.localName === 'style' ? owner.textContent : '';
+                    if (t && !STATE_RULE_TEXT_RE.test(t)) prev.len = len;
+                    stateFillSheetScans.set(sheet, prev);
+                }
+                if (len > prev.len) {
+                    if (performance.now() >= deadline) { unfinished = true; continue; }
+                    let k = prev.len;
+                    for (; k < len; k++) {
+                        try { if (rules[k]) collectStateFillRule(rules[k], prev.entries); } catch (e) {}
+                        if ((k & 63) === 63 && performance.now() >= deadline) { k++; break; }
+                    }
+                    prev.len = k;
+                    if (k < len) unfinished = true;
+                }
+                for (let k = 0; k < prev.entries.length && entries.length < STATE_FILLS_MAX; k++) entries.push(prev.entries[k]);
+            }
+        } catch (e) {}
+        if (unfinished) scheduleStateFills();
+        const rules = [];
+        const tokens = stateFillTokens();
+        if (!tokens) { scheduleStateFills(); return; }
+        const memoKey = tokens.key;
+        // Decided within a budget too: a sheet of thousands of state rules
+        // (Amazon's) cost one 300+ ms task before first paint. The rest
+        // are decided in the next frames, memoized per theme.
+        const declDeadline = deadline;
+        let undecided = false;
+        let retry = 0;
+        for (let i = 0; i < entries.length; i++) {
+            const e = entries[i];
+            let m = stateFillDeclMemo.get(e);
+            if (!m || m[0] !== memoKey) {
+                if (performance.now() >= declDeadline) { undecided = true; continue; }
+                stateFillVarMissed = false;
+                const tries = m && m[2] ? m[2] : 0;
+                m = [memoKey, stateFillDecls(e, text), tries + 1];
+                // Decided again in a later sync, once its target renders
+                // (a few times: most components a sheet styles never do).
+                if (stateFillVarMissed && tries + 1 < STATE_FILLS_RETRIES) { m[0] = memoKey + '|retry'; retry++; }
+                stateFillDeclMemo.set(e, m);
+            }
+            if (m[1]) rules.push(m[1]);
+        }
+        // Written once all are decided: each rewrite restyles the page.
+        if (undecided) { scheduleStateFills(); return; }
+        stateFillsSig = unfinished ? '' : sig;
+        if (retry && !stateFillsRetry) stateFillsRetryAt = performance.now();
+        stateFillsRetry = retry;
+        const css = rules.join('\n');
+        if (css === stateFillsCss && (!css || (stateFillsStyleEl && stateFillsStyleEl.isConnected))) return;
+        stateFillsCss = css;
+        if (!stateFillsStyleEl) {
+            stateFillsStyleEl = document.createElement('style');
+            stateFillsStyleEl.id = 'aura-state-fills';
+        }
+        stateFillsStyleEl.textContent = css;
+        if (css && !stateFillsStyleEl.isConnected) (document.head || document.documentElement).appendChild(stateFillsStyleEl);
+        // Fields decided before these rules saw the site's fill (an
+        // autofill shadow kept with its own dark ink, which the mirror then
+        // removed): decided again against what shows now.
+        stateFillsGen++;
+        try { settleFieldFills(document.querySelectorAll(FIELD_FILL_SELECTOR)); } catch (e) {}
+    }
+    function removeStateFills() {
+        stateFillsCss = '';
+        stateFillsSig = '';
+        if (stateFillsStyleEl) stateFillsStyleEl.remove();
+        revertStateFills();
     }
 
     // 3d-quinquies. FADES — a gradient from transparent into the color of
@@ -8025,6 +8739,249 @@
         if (!notransRaf) notransRaf = requestAnimationFrame(clearNotrans);
         pageFillCache = { key, fill };
         return fill;
+    }
+
+    // SITE COLORS (Session 23, RD-2 and R-6) — a fill still showing the
+    // site's own page color, or a tint of its family, on the themed page.
+    // Reddit masks thread lines with the page color on whatever element
+    // is handy (the collapsed thread's ⊕ is `svg.uncollapse-icon …
+    // bg-neutral-background`: #0e1113 on the theme, a small box where the
+    // lines curve), and a community's theme paints the highlighted
+    // thread's indent column and the community bar in its own dark tint
+    // (#200a0b on a #0e1113 page, IMG_1026). Fills on non-layout tags,
+    // custom elements, shadow roots and pseudo-elements kept those, and a
+    // dark tint of a hue passed as a meaning color. Read from computed
+    // style, so whatever Aura already themed never matches:
+    //   - the page's color or its family (a few L* from the page, low
+    //     chroma), on any element without media: it was meant to be the
+    //     page, so it takes the theme's page color (a mask still masks);
+    //   - a chromatic fill on a large surface (a bar across the screen, a
+    //     tall column, a panel) that isn't a control, a link, a status or
+    //     media: a community or brand color, themed. Logos, avatars,
+    //     buttons and meaning hues (small) keep their colors;
+    //   - (gate, dark themes) a dark neutral fill that no step decided
+    //     (a light site's black ☰ lines, labels and panels on a dark
+    //     theme; a dark site's near-black headers a few L* off its page):
+    //     the neutral state shade, the button and meaning steps' rule, so
+    //     the same gray on the same surface looks the same everywhere.
+    const siteColorPaints = new Map();     // el -> [site inline background-color, priority, key]
+    const siteColorPseudoRules = new Map(); // "token::before" -> rule
+    const SITE_COLOR_MAX_PER_PASS = 200;
+    const SITE_FAMILY_MAX_DL = 5;
+    const SITE_FAMILY_MAX_CHROMA = 40;
+    // A tile holding a logo or an icon keeps its fill (the logo was drawn
+    // for it).
+    const SITE_COLOR_MEDIA_SELECTOR = 'img, video, canvas, picture, iframe, object, embed, svg';
+    const SITE_COLOR_SKIP_TAGS = { HTML: 1, BODY: 1, IMG: 1, VIDEO: 1, CANVAS: 1, PICTURE: 1, IFRAME: 1, OBJECT: 1, EMBED: 1, INPUT: 1, TEXTAREA: 1, SELECT: 1, OPTION: 1, BUTTON: 1, A: 1, SCRIPT: 1, STYLE: 1, LINK: 1, META: 1, PATH: 1, USE: 1, CIRCLE: 1, RECT: 1, G: 1 };
+    let siteColorPage = undefined;
+    let siteColorPageKey = null;
+    function siteColorPageFill() {
+        const key = String(document.documentElement.getAttribute('class') || '') + '|' + String(document.body ? document.body.getAttribute('class') || '' : '');
+        if (key !== siteColorPageKey) { siteColorPageKey = key; siteColorPage = authoredPageFill() || { r: 255, g: 255, b: 255, a: 1 }; }
+        return siteColorPage;
+    }
+    // Opaque fills only (a translucent black pill over a video is a scrim).
+    // The family (a tint a few L* from the page) only on a dark page: on a
+    // light one a pale tint is a state or a meaning (a selected tab's
+    // lavender), and only the page's exact color counts.
+    function isSitePageFamily(c, page) {
+        if (!c || c.a < 0.95 || !page) return false;
+        if (Math.max(Math.abs(c.r - page.r), Math.abs(c.g - page.g), Math.abs(c.b - page.b)) <= 8) return true;
+        if (H.relativeLuminance(page.r, page.g, page.b) >= 0.2) return false;
+        const chroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+        return chroma <= SITE_FAMILY_MAX_CHROMA && H.lightnessStar && Math.abs(H.lightnessStar(c) - H.lightnessStar(page)) <= SITE_FAMILY_MAX_DL;
+    }
+    function isLargeSiteSurface(r, vw) {
+        if (!r || r.width < 1 || r.height < 1) return false;
+        if (r.width >= vw * 0.85 && r.height >= 24) return true;           // a bar
+        if (r.height >= 120 && r.height >= r.width * 3) return true;       // a column
+        return r.width * r.height >= 60000;                                // a panel
+    }
+    function siteColorKind(el, c, pseudo, box) {
+        if (!c || c.a < 0.5) return null;
+        const theme = H.parseCssRgb(currentTheme && currentTheme.background || '');
+        if (theme && Math.max(Math.abs(c.r - theme.r), Math.abs(c.g - theme.g), Math.abs(c.b - theme.b)) <= 2) return null;
+        const page = siteColorPageFill();
+        // A dark site's page color takes any theme (Reddit's #0e1113 on a
+        // dark or the light preset). A light site's white fills are the
+        // light-surface steps' to decide: on a dark theme a white span is
+        // as often an icon's ink (UC Davis' ☰ lines) as a surface, and the
+        // light preset keeps a light site's own light fills (turning every
+        // white card of a heavy page into the theme's page color made its
+        // passes 2-3x longer, frames up to 200 ms).
+        const pageDark = H.relativeLuminance(page.r, page.g, page.b) < 0.2;
+        const themeDark = !!theme && H.relativeLuminance(theme.r, theme.g, theme.b) < 0.2;
+        if (pageDark && isSitePageFamily(c, page)) return 'page';
+        const neutral = siteNeutralShade(el, c, page, theme, themeDark, box);
+        if (neutral) return neutral;
+        if (pseudo || !H.isChromaticFill(c)) return null;
+        const role = el.getAttribute && el.getAttribute('role');
+        if (role && /^(button|link|alert|status|img|progressbar|meter|tab|option|switch|checkbox|radio)$/.test(role)) return null;
+        if (isButtonLikeElement(el)) return null;
+        let r;
+        try { r = el.getBoundingClientRect(); } catch (e) { return null; }
+        return isLargeSiteSurface(r, passViewport().vw) ? 'surface' : null;
+    }
+    const SITE_NEUTRAL_MAX_CHROMA = 24;
+    const SITE_NEUTRAL_DARK_MAX_L = 25;    // L* of a fill on the dark theme's side
+    const SITE_TINT_MIN_CHROMA = 6;        // a pale tint on the light preset
+    const SITE_TINT_MIN_L = 85;
+    let siteThemeShadesKey = null;
+    let siteThemeShades = [];
+    // The colors Aura's sheets paint with (its tokens resolved).
+    function siteThemeShadeList() {
+        const key = currentTheme ? [currentTheme.background, currentTheme.text].join('|') : '';
+        if (key === siteThemeShadesKey) return siteThemeShades;
+        siteThemeShadesKey = key;
+        siteThemeShades = [];
+        try {
+            const rs = getComputedStyle(document.documentElement);
+            ['--aura-bg', '--aura-surface', '--aura-overlay', '--aura-text'].forEach(v => {
+                const c = H.parseCssRgb(rs.getPropertyValue(v).trim()) || (H.parseHexColor && H.parseHexColor(rs.getPropertyValue(v).trim()));
+                if (c) siteThemeShades.push(c);
+            });
+        } catch (e) {}
+        return siteThemeShades;
+    }
+    // A mix of the theme's page and text (a state shade Aura wrote) or one
+    // of its tokens.
+    function isThemeShade(c, theme, text) {
+        const near = (a, b, d) => Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b)) <= d;
+        if (siteThemeShadeList().some(t => near(c, t, 2))) return true;
+        if (!theme || !text) return false;
+        const d = [text.r - theme.r, text.g - theme.g, text.b - theme.b];
+        const len = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        if (!len) return false;
+        const t = Math.max(0, Math.min(1, ((c.r - theme.r) * d[0] + (c.g - theme.g) * d[1] + (c.b - theme.b) * d[2]) / len));
+        return near(c, { r: theme.r + d[0] * t, g: theme.g + d[1] * t, b: theme.b + d[2] * t }, 3);
+    }
+    function siteNeutralShade(el, c, page, theme, themeDark, box) {
+        // On the light preset a light site's whites and pale grays are
+        // already the theme's side (cards, a modal's title bar), and its
+        // dark fills are CTAs: only pale tints.
+        if (!theme || c.a < 0.95 || !H.neutralStateShade || !H.lightnessStar) return null;
+        const chroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+        if (chroma > SITE_NEUTRAL_MAX_CHROMA) return null;
+        const L = H.lightnessStar(c);
+        // The light preset: a pale tint (Yahoo Mail's lavender section tag,
+        // Ulta's and OfferUp's pink tags, Venmo's beige alert) takes the
+        // shade too. Whites and pale grays stay (cards, title bars).
+        if (!themeDark) {
+            if (chroma < SITE_TINT_MIN_CHROMA || L < SITE_TINT_MIN_L) return null;
+        } else if (L > SITE_NEUTRAL_DARK_MAX_L) return null;
+        const text = stateFillThemeText();
+        if (!text || isThemeShade(c, theme, text)) return null;
+        if (auraWroteInlineBg(el) || stateFillPaints.has(el) || /aura/.test(el.style.getPropertyValue('background-color'))) return null;
+        let themedUnder = null;
+        for (let n = maskParentOf(el), d = 0; n && n.nodeType === 1 && d < 12; n = maskParentOf(n), d++) {
+            let u;
+            try { u = H.parseCssRgb(getComputedStyle(n).backgroundColor); } catch (e) { u = null; }
+            if (u && u.a >= 0.5) { themedUnder = u; break; }
+        }
+        if (!themedUnder) themedUnder = theme;
+        // (A pale tint differs from what it sits on by hue, not lightness.)
+        if (themeDark && Math.abs(L - H.lightnessStar(themedUnder)) < 3) return null;
+        // A bar or a panel is the page's (AP News' black header went a
+        // mid-gray band); the shade is for what stands apart on it (a ☰
+        // line, a label, a tab).
+        if (themeDark) {
+            let r = box;
+            if (!r) { try { r = el.getBoundingClientRect(); } catch (e) {} }
+            if (r && isLargeSiteSurface(r, passViewport().vw)) return 'var(--aura-bg)';
+        }
+        const shade = H.neutralStateShade({ fill: c, under: page, themedUnder, themeText: text }) || themedUnder;
+        return 'rgb(' + [shade.r, shade.g, shade.b].map(Math.round).join(', ') + ')';
+    }
+    function visitSiteColorElement(el, out, noPseudo) {
+        if (out.length >= SITE_COLOR_MAX_PER_PASS || !currentTheme || !H || !H.isChromaticFill) return;
+        if (SITE_COLOR_SKIP_TAGS[el.tagName] || isOwnNode(el)) return;
+        if (siteColorPaints.has(el)) {
+            const saved = siteColorPaints.get(el);
+            if (saved[2] !== probeKey(el)) out.push([el, null, true]);
+            return;
+        }
+        let cs;
+        try { cs = getComputedStyle(el); } catch (e) { return; }
+        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+        const c = H.parseCssRgb(cs.backgroundColor);
+        if (c && c.a >= 0.5 && cs.backgroundImage.indexOf('url(') < 0) out.push([el, null, false]);
+        // Pseudo-element columns and masks hang off positioned hosts. Not
+        // in added batches: two pseudo reads per positioned node doubled
+        // CNN's added-node work while scrolling; the next pass reads them.
+        if (!noPseudo && cs.position !== 'static' && el.getRootNode() === document) {
+            for (const p of ['::before', '::after']) {
+                let ps;
+                try { ps = getComputedStyle(el, p); } catch (e) { continue; }
+                if (ps.content === 'none' || ps.content === 'normal' || ps.display === 'none') continue;
+                const pc = H.parseCssRgb(ps.backgroundColor);
+                if (pc && pc.a >= 0.5 && ps.backgroundImage === 'none') out.push([el, p, false]);
+            }
+        }
+    }
+    function releaseSiteColor(el) {
+        const saved = siteColorPaints.get(el);
+        if (!saved) return;
+        try {
+            if (saved[0]) el.style.setProperty('background-color', saved[0], saved[1]);
+            else el.style.removeProperty('background-color');
+        } catch (e) {}
+        siteColorPaints.delete(el);
+    }
+    function revertSiteColors() {
+        Array.from(siteColorPaints.keys()).forEach(releaseSiteColor);
+        if (siteColorPseudoRules.size) {
+            siteColorPseudoRules.clear();
+            pseudoBgRulesByToken.delete('siteColors');
+        }
+    }
+    function settleSiteColors(cands) {
+        if (!cands.length || !currentTheme || !H || !H.isChromaticFill) return;
+        let rulesChanged = false;
+        for (let i = 0; i < cands.length; i++) {
+            const [el, pseudo, recheck] = cands[i];
+            if (!el.isConnected) { releaseSiteColor(el); continue; }
+            if (recheck) releaseSiteColor(el);
+            let c, box = null;
+            try {
+                const cs = getComputedStyle(el, pseudo || null);
+                if (pseudo ? cs.backgroundImage !== 'none' : cs.backgroundImage.indexOf('url(') >= 0) continue;
+                c = H.parseCssRgb(cs.backgroundColor);
+                // A pseudo-element's own size (Snapchat's bottom bar is a
+                // link's ::before), not its host's.
+                if (pseudo) box = { width: parseFloat(cs.width) || 0, height: parseFloat(cs.height) || 0 };
+            } catch (e) { continue; }
+            const kind = siteColorKind(el, c, pseudo, box);
+            if (!kind) continue;
+            const fillCss = kind === 'page' || kind === 'surface' ? 'var(--aura-bg)' : kind;
+            if (!pseudo) {
+                // A logo's or icon's own tile: the media fills a good part
+                // of it. A bar holding a small avatar is still a bar.
+                let media = false;
+                try {
+                    const m = el.querySelector(SITE_COLOR_MEDIA_SELECTOR);
+                    if (m) {
+                        const a = el.getBoundingClientRect(), b = m.getBoundingClientRect();
+                        media = b.width * b.height >= 0.3 * a.width * a.height;
+                    }
+                } catch (e) {}
+                if (media) continue;
+                siteColorPaints.set(el, [el.style.getPropertyValue('background-color'), el.style.getPropertyPriority('background-color'), probeKey(el)]);
+                snapNextWrite(el);
+                el.style.setProperty('background-color', fillCss, 'important');
+                continue;
+            }
+            let tok = el.getAttribute('data-aura-fade');
+            if (!tok) { tok = String(++fadeTokenCounter); el.setAttribute('data-aura-fade', tok); }
+            const rule = `[data-aura-fade="${tok}"]${pseudo} { background-color: ${fillCss} !important; }`;
+            if (siteColorPseudoRules.get(tok + pseudo) !== rule) { siteColorPseudoRules.set(tok + pseudo, rule); rulesChanged = true; }
+        }
+        if (rulesChanged) {
+            pseudoBgRulesByToken.set('siteColors', Array.from(siteColorPseudoRules.values()).join('\n'));
+            const css = Array.from(pseudoBgRulesByToken.values()).join('\n');
+            const styleEl = ensurePseudoBgStyleEl();
+            if (styleEl.textContent !== css) styleEl.textContent = css;
+        }
+        discardOwnMutationRecords();
     }
 
     function settlePseudoMasks(cands) {
@@ -9167,6 +10124,10 @@
         safePass(() => settleAddedButtons(records));
         safePass(() => settleRevealedLayers(records));
         safePass(() => settleAddedSurfaces(records));
+        safePass(() => settleStateFlips(records));
+        // A state rule waiting on a target not rendered yet (its variable
+        // is set on the component) may have one now.
+        if (stateFillsRetry) scheduleStateFills();
         const t1 = performance.now();
         if (t1 - t0 > HEAVY_CALLBACK_MS) heavyCallbacksUntil = t1 + HEAVY_CALLBACK_HOLD_MS;
     }
@@ -9214,6 +10175,7 @@
         safePass(() => promoteEngineStylesheet());
         safePass(() => syncRootSurfaces());
         safePass(() => syncHiddenInk());
+        scheduleStateFills();
 
         // Collected once and shared across every step below (previously each
         // of the 7 full-element walks re-queried `root.querySelectorAll('*')`
@@ -9260,9 +10222,9 @@
         const pseudoMaskCandidates = [];
         const bgImageCandidates = [];
         const borderCandidates = [];
+        const siteColorCandidates = [];
         const meaningCandidates = [];
         const iconSvgCandidates = [];
-        const darkTheme = !(H.isThemeBackgroundLight && H.isThemeBackgroundLight(currentTheme.background || '#121212'));
         const skipContrast = isActiveSplitTheme(currentTheme);
         const navSweep = navSignalSweep(elements);
         let effectiveBgCache = null;
@@ -9362,7 +10324,8 @@
                     visitFadeElement(el, fadeCandidates, pseudoMaskCandidates);
                     visitBackgroundImageElement(el, vh, vw, bgImageCandidates);
                     visitBlendElement(el);
-                    if (darkTheme) visitBorderElement(el, borderCandidates);
+                    visitBorderElement(el, borderCandidates);
+                    visitSiteColorElement(el, siteColorCandidates);
                     visitMeaningCandidate(el, meaningCandidates);
                     visitIconCandidate(el, iconSvgCandidates);
                 },
@@ -9376,6 +10339,8 @@
             () => settleControlSlabs(buttonCandidates, stateCandidates, slabCandidates),
             () => settleMasks(maskCandidates),
             () => settleBorders(borderCandidates),
+            () => settleFieldFills(root.querySelectorAll ? root.querySelectorAll(FIELD_FILL_SELECTOR) : []),
+            () => settleSiteColors(siteColorCandidates),
             // After buttons and masks: a fade takes the themed color of
             // what's behind it, which those may have painted.
             () => settleFades(fadeCandidates),
@@ -9717,6 +10682,8 @@
         if (styleEl) styleEl.remove();
         clearRootTokens();
         removeHiddenInk();
+        removeStateFills();
+        revertSiteColors();
         meaningLeft.clear();
         // Belt-and-suspenders: clear any orphan split node
         const orphanSplit = document.getElementById(SPLIT_LAYER_ID);
@@ -9776,6 +10743,11 @@
             try { el.style.removeProperty('-webkit-text-fill-color'); } catch (e) {}
         });
         contrastFillWritten.clear();
+        inkAttrEls.forEach(el => {
+            try { dropInk(el, INK_ATTR); dropInk(el, INK_FILL_ATTR); } catch (e) {}
+        });
+        inkAttrEls.clear();
+        if (inkStyleEl) inkStyleEl.remove();
         shellModified.forEach(el => {
             try {
                 el.style.removeProperty('background-color');
@@ -10118,7 +11090,14 @@
             for (let i = 0; i < found.length && nestedButtons.length < BUTTON_MAX_PER_PASS; i++) {
                 if (isButtonLikeElement(found[i])) nestedButtons.push(found[i]);
             }
-            return inner.map(el => () => shadowRootSteps(el, true));
+            const fieldsN = shadow.querySelectorAll(FIELD_FILL_SELECTOR);
+            const nestedColors = () => {
+                const c = [];
+                const all = shadow.querySelectorAll('*');
+                for (let i = 0; i < all.length && i < 400; i++) safeVisit(e => visitSiteColorElement(e, c), all[i]);
+                settleSiteColors(c);
+            };
+            return inner.map(el => () => shadowRootSteps(el, true)).concat(fieldsN.length ? [() => settleFieldFills(fieldsN)] : [], [nestedColors]);
         }
 
         // The universal stylesheet just injected strips background-color
@@ -10147,6 +11126,7 @@
         const shadowStates = [];
         const shadowMasks = [];
         const shadowFades = [];
+        const shadowSiteColors = [];
         // Components nested in this root carry their own shadow roots.
         const nestedHosts = [];
         for (let i = 0; i < shadowElements.length; i++) {
@@ -10174,12 +11154,15 @@
                     safeVisit(e => visitMaskElement(e, shadowMasks), shadowEl);
                     safeVisit(e => visitFadeElement(e, shadowFades), shadowEl);
                     safeVisit(visitBlendElement, shadowEl);
+                    safeVisit(e => visitSiteColorElement(e, shadowSiteColors), shadowEl);
                 },
             },
             ...smallSurfaceSteps(shadowIcons, shadowPopovers),
             () => settleButtons(shadowButtons),
             () => settleStateControls(shadowStates),
             () => settleMasks(shadowMasks),
+            () => settleFieldFills(shadow.querySelectorAll(FIELD_FILL_SELECTOR)),
+            () => settleSiteColors(shadowSiteColors),
             () => settleFades(shadowFades),
             // ARIA-role overlay roots (dialog/menu/listbox/aria-modal)
             // get their own direct pass too — visitOverlayModalWalk
@@ -10603,7 +11586,7 @@
                         const add = mutationsList[i].addedNodes;
                         let sheetAdded = false;
                         for (let k = 0; add && k < add.length && !sheetAdded; k++) sheetAdded = add[k].localName === 'style';
-                        if (sheetAdded) { scheduleHiddenInk(); break; }
+                        if (sheetAdded) { scheduleHiddenInk(); scheduleStateFills(); break; }
                     }
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);
@@ -10641,7 +11624,7 @@
                 // capture phase still reaches here).
                 document.addEventListener('load', e => {
                     const t = e.target;
-                    if (currentTheme && t && t.localName === 'link') scheduleHiddenInk();
+                    if (currentTheme && t && t.localName === 'link') { scheduleHiddenInk(); scheduleStateFills(); }
                 }, true);
                 // A site script that rewrites its theme-color meta after
                 // Aura synced it (a color-mode script resolving "auto")
@@ -10772,7 +11755,15 @@
             if (!toggleListenerAttached) {
                 toggleListenerAttached = true;
                 document.addEventListener('toggle', (event) => {
+                    if (currentTheme) safePass(() => decideToggledControls(toggledControlsOf(event.target)));
                     queueScopedSafetyPass(event);
+                }, { capture: true, passive: true });
+                // A radio or checkbox checked: its labels' state fill
+                // (`:checked + label`), in the same frame (Session 23).
+                document.addEventListener('change', (event) => {
+                    if (!currentTheme) return;
+                    const t = event.composedPath ? event.composedPath()[0] : event.target;
+                    if (t && t.tagName === 'INPUT' && /^(radio|checkbox)$/i.test(t.type)) safePass(() => decideToggledControls(toggledControlsOf(t)));
                 }, { capture: true, passive: true });
             }
             // Focus changes paint through :focus / :focus-within / `:focus +
@@ -10787,6 +11778,16 @@
                 focusListenersAttached = true;
                 const onFocusChange = (event) => {
                     if (!currentTheme) return;
+                    // BL-1 (Session 23): the field's own state fill, its
+                    // wrappers' and labels', before the focused frame.
+                    const focusTarget = event.composedPath ? event.composedPath()[0] : event.target;
+                    safePass(() => decideFocusChain(focusTarget));
+                    // Frameworks set their focus classes after the event
+                    // (React's `Mui-focused`: Costco's floating label turns
+                    // white behind white text a frame later): once more next
+                    // frame, and after a short transition.
+                    requestAnimationFrame(() => { if (currentTheme) safePass(() => decideFocusChain(focusTarget)); });
+                    setTimeout(() => { if (currentTheme) safePass(() => decideFocusChain(focusTarget)); }, FOCUS_CHAIN_LATE_MS);
                     if (event.type === 'focusin') safePass(() => preDecideFieldPopups(event.target));
                     const parent = event.target && event.target.nodeType === 1 && event.target.parentElement;
                     if (!parent || parent === document.body || parent === document.documentElement) return;

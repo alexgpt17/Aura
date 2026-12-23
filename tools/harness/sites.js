@@ -493,6 +493,47 @@ const SITES = [
         id: 'fixture-github-menu', rows: ['X-16'], fixture: true, origin: 'https://github.com',
         firstInteraction: { open: [{ click: '#toggle' }], close: [{ click: '#toggle' }], early: 60, late: 1000 },
     },
+    // Session 23 (BL-1, BL-2): Toast's focused-field fill (an inset
+    // box-shadow), its late checkout separator, and the other state shapes.
+    {
+        id: 'fixture-field-states', rows: ['BL-1', 'BL-2'], fixture: true, origin: 'https://order.burgerlounge.com',
+        actions: [{ wait: 2500 }, { eval: 'window.__fs.run()' }, { wait: 6500 },
+            { check: { label: 'BL-1 fields with text on a light fill or covered label, first frame after focus (of 12)', js: 'window.__fs.firstTotal' } },
+            { check: { label: 'BL-1 the same, settled (of 12)', js: 'window.__fs.settledTotal' } },
+            { check: { label: 'BL-1 filled / autofill fields on a light fill, unfocused (of 3)', js: 'window.__fs.unfocused' } },
+            { check: { label: 'BL-2 checkout separators light (of 2)', js: 'window.__fs.sep' } },
+            { check: { label: 'detail', js: 'JSON.stringify([window.__fs.first, window.__fs.settled])' } },
+            { shot: 'states', contrast: true }],
+    },
+    // Session 23 (RD-2, R-6): Reddit's highlighted-thread column and
+    // community bar in the community's color, by every route, and page-
+    // colored masks over thread lines (element, svg, shadow root, pseudo,
+    // late rows).
+    {
+        id: 'fixture-community-theme', rows: ['RD-2', 'R-6'], fixture: true, origin: 'https://www.reddit.com',
+        actions: [{ wait: 1500 },
+            { check: { label: 'RD-2/R-6 fills in the site\'s page or community color at 1.5 s (of 9 + late)', js: 'window.__ct.bad()' } },
+            { wait: 6500 },
+            { check: { label: 'RD-2/R-6 the same at 8 s, late rows included (of 17)', js: 'window.__ct.bad()' } },
+            { check: { label: 'which', js: 'window.__ct.which()' } },
+            { check: { label: 'kept colors lost (avatar, Open App, badge; of 3)', js: 'window.__ct.kept()' } },
+            { shot: 'thread', contrast: true }],
+    },
+    // Session 23 gate: a state's text on the state's fill (the forced
+    // :hover / :active failures): three hovered, one attribute state.
+    {
+        id: 'fixture-state-ink', rows: ['BL-1'], fixture: true, origin: 'https://www.example.com',
+        actions: [{ wait: 2500 },
+            { hover: '#s1' }, { wait: 400 }, { eval: "window.__si.add('s1')" },
+            { hover: '#s2' }, { wait: 400 }, { eval: "window.__si.add('s2')" },
+            { hover: '#s4' }, { wait: 400 }, { eval: "window.__si.add('s4')" },
+            { hover: '#s5' }, { wait: 400 }, { eval: "window.__si.add('s5s')" },
+            { wait: 2500 }, { hover: '#s6' }, { wait: 400 }, { eval: "window.__si.add('s6')" },
+            { eval: 'window.__si.run()' }, { wait: 1000 }, { eval: "window.__si.add('s3p')" },
+            { check: { label: 'state text under 3:1 on the state\'s fill (of 6)', js: 'window.__si.bad()' } },
+            { check: { label: 'which', js: 'window.__si.which()' } },
+            { shot: 'states', contrast: true }],
+    },
 ];
 
 // Session 8c: every saved snapshot (snapshot.js) is a site, served offline

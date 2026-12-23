@@ -497,6 +497,7 @@
         if (color.charCodeAt && color.charCodeAt(0) === 35) return parseCssHex(color); // '#'
         if (/^\s*color\(/i.test(color)) return parseCssColorFunction(color);
         if (/^\s*(oklch|oklab|lab|lch)\(/i.test(color)) return parseWideGamutColor(color);
+        if (/^\s*hsla?\(/i.test(color)) return parseCssHsl(color);
         var m = String(color).match(
             /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i
         );
@@ -2199,7 +2200,7 @@
     // Every color stop form a computed gradient can carry (see
     // parseCssColorFunction): Safari's `transparent` stop was skipped, so
     // a fade from transparent read as opaque (all its matched stops were).
-    var CSS_COLOR_RE = /rgba?\([^)]*\)|color\([^)]*\)|\b(?:oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
+    var CSS_COLOR_RE = /rgba?\([^)]*\)|hsla?\((?!\s*from\b)[^)]*\)|color\([^)]*\)|\b(?:oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi;
     function gradientStopAlphas(value) {
         if (!isGradientBackgroundImage(value)) return null;
         var m = String(value).match(CSS_COLOR_RE);
@@ -2346,12 +2347,82 @@
      */
     var SUBTLE_BORDER_MIN_LUM = 0.7;
     var SUBTLE_BORDER_MAX_CONTRAST = 1.3;
+    // Session 23 gate: neutral borders off the theme's own line (the site
+    // color detector, both themes). On a dark theme a near-black line is
+    // the site's dark page edge, unseen on the theme (Mozilla's button,
+    // Genius' selects, Investopedia's menu rules, Urban Plates' footer, Sol
+    // West's email field); on the light theme a light or mid-grey line is
+    // the site's hairline (Census' header rule, Ulta's results, Crowdict's
+    // tabs). Both take the theme's border. Colored lines are the site's.
+    var THEMED_BORDER_MAX_CHROMA = 30;
+    var DARK_BORDER_MAX_LUM = 0.008;
+    var DARK_THEME_LIGHT_BORDER_MIN_LUM = 0.45;
+    var LIGHT_THEME_BORDER_MIN_LUM = 0.3;
+    var LIGHT_THEME_BORDER_MAX_LUM = 0.92;
+    function themedBorderKind(border, themeLight) {
+        if (!border || border.a < 0.5) return null;
+        if (Math.max(border.r, border.g, border.b) - Math.min(border.r, border.g, border.b) > THEMED_BORDER_MAX_CHROMA) return null;
+        var lb = relativeLuminance(border.r, border.g, border.b);
+        // On a dark theme a light gray line is a bright stripe across the
+        // themed page (Census' header rule, #d0dce1): the theme's border.
+        if (!themeLight) return lb < DARK_BORDER_MAX_LUM ? 'dark' : lb >= DARK_THEME_LIGHT_BORDER_MIN_LUM ? 'light' : null;
+        return lb >= LIGHT_THEME_BORDER_MIN_LUM && lb < LIGHT_THEME_BORDER_MAX_LUM ? 'light' : null;
+    }
     function isSubtleLightBorder(border, fill) {
         if (!border || border.a < 0.5) return false;
         var lb = relativeLuminance(border.r, border.g, border.b);
         if (lb < SUBTLE_BORDER_MIN_LUM) return false;
         var f = fill && fill.a >= 0.5 ? fill : { r: 255, g: 255, b: 255 };
         return contrastRatio(lb, relativeLuminance(f.r, f.g, f.b)) < SUBTLE_BORDER_MAX_CONTRAST;
+    }
+    /**
+     * BL-1 (Session 23): an inset box-shadow wide enough to cover the box
+     * is a fill, not a ring. Toast's fields paint white with `box-shadow:
+     * 0 0 0 30px #fff inset` (so do autofill overrides: `0 0 0 1000px #fff
+     * inset`). Computed form: "rgb(255, 255, 255) 0px 0px 0px 30px inset,
+     * …". Returns { fills: [rgb], rest: the other layers joined, or '' }.
+     */
+    var INSET_FILL_MIN_SPREAD = 6;
+    function splitShadowLayers(value) {
+        var out = [], depth = 0, start = 0;
+        for (var i = 0; i < value.length; i++) {
+            var ch = value.charAt(i);
+            if (ch === '(') depth++;
+            else if (ch === ')') depth--;
+            else if (ch === ',' && depth === 0) { out.push(value.slice(start, i).trim()); start = i + 1; }
+        }
+        out.push(value.slice(start).trim());
+        return out.filter(function (s) { return !!s; });
+    }
+    function parseInsetFills(boxShadow) {
+        var res = { fills: [], rest: '' };
+        if (!boxShadow || boxShadow === 'none') return res;
+        var rest = [];
+        var layers = splitShadowLayers(String(boxShadow));
+        for (var i = 0; i < layers.length; i++) {
+            var layer = layers[i];
+            if (!/\binset\b/.test(layer)) { rest.push(layer); continue; }
+            var colorMatch = layer.match(/(rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]{3,8}\b/i);
+            var c = colorMatch ? parseCssRgb(colorMatch[0]) : null;
+            var lens = layer.replace(colorMatch ? colorMatch[0] : '', '').match(/-?[\d.]+px/g) || [];
+            var spread = lens.length >= 4 ? parseFloat(lens[3]) : 0;
+            if (c && c.a >= 0.5 && spread >= INSET_FILL_MIN_SPREAD) res.fills.push(c);
+            else rest.push(layer);
+        }
+        res.rest = rest.join(', ');
+        return res;
+    }
+    /**
+     * A fill the site paints in a state (focus, open, checked, autofill…)
+     * that the theme's text can't be read on: neutral (a colored state
+     * fill carries meaning and keeps its own text decision) and under
+     * 4.5:1 against the theme text. On a dark theme that's a light fill,
+     * on a light theme a dark one.
+     */
+    function isUnreadableStateFill(fill, themeText) {
+        if (!fill || fill.a < 0.5 || !themeText) return false;
+        if (isChromaticFill(fill)) return false;
+        return fillContrast(fill, themeText) < 4.5;
     }
     function isMaskOverLine(rect, neighbors) {
         if (!isMaskShape(rect) || !neighbors) return false;
@@ -2962,6 +3033,20 @@
         var p = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
         return { r: Math.round((p[0] + m) * 255), g: Math.round((p[1] + m) * 255), b: Math.round((p[2] + m) * 255), a: 1 };
     }
+    // hsl() / hsla() as rule text writes it (Session 23 gate: Lichess's
+    // metal hover gradient, `--c-metal-top: hsl(37, 7%, 22%)`); computed
+    // styles are always rgb. Relative colors (`hsl(from ...)`) aren't read.
+    function parseCssHsl(color) {
+        var m = String(color).match(/hsla?\(\s*(-?[\d.]+)(deg|turn|rad)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)/i);
+        if (!m) return null;
+        var h = parseFloat(m[1]);
+        if (m[2] === 'turn') h *= 360;
+        else if (m[2] === 'rad') h = h * 180 / Math.PI;
+        h = ((h % 360) + 360) % 360;
+        var c = hslToRgb(h, Math.min(1, parseFloat(m[3]) / 100), Math.min(1, parseFloat(m[4]) / 100));
+        if (m[5] != null) c.a = m[5].indexOf('%') >= 0 ? parseFloat(m[5]) / 100 : parseFloat(m[5]);
+        return c;
+    }
     function isChromaticFill(fill) {
         if (!fill || fill.a < 0.5) return false;
         if (Math.max(fill.r, fill.g, fill.b) - Math.min(fill.r, fill.g, fill.b) < MEANING_MIN_CHROMA) return false;
@@ -3559,6 +3644,10 @@
         isMaskOverLine: isMaskOverLine,
         isStackedCoverShape: isStackedCoverShape,
         isSubtleLightBorder: isSubtleLightBorder,
+        themedBorderKind: themedBorderKind,
+        parseInsetFills: parseInsetFills,
+        lightnessStar: lightnessStar,
+        isUnreadableStateFill: isUnreadableStateFill,
         isMaskFill: isMaskFill,
         isSpaShellId: isSpaShellId,
         isLargeLayoutShell: isLargeLayoutShell,
