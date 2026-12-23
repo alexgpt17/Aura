@@ -263,7 +263,7 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
   - Cuts: niche passes, time-based rule, Native Dark Mode (only if no shipping UI exposes it).
   - Split themes are kept.
 
-## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check"; Dec 17 blockers, see "Plan after the Dec 17 phone check"; Dec 22 blockers, release moves to S24, see "Plan after the Dec 22 phone findings")
+## Schedule (re-dated Nov 13: deadline moved to Nov 23; re-dated Dec 11 to Dec 18; re-dated Dec 15: upload Dec 22, see "Plan after the Dec 15 phone check"; re-planned Dec 16, see "Plan after the Dec 16 phone check"; Dec 17 blockers, see "Plan after the Dec 17 phone check"; Dec 22 blockers, release moves to S24, see "Plan after the Dec 22 phone findings"; Dec 23 BL-3 and themes, release moves to S25, see "Plan after the Dec 23 phone check")
 | Session | Date | Scope |
 |---|---|---|
 | 2 | Oct 23 ✓ | Debug HUD + inspect + quick wins (committed Nov 4 as `57b516a`) |
@@ -289,7 +289,9 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | 22 | Dec 17–18 ✓ | SM-1 and SEE-1 fixed in the engine; 333-site rerun: 0 Aura-caused text over text and see-through layers (every flag rerun with theming off). TB-1, AMZ-10, FAN-1, SWP-6, SWP-7, SOFI-1 (override); P-2, P-3 (P-1 dropped). Full fixture A/B vs S21: layout Δ 0, detectors not up. Phone check after (see TEST_SITES "Phone check after Session 22") |
 | — | Dec 19–22 ✓ | Partial phone check of S22 (what was tested looked good; the rest moves to after S23). Real-use blockers BL-1 (a focused field turns white, typed text invisible; Toast checkout) and RD-2 (Reddit blocks in the community's own color), plus BL-2 and R-6 (see "Plan after the Dec 22 phone findings") |
 | 23 | Dec 22–23 ✓ | BL-1, RD-2, R-6 fixed in the engine (fixtures fail on S22, pass now); BL-2 covered, not reproduced. New coverage: state and site-color detectors, deep pages, 53 form and 10 thread pages, the dark scheme on every run. Second pass (Dec 23): Aura's text colors became rules that state rules outrank, component variables resolved, borders and pale tints themed on both presets, first-screen site colors. Gate (dark / light), first pass → second pass: state failures 40 / 60 → 20 / 21 (forced combinations, a rule cap, late elements), site colors 34 / 29 → 24 / 13 (mostly kept by design), text over text 3 / 10 → 3 / 4, see-through 3 / 1 (unproven). Fixture A/B vs S22: checks better or equal, layout Δ 0; speed at or below S23's first pass. Committed Dec 23 on the user's word (the gate isn't zero; each leftover is listed). Phone check Dec 23: looks good so far; BL-3 (see "Dec 23 phone findings") (see TEST_SITES "Phone check after Session 23") |
-| 24 | after the S23 phone check | Release (was S23): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
+| — | Dec 23 ✓ | Partial phone check of S23: "looks pretty good"; CNN and NFL no different from Aura off. New BL-3 (Toast cart's orange Checkout pill painted over, no shape) and the theme goal: Dark Mode and Light Mode to match Google's, many more presets (see "Plan after the Dec 23 phone check") |
+| 24 | from Dec 23 | BL-3 and a "control lost its shape" detector; Dark Mode and Light Mode measured against Google's; many more presets with a readability test; Swift preset copies synced (see "Session 24 prompt") |
+| 25 | after the S24 phone check | Release (was S24): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
@@ -2254,6 +2256,168 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 - Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
 - Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
 
+### Plan after the Dec 23 phone check (S23 committed `4b5d5f0`; release moves to S25)
+**Dec 23, S23 build (second pass), partial phone check.** The user: "honestly it looks pretty good", with more intense testing still to come. On cnn.com and nfl.com the sites can be slow, but there was no difference with Aura off, so S23's speed check passes on the phone. There's one new finding, and a new goal:
+- **BL-3 Brand button painted over (blocker class: necessary site colors).**
+  - Where: order.burgerlounge.com (Toast), the cart drawer ("YOUR PICKUP ORDER"). Theming off, then the dark preset (~/Downloads/IMG_1057, IMG_1058).
+  - With theming off, "Checkout $12.88" is a full-width orange pill (about #E8904A) with white text.
+  - On the dark preset, the pill's fill is gone. The white label sits on the page color with no edge, so nothing shows it's a button.
+  - The user says it was there before (S22 too) and hadn't been noticed.
+  - Cause unverified. White on that orange is about 2.4:1, so the likely suspect is a step that drops or replaces a chromatic fill whose label doesn't read, instead of keeping the fill and fixing the label. A Toast sheet on CloudFront that Aura can't read is another suspect.
+  - The user: this is "making sure that necessary site colors aren't painted over, something you were already targeting before."
+- **Themes (new goal).**
+  - The point of Aura is a native-looking dark mode on every site. Dark Mode and Light Mode should match Google's own dark and light themes.
+  - Today's Dark Mode looks slightly different, mostly in the link colors: it uses iOS system blue, #0A84FF on #1C1C1E.
+  - The user also wants many more themes, and expects this to be much easier than engine work.
+
+**Decisions (Dec 23):**
+- **S24:** BL-3 with a detector for controls that lose their shape, then theme parity with Google and many new presets. S23's leftover notes come after, if time allows.
+- **Release moves to S25,** after the S24 phone check. That check includes the rest of the S23 list the user hasn't finished.
+
+| Session | Dates | Scope |
+|---|---|---|
+| 24 | from Dec 23 | BL-3 in the engine, plus a "control lost its shape" detector run on the corpus (dark and light). Dark Mode and Light Mode measured against Google's own dark and light themes. Many more presets, each checked by a readability test. The preset copies synced. Fixture A/B vs S23. Phone check after. |
+| 25 | after the S24 phone check | Release (was S24): full A/B (load, scroll and typing gates), Release minify (pbxproj build phase, approved Dec 17), version bump, notes, privacy page; archive and upload (user) |
+
+### Session 24 prompt
+Session 24 of Aura (~/Developer/Aura). The release moves to S25. S23 is committed (`4b5d5f0`), and the user's Dec 23 phone check of it "looks pretty good". This session has two parts. Do part 1 first: it's engine work and the harder part. Correct and verified beats done.
+
+**Baseline.**
+- The Dec 23 notes and this prompt are committed as docs only. If they aren't, commit RELEASE_PLAN.md and TEST_SITES.md first, as "Dec 23 phone check: …".
+- `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification. Leave it alone and never commit it.
+- Create `../Aura-s23` at `4b5d5f0` for A/B, then `git worktree remove ../Aura-s22`.
+- About 4 GB of disk is free and RAM is 8 GB, so run 2 corpus workers at most. `tools/harness/out` is empty.
+
+**Read first:**
+- RELEASE_PLAN:
+  - "Plan after the Dec 23 phone check" (above).
+  - The S23 section: "Second pass", "Still not zero", "Rules bent" and "Notes for S24".
+  - Session 17's meaning fills and the Dec 13 "theme everything first" decision.
+- TEST_SITES rows: BL-3, BL-1, SWP-5, SWP-8, and the S23 phone check.
+- Memory notes:
+  - best-decision-over-rules
+  - meaning-colors-and-backstop
+  - state-coverage-lessons
+  - computed-style-lies
+
+**Part 1: BL-3, brand buttons painted over (blocker class).**
+- **The finding:** the order.burgerlounge.com cart drawer, IMG_1057 (theming off) and IMG_1058 (dark preset) in ~/Downloads. The orange "Checkout $12.88" pill loses its fill on the dark preset. Its white label sits on the page color with no edge, so you can't tell it's a button. It happened on S22 too.
+- **Reproduce first, on the real markup.**
+  - The drawer needs a cart, so ask the user before adding anything to one.
+  - Until they answer, build from what's visible without a cart: the menu page's buttons, Toast's sheets (read with curl for diagnosis, as in S23) and the screenshots.
+  - Never press Checkout and never type in a field.
+  - Find which step removes or replaces the fill:
+    - Use a write tracer with stacks (S23's `trinit2.js` pattern).
+    - Check whether the fill comes from a sheet Aura can't read (CloudFront).
+    - Check whether the meaning or contrast steps strip a chromatic fill when the label doesn't read.
+  - Build a fixture from what you find (`fixture-brand-cta.html`). Serve the sheet from a second origin if the real one is cross-origin. The fixture must fail on S23 and pass with the fix.
+- **The fix is general:**
+  - A control's chromatic fill (a call to action, a brand button) is kept.
+  - If its label doesn't read on that fill, fix the label (a dark or light ink, through the `#aura-ink` tokens), not the fill.
+  - A neutral control may take a theme shade, but it must stay visibly a control: its fill differs from the surface around it, or it has a border.
+  - Check press and hover with the state detector. The site's pressed fill shows, or a readable shade of it.
+- **New detector, "control lost its shape":**
+  - It looks at each visible control: `button`, `a` or `[role=button]` with a box, `input[type=submit|button]`, and a clickable box with a radius and a fill. That covers controls on screen and in opened drawers or sheets.
+  - It flags a control that, with theming off, shows an opaque fill that differs from what's around it, and with theming on:
+    - has lost that fill, or has one within a small ΔE of the surface around it,
+    - and shows no visible border.
+  - Separately, flag and rank chromatic fills (chroma over about 30) that became neutral. Some are fine by design: neutral states, Aura's state shade.
+  - Prove it on the BL-3 fixture (and on the real drawer if the user allows a cart).
+  - Then run the corpus, including the S23 form and deep pages, on dark and light, with theming off in the same hour.
+  - Drive Aura-caused flags to zero with general fixes. Use a `SITE_FIXES` entry only where a general fix would break other sites, and say why.
+- **Also check, view only:** checkout and "Add to cart" buttons elsewhere in the corpus (Target, Nike, Amazon), and other Toast restaurants' ordering pages.
+
+**Part 2: themes.**
+- **What exists today:**
+  - **The app's presets:** `src/screens/BrowseThemesScreen.tsx`, `PRESET_THEMES`, 31 presets in basics, colors, nature and atmosphere. A theme is only `background`, `text` and `link`, plus an optional gradient.
+  - **The Swift copies are out of date:** `ios/TintApp/AuraPresetDefinitions.swift` and `ios/FocusFilterExtension/AuraPresetDefinitions.swift` (identical) still have 9 old themes, such as Dark Mode = #000000 / #1E90FF. So Focus Filter themes don't match the app.
+  - **What the engine derives** (content.js `getFullStyleSheet`, about line 945):
+    - Muted text is the theme's text at 65 %.
+    - `--aura-border`.
+    - Surfaces are flat on purpose: `--aura-surface`, `-elevated` and `-overlay` are all `--aura-bg`. The comment there says why.
+    - The link is made readable by `H.readableLinkColor`. Its fallback, #8ab4f8, is Google's older dark-theme link color.
+    - Visited links use the link color.
+  - **The harness's themes** are in `tools/harness/run.js`, about line 58.
+  - The tests have more references: grep `1C1C1E` and `0A84FF`.
+- **Match Google, measured, not guessed.**
+  - **Measure Google:** in Playwright's signed-out Chromium, with a phone UA and `prefers-color-scheme` set to dark, then light:
+    - Open a google.com results page whose query brings links, a knowledge panel, chips and the search field.
+    - Read the computed colors: the page background, primary and secondary text, links, visited links (style a known-visited URL), raised surfaces (cards, the search field, chips), and borders and dividers.
+    - Do the same on one more Google property with a native dark theme.
+    - Compare with Material 3's published dark and light baseline.
+  - **Starting values to verify** (they may be out of date):
+    - **Dark:** background #1f1f1f, text #e3e3e3, links #99c3ff, visited #c58af9. Older: #202124 / #e8eaed / #8ab4f8.
+    - **Light:** background #ffffff, text #1f1f1f, links #1a0dab, visited #681da8.
+  - **Set Dark Mode and Light Mode** to the measured values. Keep the ids `dark` and `light`, so saved choices still work.
+  - **Optional tokens:**
+    - If Google's secondary text differs a lot from text at 65 %, propose a per-theme `muted`.
+    - Propose a per-theme `visited` the same way.
+    - Both are optional, derived when absent.
+  - **Raised surfaces:** Google raises its cards and fields; Aura is flat on purpose. Flat stays the default. Add an optional raised token only for the neutral basics, and only if the A/B shows nothing breaks.
+  - **Any of these is engine work:** run the fixture A/B vs S23, then update the harness's own themes.
+- **Side by side:**
+  - Screenshot google.com in its native dark theme next to three sites without a dark mode under Aura's Dark Mode: Wikipedia, a news article and a shop. Do the same for light.
+  - Background, text, link and muted text should look like the same system.
+  - Put the sheet in `tools/harness/out` and tell the user where it is.
+- **Many more themes:**
+  - Add a curated set of about 20–30 new presets, across the existing categories and any new ones that fit. For example: dim and true-black variants of the basics, high contrast, warm and cool neutrals, more colors, some light ones.
+  - No product or brand names in preset names (not "Google Dark").
+  - Every preset, old and new, must pass a new unit test:
+    - text ≥ 7:1 on the background;
+    - the link ≥ 4.5:1 on the background after `readableLinkColor`, and distinguishable from the text (≥ 1.5:1 between them, or a clear hue difference);
+    - muted text ≥ 4.5:1;
+    - the border visible, ≥ 1.3:1.
+  - Fix or drop any existing preset that fails, and list them.
+- **One source:**
+  - Make the Swift copies match `PRESET_THEMES`: generate them, or add a test that parses both lists and fails on any difference.
+  - Check that every screen that lists presets handles a bigger list: Browse (categories, favorites, search), Theme Selection, Focus Mode and Website Settings.
+  - No Simulator builds: review the code; the user checks on the phone.
+- **Harness:** render 5 sites under each new preset, on the dark and light schemes, with small screenshots. Run the readability detectors and fix what fails.
+
+**After both parts:**
+- **Tests:** `npm run test:engine` passes.
+- **Fixtures:** all fixtures, plus `--compare` vs `../Aura-s23`, on dark and light. Checks better or equal, layout Δ 0.
+- **Speed:** S22's method on NFL, CNN, Amazon, Reddit and Toast. Aura off vs S23 vs new, 3 interleaved rounds. Not worse than S23.
+- **Docs:**
+  - **RELEASE_PLAN:** an S24 section with findings, causes and fixes; the detector's counts; a table of the Google measurements; the preset list with ratios; rules bent; and notes for S25. Also the schedule row and the session log.
+  - **TEST_SITES:** a BL-3 row and a "Phone check after Session 24" list:
+    - BL-3 first;
+    - the theme side by side on the phone: Google in Safari with the iPhone in dark mode, against a site under Dark Mode;
+    - browsing the new presets;
+    - the Focus Filter picking a new preset;
+    - the unfinished S23 list.
+  - **Memory:** only lessons that aren't obvious.
+- **Cleanup:** delete your own harness output.
+- **Commit:** as "Session 24: …", never pbxproj, once tests, fixture A/B and speed pass and the new detector's Aura-caused flags are at zero. If they aren't at zero, list what's left and leave the commit to the user.
+
+**Safety (as in S23):**
+- Live capture is view only. Never sign in or up, and never submit forms.
+- Focusing a field is fine. Type only in search boxes. Never type in sign-in, sign-up, contact, checkout or payment fields on a live page; use a saved copy or a fixture.
+- Ask the user before adding anything to a cart.
+- Never accept or dismiss site popups; ask the user. Typing in a search box, or opening a menu, a collapsed section or "more replies" to read it, is fine.
+- Never close or click ads.
+- Reddit, live in the user's Chrome: DOM and computed styles only. Never vote, join, post, reply or dismiss.
+- Gmail: structure and computed styles only, never content.
+- No system settings, no App Store Connect, no Simulator builds, no browser downloads.
+- Leave project.pbxproj alone.
+
+**Standing rules:**
+- Theme everything, but keep the site's necessary colors: brand calls to action, meaning colors and logos.
+- No control loses its shape.
+- No neutral fills left in the site's own colors.
+- No see-through covering layers, and no smudged text.
+- No field or control turns light under the theme's text, in any state.
+- No layout change.
+- General fix first. When bending a rule, say which and why.
+
+**Final status for the user:**
+- BL-3: the cause and the fix.
+- The detector's counts and what's left.
+- The Google measurements, and what changed in Dark Mode and Light Mode.
+- The new presets, and any old ones fixed or dropped.
+- The phone check.
+- Notes for S25.
+
 ### Plan after the Dec 22 phone findings (upload moved; date to be set by the user)
 **Dec 19–22, S22 build (committed `671a344`), real use rather than the checklist; screenshots ~/Downloads/IMG_0986–0988 and IMG_1026, a dark preset.** The user only got through part of the S22 phone check ("some of what I tested looked good"). The rest moves to after S23. Real use turned up two new failures. User: "We cannot be having issues like either of these on any website." Both block release, as SM-1 and SEE-1 did.
 
@@ -4074,6 +4238,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
     - **Gate on the 68 still-flagged sites:** state failures 20 / 21, site colors 24 / 13, text over text 3 / 4, see-through 3 / 1. A 60-site regression sample has only single, explained flags.
     - **Speed:** first failed against S23's first pass (CNN, Amazon, NFL's flick). Bisected and fixed; now at or below it.
   - **Committed Dec 23 on the user's word.** Tests, A/B and speed passed; the gate isn't zero (each leftover is listed under "Still not zero" in the S23 section).
+- **Dec 23 phone check (S23 build, IMG_1057–1058):** partial; "looks pretty good", CNN and NFL no different from Aura off. New BL-3: the orange Checkout pill in Toast's cart drawer (order.burgerlounge.com) loses its fill on the dark preset, so the white label shows no button (S22 too). New goal: Dark Mode and Light Mode match Google's own dark and light themes (today's Dark Mode differs mostly in links), and many more presets. Decided: S24 does BL-3 with a "control lost its shape" detector, then the themes; release moves to S25. Session 24 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.
