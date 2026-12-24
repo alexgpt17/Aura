@@ -74,6 +74,9 @@ struct AuraFocusFilter: SetFocusFilterIntent {
         globalTheme["background"] = theme.theme.background
         globalTheme["text"] = theme.theme.text
         globalTheme["link"] = theme.theme.link
+        // Optional tokens (Session 24): set or cleared with the theme.
+        if let visited = theme.theme.visited { globalTheme["visited"] = visited } else { globalTheme.removeValue(forKey: "visited") }
+        if let muted = theme.theme.muted { globalTheme["muted"] = muted } else { globalTheme.removeValue(forKey: "muted") }
         globalTheme["enabled"] = true
         globalTheme["backgroundType"] = theme.theme.backgroundType ?? "color"
         if let gradient = theme.theme.backgroundGradient {

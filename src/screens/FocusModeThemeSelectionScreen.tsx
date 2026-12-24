@@ -27,6 +27,8 @@ interface ThemeOption {
   background: string;
   text: string;
   link: string;
+  visited?: string;
+  muted?: string;
   isCustom?: boolean;
   backgroundType?: string;
   backgroundGradient?: string;
@@ -79,6 +81,8 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
         background: t.background,
         text: t.text,
         link: t.link,
+        visited: t.visited,
+        muted: t.muted,
         backgroundType: t.backgroundType,
         backgroundGradient: t.backgroundGradient,
       }));
@@ -106,6 +110,8 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
         background: t.background,
         text: t.text,
         link: t.link,
+        visited: t.visited,
+        muted: t.muted,
         backgroundType: t.backgroundType,
         backgroundGradient: t.backgroundGradient,
       })));
@@ -147,6 +153,8 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
               background: selected.background,
               text: selected.text,
               link: selected.link,
+              ...(selected.visited ? { visited: selected.visited } : {}),
+              ...(selected.muted ? { muted: selected.muted } : {}),
               backgroundType: selected.backgroundType || 'color',
               backgroundGradient: selected.backgroundGradient || null,
               backgroundImage: null,

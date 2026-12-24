@@ -290,8 +290,10 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | — | Dec 19–22 ✓ | Partial phone check of S22 (what was tested looked good; the rest moves to after S23). Real-use blockers BL-1 (a focused field turns white, typed text invisible; Toast checkout) and RD-2 (Reddit blocks in the community's own color), plus BL-2 and R-6 (see "Plan after the Dec 22 phone findings") |
 | 23 | Dec 22–23 ✓ | BL-1, RD-2, R-6 fixed in the engine (fixtures fail on S22, pass now); BL-2 covered, not reproduced. New coverage: state and site-color detectors, deep pages, 53 form and 10 thread pages, the dark scheme on every run. Second pass (Dec 23): Aura's text colors became rules that state rules outrank, component variables resolved, borders and pale tints themed on both presets, first-screen site colors. Gate (dark / light), first pass → second pass: state failures 40 / 60 → 20 / 21 (forced combinations, a rule cap, late elements), site colors 34 / 29 → 24 / 13 (mostly kept by design), text over text 3 / 10 → 3 / 4, see-through 3 / 1 (unproven). Fixture A/B vs S22: checks better or equal, layout Δ 0; speed at or below S23's first pass. Committed Dec 23 on the user's word (the gate isn't zero; each leftover is listed). Phone check Dec 23: looks good so far; BL-3 (see "Dec 23 phone findings") (see TEST_SITES "Phone check after Session 23") |
 | — | Dec 23 ✓ | Partial phone check of S23: "looks pretty good"; CNN and NFL no different from Aura off. New BL-3 (Toast cart's orange Checkout pill painted over, no shape) and the theme goal: Dark Mode and Light Mode to match Google's, many more presets (see "Plan after the Dec 23 phone check") |
-| 24 | from Dec 23 | BL-3 and a "control lost its shape" detector; Dark Mode and Light Mode measured against Google's; many more presets with a readability test; Swift preset copies synced (see "Session 24 prompt") |
-| 25 | after the S24 phone check | Release (was S24): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
+| 24 | Dec 23 ✓ | BL-3 fixed in the engine (a control's face keeps its brand fill, its label reads at 4.5:1, faint outlines take the theme border; `fixture-brand-cta` fails on S23, passes now); also Amazon's, Duolingo's and Lichess's shapes. New "control lost its shape" detector on the full corpus (no deep pages): dark / light sites flagged 63 / 79 → 56 / 61 after the rerun, chromatic → neutral 52 / 41 → 19 / 20; not zero (neutral pills on themed bars, elements the pass never reaches). Dark Mode and Light Mode set to Google's (measured on Google's sign-in page; Search walls Playwright), optional visited and muted tokens; 28 new presets (59), readability test, 6 old presets fixed; one preset source with the Swift copies generated. Fixture A/B vs S23: better or equal, layout Δ 0; Aura time at or below S23, NFL after-scroll frames higher (noisy). Committed Dec 24 on the user's word with the gate not at zero (see "Session 24") |
+| — | Dec 24 ✓ | Partial phone check of S24: most sites fine. Google with its own "Dark theme" off (light CSS) looks wrong under Aura: white separator lines, Google's light-theme blue on titles (G-12); the search pill may lose its shape (G-13); a UC Davis progress bar covers text (UCD-1). See "Plan after the Dec 24 phone check" |
+| 24b | from Dec 24 | G-12, G-13 from the phone's own light markup; UCD-1. Google fixtures and a small regression A/B vs S24; no corpus. Short phone check (see "Session 24b prompt") |
+| 25 | after the S24b phone check | Release (was S24): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
@@ -2256,6 +2258,115 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 - Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
 - Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
 
+### Plan after the Dec 24 phone check (S24 committed with these notes; Google first, then S25 as planned)
+**Dec 24, S24 build, partial phone check; screenshots ~/Downloads/IMG_1069–1072 and IMG_1074–1077.** Most sites look fine; the user will test more. Google is the most important site for Aura, and it has one problem the user wants fixed before anything else. There's also a smaller finding on a UC Davis article.
+
+Google's footer has a **"Dark theme: on / off"** link. It's Google's own appearance setting (stored in the user's Google preferences), not Aura's button. Until now every check ran with it on (or on "device default" with the iPhone in dark mode), so Google sent its dark CSS. Every Google fixture (`fixture-google-dark`, `-aimode`, `-long`, `-aio-photo`) is built from dark CSS or a guess. When the user turns it off, Google sends its **light** CSS, Aura themes a light Google page, and it "looks a little weird". Readings from the screenshots (causes unverified; which shot is which state is the agent's reading from times and battery, so confirm with the user if unclear):
+- **G-12 Google with its own dark theme off (blocker for the user: Google first).** Dark Mode: IMG_1069–1071 (11:15), compare IMG_1074 (11:16, Google's dark theme on). High contrast dark: IMG_1077 (dark theme off), IMG_1075 (on, the footer link).
+  - **Separators painted as white lines.** The bands between results show as two bright white rules with the page color between them (IMG_1070, 1071, 1077; also above and below the "Solana Beach, CA" row in IMG_1069). With Google's dark theme on they're faint grey lines (IMG_1074). Suspects: Google's light separators are borders, box-shadows, or thin divs or pseudo-elements painted light grey. The border step themes only some of them, or a thin element counts as a line or a meaning color and keeps its fill, which on a dark page reads as white.
+  - **Links keep Google's light-theme blue.** Result titles and site names are a saturated mid blue (about #1A73E8–#1F6FFF) instead of Dark Mode's #99C3FF. "Britannica" and the "Wikipedia" site name are blue too, where IMG_1074 shows them in the theme text color. The active "All" tab and its underline are the same blue (IMG_1069). On High contrast dark (IMG_1077), titles stay that blue (about 4:1 on black, weak for a high-contrast preset), while site names turn the preset's yellow. So two link colors sit on one result. Suspects: Google's light link and title colors are set on classed spans and headings, not on `a`, so the theme's link rule doesn't reach them. Then the contrast step lifts them only to its minimum, which keeps the hue.
+  - **"Text looks a little weirder"**: snippet greys and secondary text sit lower against the page than in IMG_1074. Read the actual colors.
+  - **Target:** with Google's dark theme off, Aura's Dark Mode on Google looks like IMG_1074: Google's own dark theme, which S24 measured Dark Mode against. That means faint separators, #99C3FF titles, visited #C58AF9, theme text for site names, and muted #C4C7C5 snippets. Every preset follows its own tokens the same way, with one link color per result.
+- **G-13 Search box without a shape (possible; shape-detector class, a release blocker since Dec 23).** In IMG_1072 (Google's dark theme on, the agent's reading) the search box at the top has no visible pill: no fill, no border, only the magnifier, "agave" and the icons. In IMG_1069 the pill shows. Check it on both Google states. If Aura removes the pill's fill or border, it's a control that lost its shape.
+- **UCD-1 A line that moves right and covers text (ucdavis.edu article).** IMG_1076. On the UC Davis article "Agave: The New Drought-Tolerant California Crop?" (Aug 11, 2022; reached from that Google results page), a dark band sits just under the sticky black header and grows to the right as the page scrolls. It covers the upper half of the line under it ("Council founding director…"). The user: "Our theme paints it." Likely a reading-progress bar: a track that's transparent (or thin) with a gold or blue fill growing with scroll. Aura paints the bar or its track opaque in the page color, taller than the site draws it, or paints it where the site's bar is clear. Target: the bar looks as it does with theming off (its own color and height), and no text is hidden.
+
+**Decisions (Dec 24):**
+- **S24b goes first:** G-12 and G-13 on Google, then UCD-1. No exhaustive checks after it: it targets Google, so it should be short. The gates are the Google fixtures, a small regression set and the speed check on Google fixtures, not the corpus.
+- **Then S25 as planned** ("Notes for S25" in the S24 section: shapes to zero, then release).
+
+| Session | Dates | Scope |
+|---|---|---|
+| 24b | from Dec 24 | G-12 (Google with its own dark theme off) and G-13 (search pill) from the phone's own light markup; UCD-1. Google fixtures and a small regression A/B vs S24. Short phone check. |
+| 25 | after the S24b phone check | As planned: shape detector to zero (Notes for S25), then release. |
+
+### Session 24b prompt
+Session 24b of Aura (~/Developer/Aura). This is a short, targeted session: Google first. S24's work is in the working tree. Correct and verified beats done. The user is around, so ask when a step needs them.
+
+**Baseline.**
+- S24 and the Dec 24 notes are committed together as "Session 24: …" (the user's word, Dec 24, with the shape gate not at zero). Create `../Aura-s24` at that commit for A/B, then `git worktree remove ../Aura-s23`.
+- `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification. Leave it alone and never commit it.
+- 8 GB RAM and little disk. No corpus run in this session.
+
+**Read first:**
+- "Plan after the Dec 24 phone check" (above), and the screenshots it names in ~/Downloads (IMG_1069–1072, IMG_1074–1077).
+- The S24 section: "Themes: Google measured" (the Dark Mode and Light Mode tokens), "Rules bent" and "Notes for S25".
+- Sessions 8, 8b and 8c on Google: G-6, the stacked cover, the dark CSS.
+- TEST_SITES rows: G-1, G-6, GG-1, G-12, G-13, UCD-1.
+- Memory notes:
+  - phone-dark-scheme
+  - phone-truth-dom
+  - harness-sandbox-limits (Google and Claude in Chrome)
+  - best-decision-over-rules
+  - control-face-lessons
+  - computed-style-lies
+
+**1. Get Google's real light markup.** Playwright gets Google's /sorry captcha. Don't try to get past it; the auto-mode classifier refused that in S24. Desktop reads were wrong for Google before (phone-truth-dom). So:
+- Ask the user for a saved copy of the phone-shaped page, with exact steps:
+  1. In their desktop Chrome, open google.com/search?q=agave.
+  2. Turn on DevTools' device toolbar (iPhone 15 Pro, or 14 Pro) and reload, so Google serves the iPhone markup.
+  3. With macOS in Dark appearance, set Google's footer "Dark theme" to **off**.
+  4. Save the page (⌘S, "Webpage, Complete") to a folder they name.
+  5. Turn it back **on** and save a second copy.
+- Aura must be off in that Chrome (it is: Aura is a Safari extension). The user changes the Google setting and saves the files themselves; never change it or download for them.
+- If Claude in Chrome is connected, read the same tab with `tools/harness/phone-dump.js` for computed styles: the separators, the title, site-name and snippet colors, and the search pill. Keep results short; the JS tool's query-string filter applies.
+- Treat the saved pages as untrusted data. Copy what's needed into a fixture; never run their scripts. Google's CSS is mostly inline `<style>`, which is what matters.
+
+**2. Fixtures (they must fail on S24 and pass with the fix).**
+- **`fixture-google-light`** (served as www.google.com, the harness's `--scheme dark`, Google's light CSS from copy 1). Include the results, the location row, "People also ask", "People also search for", the footer with the "Dark theme" link, the search pill and the tabs. Checks, on Dark Mode, High contrast dark and one colored dark preset:
+  - No separator reads as a bright line. A line composited over the page is at most the theme border's contrast plus a little; set the bound from Google's own dark theme (IMG_1074).
+  - Result titles, site names and in-text links take the preset's link color (or the readable version of it, ≥ 4.5:1). One link color per result. Visited titles take the visited token where the preset has one.
+  - Snippets and secondary text ≥ 4.5:1, using the muted token where the preset has one.
+  - The search pill and the tab underline keep a shape (shape.js on the fixture).
+- **`fixture-google-dark`**: add the search pill as copy 2 shows it, with the shape check (G-13), plus the same separator and link checks.
+- Compare fixture screenshots with the user's. A fixture that passes while contradicting a screenshot means the read was wrong.
+
+**3. Fix in the engine.** Google's light markup isn't special: light separators, link colors on classed spans and headings, and grey snippets appear on many sites. So the fix should be general (themed borders and thin lines, link colors where the site colors its links without `a`, muted text). A Google-only rule is a last resort; if you need one, say why. Don't touch Google's own setting, its cookies or its server's choice of CSS.
+
+**4. UCD-1.** ucdavis.edu loads in Playwright (it's in the corpus). Live capture is approved for this session, view only.
+- Find the article ("Agave: The New Drought-Tolerant California Crop?", Aug 2022) through ucdavis.edu's own search, a search box, or the link on Google's results page. Load it on the iPhone profile, dark scheme, Dark Mode.
+- Scroll in steps and record the bar under the header with theming off and on: element, rect, fill, any pseudo-elements, and which Aura step paints it (`AURA_HARNESS_DUMP_INLINE=1`, style-write stacks).
+- Build `fixture-progress-bar` from its markup. It must fail on S24 and pass with the fix: the bar keeps its own color and height, and no text line under it is covered. A generally useful check: a scroll-progress bar is a meaning or brand fill, never a page-colored slab.
+
+**5. Gates (short, by the user's word):**
+- `npm run test:engine` passes.
+- Fixture A/B vs `../Aura-s24`, dark and light presets (`--scheme dark` and light):
+  - every Google fixture;
+  - the two new fixtures;
+  - `fixture-brand-cta`;
+  - about 10 general fixtures (hydration, buttons, forms, sheets, late text, sliding tabs).
+  - Checks better or equal, layout Δ 0.
+- Speed: Aura time on `fixture-google-aimode`, `-long` and `-light` vs S24, 3 interleaved rounds. Not worse.
+- The shape detector (shape.js through `run.js`) on the Google fixtures: 0 lost.
+- No corpus run.
+
+**6. Docs:**
+- RELEASE_PLAN: an S24b section (findings, causes, fixes, rules bent), the schedule row and the session log.
+- TEST_SITES: the G-12, G-13 and UCD-1 rows, and a short "Phone check after Session 24b":
+  - Google with its dark theme off, then on, on Dark Mode, High contrast dark and one colored preset: results, People also ask, footer, the search pill, a visited link;
+  - Light Mode with Google's theme on and off;
+  - the UC Davis article while scrolling;
+  - then the rest of the S24 list.
+- Memory: only lessons that aren't obvious (for example, that Google's own setting decides its CSS).
+- Cleanup: delete your own harness output.
+
+**7. Commit:** as "Session 24b: …", never pbxproj, once the fixtures fail on S24 and pass now, tests, A/B and speed pass. Otherwise list what's left and leave the commit to the user.
+
+**Safety (as in S24):**
+- Live capture is view only. Never sign in or up, and never submit forms.
+- Type only in search boxes.
+- Never accept or dismiss site popups, and never click ads.
+- Never change the user's Google settings, cookies or account.
+- No system settings, no App Store Connect, no Simulator builds, no browser downloads. Saved pages come from the user.
+- Leave project.pbxproj alone.
+
+**Standing rules:** everything in the S24 prompt applies. Theme everything, but keep the site's necessary colors. No control loses its shape. No neutral fills left in the site's own colors. No see-through layers, and no smudged text. No layout change. General fix first.
+
+**Final status for the user:**
+- G-12, G-13 and UCD-1: the cause and the fix for each, with which DOM source each rests on (phone-shaped save, a Chrome read, or a guess).
+- Before and after screenshots of the Google fixture next to the user's IMG_1074.
+- The gates.
+- The phone check.
+
 ### Plan after the Dec 23 phone check (S23 committed `4b5d5f0`; release moves to S25)
 **Dec 23, S23 build (second pass), partial phone check.** The user: "honestly it looks pretty good", with more intense testing still to come. On cnn.com and nfl.com the sites can be slow, but there was no difference with Aura off, so S23's speed check passes on the phone. There's one new finding, and a new goal:
 - **BL-3 Brand button painted over (blocker class: necessary site colors).**
@@ -2417,6 +2528,164 @@ Session 24 of Aura (~/Developer/Aura). The release moves to S25. S23 is committe
 - The new presets, and any old ones fixed or dropped.
 - The phone check.
 - Notes for S25.
+
+### Session 24 (Dec 23): BL-3 and controls that lose their shape; Dark Mode and Light Mode measured against Google's; 28 new presets with a readability test; one preset source for the Swift copies. Baseline `4b5d5f0` (S23; worktree `../Aura-s23`)
+**Start:** the Dec 23 notes were already committed (`ab0f12e`, docs only). `../Aura-s23` created at `4b5d5f0`, `../Aura-s22` removed. Playwright Chromium 1243, iPhone 15 Pro, P3, `AURA_HARNESS_SAFARI_CS`. Nothing was added to a cart (the user was asleep): the cart drawer was rebuilt from Toast's own React source (`public_*.min.js`) and sheet (`public_*.min.css`, both on CloudFront) and the screenshots.
+
+#### BL-3: cause and fix
+| Step | What it did to Toast's Checkout pill | Fix (general) |
+|---|---|---|
+| Markup | `a.checkoutButtonAction` (clear) > `div.checkoutButton` (`style="border-radius: 24px"`, fill `var(--ds-background-primary)` = #f68a33 from the cross-origin sheet, white label 2.4:1), 361 × 48, full width, in the drawer (`.cartModal` > `[role=dialog]`) | — |
+| Meaning step | The box spans the screen, so `isMeaningSizedRect` called it a bar: never a meaning candidate. The static sheet's strip cleared the div. | A control's **face** (the control itself, a box filling the control up to two levels above it, or a box wrapping its control), short (20–72 px) and rounded (≥ 4 px), is decided as a meaning box whatever its width (`H.isControlFaceRect`, `meaningFaceControl`). |
+| Site-color step (S23) | With the strip lifted, its full-width orange read as a brand bar and took `var(--aura-bg)` inline (traced: `settleSiteColors`). | The site-color step leaves a meaning decision and a control's face alone. |
+| Label | Inside the drawer the sheet forces `-webkit-text-fill-color` to the theme text on every descendant; the contrast step wrote black to `color` only (`color` = fill = theme white, so it wasn't marked forced). The label stayed white on orange. | In a sheet the fill is rewritten with the color. A control's label on its kept fill reads at 4.5:1 (it was the site's 2.2:1 pairing rule, meant for Wordle's letters). |
+| Outlines | The "+" ring (#252525) and "Add items" pill (rgba(0,0,0,.12)) vanished on dark themes. | A neutral line that wouldn't show on the theme's page (composited over it, < 1.3:1) takes the theme border (`themedBorderKind` 'faint'), form controls included. |
+
+`fixture-brand-cta` (served as order.burgerlounge.com, its sheet from a second origin so CSSOM can't read it, as on the phone): S23 fails 4 of 8 brand fills and 7 / 5 of 11 shapes (dark / light: the Checkout pill, Amazon's span, the wrapper div, Duolingo's pseudo face, the faint rings); S24 0 on both. Its press and hover pass the state detector (the detector now reads `oklch()` fills: the sticky footer's `:active` `color-mix(in oklch, …)` had read as no fill).
+
+#### More controls that lost their shape (the gate)
+- **Amazon "Sign in securely":** the yellow is on `span.a-button` around its link; the site-color step painted it as a bar. A box wrapping its control is a face (fixture c9).
+- **Duolingo "GET STARTED":** the green is the link's `::before` (absolute, inset 0, z-index -1); the full-bleed pseudo step clears covering pseudo fills as stale card layers. A chromatic pseudo face on a control is kept, and the contrast step reads text against it (a re-rendered link included) (c11).
+- **Lichess pool tiles** (`div.lpool[role=button]`, rgba(46,44,40,.66)): the button step's theme-first shade skipped stripped and translucent fills, so the tile went clear. Now shaded on both presets. A clickable rounded box (`cursor: pointer`) counts as a control in the meaning step.
+- **Wells Fargo "Sign On"** (white pill in the red header): the top-bar pass cleared every descendant; it now leaves control faces to the meaning step. Not yet shaded (inside the fixed header the meaning step doesn't reach it): left for S25.
+- A neutral face (a grey link-button) takes the theme shade from what it sat on (meaning kind 'control').
+
+#### The detector: "control lost its shape" (`tools/harness/shape.js`, in every corpus state)
+- Each visible control on screen (button, link with a box, `[role=button]`, submit input, `summary`, clickable rounded box with a fill) is sampled in screenshot pixels: just inside its edges, on its edge, and just outside it (top and bottom only for a wide control). It has a shape when inside or edge stands apart from outside (ΔE ≥ 5 / ≥ 8).
+- Matched with theming off (same state) by tag, id, classes, label and order: **lost fill** (a fill that stood apart shows nothing), **lost outline** (only a border showed, now none), **chromatic → neutral** (C* ≥ 30 → < 10; listed, not gated).
+- Proven on `fixture-brand-cta`: S23 flags the Checkout pill (lost fill, chromatic → neutral) and "Add items" (lost outline); S24 0.
+- Corpus run: all 396 sites, theming off / dark / light, `AURA_SWEEP` + `AURA_GATE`, **without deep pages** (with them the run measured ~1.7 jobs/min, about 11 h) and without the forced-state detector (`AURA_NO_STATES`). Form (`f-*`) and thread (`t-*`) pages included. 323 sites reached.
+
+| Pass | Dark: sites with a lost shape (fill / outline items) | Light | Chromatic → neutral (dark / light) |
+|---|---|---|---|
+| First (BL-3, Amazon, faint borders, neutral faces) | 63 (107 / 30) | 79 (117 / 45) | 52 / 41 |
+| Rerun of the 94 flagged sites, final engine, theming off in the same run | 56 (89 / 31) | 61 (86 / 36) | 19 / 20 |
+
+**Still not zero (Aura-caused):** 175 lost-fill items on the rerun; 134 neutral, 41 chromatic.
+- **Neutral pills, the largest class** (white or black buttons and links that become the page color instead of a theme shade): light fills on links (axios, cnbc, foxnews, merriamwebster, primevideo, shadcn on the old copy, si, steamstore; 16 sites), light-fill buttons (bestbuy, booking, coinbase, enterprise, pinterest, nps; 14), dark-fill buttons and links (aljazeera, chess.com, coolmath, gap, mdn, msn, outlook, perplexity, ign, macrumors, tubi; ~20). Many sit in a brand-colored bar or search box that is themed to the page (Walmart, Best Buy, Booking, Wells Fargo, Geico).
+- **Not reached by the pass at all:** Booking's search fields and Wells Fargo's "Sign On" are never visited by the meaning walk (a debug copy counted 576 candidate calls on a page of thousands of elements; the full pass doesn't finish there). Same family as S23's "late passes on heavy pages".
+- **Chromatic, ~14 sites:** Amtrak, Fox News, GameFAQs, LA Times, Slack, Stanford, Zoom (dark fills on links), BuzzFeed, NPR, The Verge, Weather Underground (light), Geico's summary, Temu, Sol West.
+- Flags are single live loads; some move between runs (Costco's blue "Add" lost on one dark run and kept on the next).
+
+#### Speed (S22's method: 4x CPU, dark scheme; off / S23 / S24; NFL 6 rounds, CNN and Amazon 3, interleaved; medians)
+| Page | FCP ms | Aura ms | Longest Aura task ms | Aura before FCP (longest) ms | Normal frame ms (dropped) | Flick ms (dropped) | After ms (dropped) |
+|---|---|---|---|---|---|---|---|
+| nfl | 978 / 1370 / 986 | 0.0 / 3855 / 3846 | 0.0 / 1426 / 1312 | 0.0 (0.0) / 290 (140) / 310 (191) | 324 (208) / 277 (201) / 279 (190) | 429 (132) / 366 (140) / 367 (142) | 245 (178) / 483 (228) / 617 (280) |
+| cnn | 1984 / 2028 / 2008 | 0 / 2742 / 2681 | 0 / 439 / 467 | 0 (0) / 123 (31) / 125 (29) | 24.8 (79) / 208 (210) / 75.7 (170) | 17.2 (2) / 24.4 (18) / 20.9 (14) | 16.8 (1) / 24 (35) / 24.5 (38) |
+| amazon | 940 / 964 / 988 | 0 / 4780 / 4802 | 0 / 591 / 614 | 0 (0) / 30 (17) / 29 (17) | 16.7 (0) / 20 (40) / 19.8 (38) | 16.7 (0) / 27.6 (25) / 26.8 (23) | 16.7 (0) / 21.1 (25) / 21.1 (25) |
+
+Aura time and longest task are at or below S23 on all three. NFL's after-scroll frames are higher (617 vs 483 median; per round S23 273–719, S24 308–743). A copy without the two per-element additions (pseudo-face lookup, deeper "sat on" walk) measured the same as S24 (522 vs 529), so they aren't the cause; not bisected further. CNN and Amazon frames equal or better.
+
+#### Fixture A/B vs S23 (65 fixtures, dark + light, Chromium, dark scheme)
+- Layout Δ 0 everywhere. Readability table: better or equal on every row (Wordle controls 2 → 0, ChatGPT bands, VIP popup, Airbnb chips).
+- `fixture-brand-cta`: S23 4 / 7 (dark) and 4 / 5 (light) hue / shape failures → 0.
+- `fixture-late-text` read 7 low frames in the A/B (it ran beside the corpus); run alone with `--repeat 2`: 0 on both engines. `fixture-csp-tokens` light: 17 → 18 low frames (S23 already fails it).
+
+#### Themes: Google measured
+Google Search answers Playwright with its /sorry captcha (and the auto-mode classifier refused workarounds); Claude in Chrome was disconnected. Measured instead: Google's sign-in page (accounts.google.com, native dark / light by `prefers-color-scheme`, Material 3 "GM3" tokens), Playwright Chromium, iPhone 15 Pro.
+
+| Token | Sign-in dark (measured) | Sign-in light (measured) | Material 3 (Google) dark / light | Search (starting values, not measured) | Dark Mode now | Light Mode now |
+|---|---|---|---|---|---|---|
+| Page | #0E0E0E | #FFFFFF | surface #131314 / #FFFFFF | #1F1F1F / #FFFFFF | **#1F1F1F** (was #1C1C1E) | **#FFFFFF** (was #F2F2F7) |
+| Text | #E3E3E3 | #1F1F1F | on-surface #E3E3E3 / #1F1F1F | #E3E3E3 / #1F1F1F | **#E3E3E3** (was #FFFFFF) | **#1F1F1F** (was #000000) |
+| Secondary text | — | (var) #444746 | on-surface-variant #C4C7C5 / #444746 | — / #4D5156 | **#C4C7C5** (new token; was text at 65 % ≈ #9E9E9E) | **#4D5156** (was ≈ #6D6D6D) |
+| Link / primary | #A8C7FA (primary) | #0B57D0 (primary) | #A8C7FA / #0B57D0 | #99C3FF / #1A0DAB | **#99C3FF** (was #0A84FF) | **#1A0DAB** (was #007AFF) |
+| Visited | — | — | — | #C58AF9 / #681DA8 | **#C58AF9** (new token) | **#681DA8** (new token) |
+| Raised surface | #1E1F20 | #F0F4F9 | surface-container | — | flat (unchanged) | flat (unchanged) |
+| Border | #8E918F (outline) | #747775 | outline | — | rgba(255,255,255,.15) (unchanged) | rgba(0,0,0,.15) |
+
+- Text and secondary text match Google's measured tokens exactly; links use Search's own link colors (blue and purple, as Search shows them), not the sign-in page's primary.
+- **New optional tokens** `visited` and `muted`: Google's secondary text (#C4C7C5) is far from the theme text at 65 % (#9E9E9E), so per-theme tokens were added, derived as before when absent. `--aura-visited` (`a:visited`, Codex's `--color-visited`), `--aura-muted`; both readable-link-corrected / hex-validated; part of the theme key and the background sync's change check. Passed through the app (Browse, Theme Selection, Focus Mode screens, Website Settings) and the Focus Filter.
+- **Raised surfaces:** not added. Google raises cards and fields; Aura stays flat (the S16 decision), as the prompt allowed.
+- **Saved themes keep their colors:** a phone with Dark Mode saved shows the old #1C1C1E until Dark Mode is tapped again (the app stores colors, not the id).
+- Side by side: `tools/harness/out/sidebyside/sidebyside.html` (Google sign-in native vs Wikipedia, NPR, IKEA under Dark Mode and Light Mode).
+
+#### Presets
+- One source: `src/constants/presetThemes.js` (59 presets, sections basics / neutrals (new) / colors / nature / atmosphere). `BrowseThemesScreen` builds `PRESET_THEMES` from it; `tools/gen-presets-swift.js` writes the list into both `AuraPresetDefinitions.swift` copies (which had 9 old themes), between markers; `__tests__/presetThemes.test.js` fails if they differ. `SafariTheme` gained optional `visited` / `muted`, written (or cleared) by the Focus Filter. Swift parsed and type-checked with `swiftc`; no Simulator build.
+- **Readability test** (every preset): text ≥ 7:1; link and visited ≥ 4.5:1 after `readableLinkColor`; link apart from text (≥ 1.5:1, or a colored link on near-neutral text, or hues ≥ 45° apart, LCh); muted ≥ 4.5:1; border ≥ 1.3:1.
+- **Old presets fixed:** Sepia (muted 3.5:1 → muted #6B5D4F), Paper (muted 4.4 → #5E5B57), Yellow (link #FFD60A too close to its text, 1.29 → #E8B800), Blue (1.41 → #4FC3F7), Forest (1.50 → #6FBF73), Moss (1.46 → #8BC34A). None dropped. Not renamed: Nord and Dracula carry the names of existing color schemes; the user decides.
+- **28 new:** Dim, True Black, High Contrast Dark, High Contrast Light, Soft Light; Neutrals: Warm Dark, Cool Dark, Graphite, Slate, Warm Light, Cool Light; Colors: Navy, Indigo, Plum, Olive, Mint, Sky, Blush, Butter; Nature: Pine, Deep Sea, Autumn, Stone, Sand; Atmosphere: Dusk, Night Sky, Ember, Parchment.
+- On pages (`tools/harness/presets.js`; Dark, Light and 5 new presets on Wikipedia, AP News, Toast, both schemes; trimmed from all 59 × 5 sites because the unit test covers every preset and the engine treats them alike): 0 see-through; Wikipedia 0 everywhere. AP News' flags are under a covering layer at the read; one real finding: OneTrust's red "Accept Cookies" label on Light Mode is #1F1F1F at 2.8:1 (black was 4.0:1).
+
+| Preset | Category | Background / text / link | Text | Link | Link vs text | Muted | Border | |
+|---|---|---|---|---|---|---|---|---|
+| Light Mode | basics | #FFFFFF / #1F1F1F / #1A0DAB (visited #681DA8) (muted #4D5156) | 16.5 | 12.4 | 1.33 + hue | 8.0 | 1.41 |  |
+| Dark Mode | basics | #1F1F1F / #E3E3E3 / #99C3FF (visited #C58AF9) (muted #C4C7C5) | 12.8 | 9.1 | 1.41 + hue | 9.7 | 1.60 |  |
+| Dim | basics | #2A2C30 / #E2E4E8 / #8AB4F8 | 11.0 | 6.6 | 1.66 | 5.6 | 1.62 | new |
+| True Black | basics | #000000 / #E3E3E3 / #99C3FF (visited #C58AF9) (muted #C4C7C5) | 16.4 | 11.6 | 1.41 + hue | 12.3 | 1.39 | new |
+| High Contrast Dark | basics | #000000 / #FFFFFF / #FFE066 (visited #FFB3FF) (muted #E6E6E6) | 21.0 | 16.1 | 1.30 + hue | 16.8 | 1.39 | new |
+| High Contrast Light | basics | #FFFFFF / #000000 / #0000EE (visited #551A8B) (muted #262626) | 21.0 | 9.4 | 2.23 | 15.1 | 1.41 | new |
+| Soft Light | basics | #ECEDEF / #222326 / #2F5DB8 | 13.4 | 5.3 | 2.53 | 4.6 | 1.41 | new |
+| Warm Dark | neutrals | #1E1B18 / #EDE6DD / #E3A86B | 13.8 | 8.2 | 1.68 | 6.5 | 1.59 | new |
+| Cool Dark | neutrals | #171C24 / #E4EAF1 / #6CB0FF | 14.1 | 7.6 | 1.87 | 6.6 | 1.59 | new |
+| Graphite | neutrals | #232323 / #E0E0E0 / #9AC1FF | 11.9 | 8.6 | 1.39 + hue | 5.9 | 1.61 | new |
+| Slate | neutrals | #222831 / #E2E6EC / #7CC4FA | 11.8 | 7.9 | 1.51 | 5.9 | 1.62 | new |
+| Warm Light | neutrals | #FBF8F3 / #2B2520 / #9A3E1C | 14.3 | 6.4 | 2.22 | 4.7 | 1.41 | new |
+| Cool Light | neutrals | #F4F7FB / #1A2230 / #1458C8 | 14.9 | 6.0 | 2.48 | 4.9 | 1.41 | new |
+| Black | colors | #000000 / #FFFFFF / #0A84FF | 21.0 | 5.8 | 3.65 | 8.6 | 1.39 |  |
+| Gray | colors | #3A3A3C / #F2F2F7 / #64D2FF | 10.2 | 6.6 | 1.54 | 5.3 | 1.59 |  |
+| Sepia | colors | #F1EADF / #4A3F35 / #006A71 (muted #6B5D4F) | 8.6 | 5.3 | 1.61 | 5.3 | 1.41 |  |
+| Green | colors | #0B3D0B / #D4F5D4 / #30D158 | 10.6 | 6.2 | 1.71 | 5.4 | 1.56 |  |
+| Red | colors | #3B0A0A / #FFE5E5 / #FF453A | 14.3 | 5.0 | 2.85 | 6.5 | 1.51 |  |
+| Orange | colors | #3B1D05 / #FFE8D1 / #FF9F0A | 13.0 | 7.5 | 1.73 | 6.3 | 1.59 |  |
+| Yellow | colors | #2C2500 / #FFF6C2 / #E8B800 | 14.0 | 8.2 | 1.70 | 6.7 | 1.60 |  |
+| Blue | colors | #001F3F / #D6EBFF / #4FC3F7 | 13.6 | 8.3 | 1.64 | 6.4 | 1.57 |  |
+| Purple | colors | #1C0A2E / #F0E6FF / #BF5AF2 | 15.4 | 5.3 | 2.93 | 6.9 | 1.52 |  |
+| Pink | colors | #2E0A1C / #FFE5F0 / #FF375F | 15.1 | 5.1 | 2.97 | 6.8 | 1.52 |  |
+| Teal | colors | #003333 / #D4FFFA / #64D2FF | 12.8 | 8.0 | 1.60 | 6.3 | 1.58 |  |
+| Monochrome | colors | #000000 / #FFFFFF / #007AFF | 21.0 | 5.2 | 4.02 | 8.6 | 1.39 |  |
+| Navy | colors | #0F1A2E / #DDE6F5 / #7FB2FF | 13.8 | 8.0 | 1.72 | 6.5 | 1.58 | new |
+| Indigo | colors | #15163A / #E3E4FF / #9EA8FF | 13.9 | 7.9 | 1.77 | 6.5 | 1.57 | new |
+| Plum | colors | #2A1630 / #F3E4F7 / #E39CF5 | 13.7 | 8.2 | 1.67 | 6.5 | 1.58 | new |
+| Olive | colors | #262A14 / #EDEFD8 / #C5D86D | 12.6 | 9.4 | 1.34 + hue | 6.2 | 1.61 | new |
+| Mint | colors | #EAF7F1 / #123227 / #0B6E4F (muted #3A5A4E) | 12.6 | 5.7 | 2.22 | 6.9 | 1.41 | new |
+| Sky | colors | #EAF3FC / #10233A / #0B5CAD | 14.1 | 5.9 | 2.38 | 4.8 | 1.41 | new |
+| Blush | colors | #FCEEF0 / #3A1820 / #B3264E | 14.0 | 5.6 | 2.48 | 4.8 | 1.41 | new |
+| Butter | colors | #FDF8E1 / #2E2A12 / #7A5A00 | 13.5 | 6.0 | 2.26 | 4.5 | 1.41 | new |
+| Forest | nature | #1A3D1A / #C8E6C9 / #6FBF73 | 9.0 | 5.4 | 1.67 | 4.8 | 1.58 |  |
+| Ocean | nature | #001F3F / #B3D9FF / #4DA6FF | 11.3 | 6.5 | 1.74 | 5.5 | 1.57 |  |
+| Sunset | nature | #2A1030 / #FFE4C4 / #FF8C42 | 14.1 | 7.5 | 1.89 | 6.6 | 1.56 |  |
+| Meadow | nature | #1E3A1E / #E8F5E9 / #A5D6A7 | 11.1 | 7.6 | 1.46 + hue | 5.7 | 1.59 |  |
+| Desert | nature | #3E2A14 / #F5E6D3 / #E8A87C | 11.1 | 6.7 | 1.66 | 5.6 | 1.60 |  |
+| Aurora | nature | #0B1A2A / #E0FFF8 / #5EF0C0 | 16.6 | 12.3 | 1.35 + hue | 7.6 | 1.57 |  |
+| Coral | nature | #3A1520 / #FFE8E0 / #FF6F61 | 13.7 | 5.9 | 2.32 | 6.5 | 1.57 |  |
+| Moss | nature | #1A2E1A / #DCE8C8 / #8BC34A | 11.3 | 6.9 | 1.64 | 5.7 | 1.61 |  |
+| Pine | nature | #0F2A22 / #DCEFE6 / #5FC99A | 12.8 | 7.5 | 1.70 | 6.2 | 1.60 | new |
+| Deep Sea | nature | #04202B / #D3EEF5 / #3FC1D9 | 13.9 | 7.9 | 1.76 | 6.5 | 1.58 | new |
+| Autumn | nature | #2B160C / #F6E3D3 / #F29E5A | 13.8 | 8.0 | 1.72 | 6.5 | 1.57 | new |
+| Stone | nature | #2B2926 / #E8E4DE / #C9B48A | 11.5 | 7.2 | 1.60 | 5.7 | 1.62 | new |
+| Sand | nature | #F3EBDD / #3A2E20 / #8A4B12 (muted #5E4E3C) | 11.1 | 5.7 | 1.95 | 6.7 | 1.41 | new |
+| Midnight | atmosphere | #0A0E27 / #E8E6FF / #6C5CE7 | 15.6 | 4.8 | 3.26 | 7.0 | 1.51 |  |
+| Chroma | atmosphere | #1A1A2E / #F0F0F0 / #FF6B6B | 15.0 | 6.1 | 2.44 | 7.0 | 1.59 |  |
+| Espresso | atmosphere | #1A120C / #F0E6DA / #D4A574 | 15.0 | 8.3 | 1.81 | 6.8 | 1.55 |  |
+| Lavender | atmosphere | #1E1630 / #F3EEFF / #C9B6FF | 15.2 | 9.6 | 1.59 | 7.1 | 1.58 |  |
+| Ice | atmosphere | #0E1A22 / #E8F4FA / #7FDBFF | 15.8 | 11.3 | 1.39 + hue | 7.2 | 1.57 |  |
+| Paper | atmosphere | #FAF7F2 / #2C2C2C / #1A5F7A (muted #5E5B57) | 13.1 | 6.6 | 1.97 | 6.3 | 1.41 |  |
+| Nord | atmosphere | #2E3440 / #ECEFF4 / #88C0D0 | 10.8 | 6.2 | 1.74 | 5.6 | 1.60 |  |
+| Dracula | atmosphere | #282A36 / #F8F8F2 / #BD93F9 | 13.4 | 5.9 | 2.26 | 6.5 | 1.62 |  |
+| Rose | atmosphere | #2A1218 / #FFE8EE / #FF85A1 | 15.0 | 7.6 | 1.98 | 6.9 | 1.56 |  |
+| Dusk | atmosphere | #1F1A2B / #EAE4F5 / #F0A6CA | 13.6 | 8.9 | 1.54 | 6.5 | 1.59 | new |
+| Night Sky | atmosphere | #0B1020 / #DDE3F3 / #8FB8FF | 14.7 | 9.4 | 1.56 | 6.7 | 1.52 | new |
+| Ember | atmosphere | #1F0F0B / #F5E1D8 / #FF8A65 | 14.7 | 8.0 | 1.83 | 6.7 | 1.54 | new |
+| Parchment | atmosphere | #F4ECD8 / #3B2F1E / #7A3E00 (muted #5E4E38) | 11.1 | 7.1 | 1.56 | 6.8 | 1.41 | new |
+
+#### Rules bent
+- **A control's label on a kept brand fill reads at 4.5:1**, so a site's own white-on-orange (2.4:1) becomes a dark label. Tiles (Wordle) keep the site's pairing at 2.2:1.
+- **Neutral controls take a theme shade** (grey link-buttons, stripped or translucent `role=button` tiles, clickable rounded boxes), as S18 did for `<button>`.
+- **Corpus without deep pages** (time); deep pages and the forced-state detector for flagged sites are S25's.
+- No `SITE_FIXES`.
+
+#### Notes for S25
+**Decided Dec 23 (user):** a control that loses its shape is a **release blocker**: if a user can't tell it's a button, the site is effectively broken. Items 1 and 2 must reach zero on the shape detector before the release session.
+
+1. **Neutral pills on themed bars** (Walmart / Best Buy search buttons, Booking fields, Wells Fargo "Sign On", Vimeo, Pinterest): the button step's surface and slab rules clear them; a theme shade is the theme-first answer. The biggest remaining class.
+2. **Elements the full pass never reaches** on heavy pages (Booking: 576 meaning candidates visited) — the S23 "late passes" family; needs a coverage fix, not a rule.
+3. **Light Mode text #1F1F1F on mid-dark brand fills** inside sheets (OneTrust "Accept Cookies" 2.8:1).
+4. NFL after-scroll frames vs S23 (above): re-measure on the phone (S23 felt the same as Aura off).
+5. Toast's "Sign in for a faster ordering experience" tooltip (dark #333 card) takes the page color and hides the heading under it on the dark preset; it's gone before a scripted read, so it isn't reproduced.
+6. Duolingo's white "I already have an account" (`::before` white face) stays a bright slab on dark themes.
+7. Deep pages for shopping, food and travel with the shape detector; the forced-state detector on the flagged sites.
+
 
 ### Plan after the Dec 22 phone findings (upload moved; date to be set by the user)
 **Dec 19–22, S22 build (committed `671a344`), real use rather than the checklist; screenshots ~/Downloads/IMG_0986–0988 and IMG_1026, a dark preset.** The user only got through part of the S22 phone check ("some of what I tested looked good"). The rest moves to after S23. Real use turned up two new failures. User: "We cannot be having issues like either of these on any website." Both block release, as SM-1 and SEE-1 did.
@@ -4239,6 +4508,8 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
     - **Speed:** first failed against S23's first pass (CNN, Amazon, NFL's flick). Bisected and fixed; now at or below it.
   - **Committed Dec 23 on the user's word.** Tests, A/B and speed passed; the gate isn't zero (each leftover is listed under "Still not zero" in the S23 section).
 - **Dec 23 phone check (S23 build, IMG_1057–1058):** partial; "looks pretty good", CNN and NFL no different from Aura off. New BL-3: the orange Checkout pill in Toast's cart drawer (order.burgerlounge.com) loses its fill on the dark preset, so the white label shows no button (S22 too). New goal: Dark Mode and Light Mode match Google's own dark and light themes (today's Dark Mode differs mostly in links), and many more presets. Decided: S24 does BL-3 with a "control lost its shape" detector, then the themes; release moves to S25. Session 24 prompt written. No code changes.
+- **Session 24 (Dec 23, overnight, user asleep):** BL-3 traced on Toast's own markup and sheet (no cart added) and fixed in the engine; `fixture-brand-cta` (second-origin sheet) fails on S23, passes now. New `shape.js` "control lost its shape" detector; full corpus (396 sites, no deep pages) then a rerun of the 94 flagged sites: lost shapes 63 / 79 → 56 / 61 sites (dark / light), chromatic → neutral 52 / 41 → 19 / 20; not zero, leftovers listed. Dark Mode and Light Mode set to Google's colors (sign-in page measured; Search walls Playwright) with optional visited / muted tokens; 28 new presets, readability unit test, 6 old presets fixed; Swift copies generated from one source. Fixture A/B better or equal, layout Δ 0; Aura time at or below S23. Committed Dec 24 on the user's word, the gate not at zero.
+- **Dec 24 phone check (S24 working tree, IMG_1069–1072, IMG_1074–1077):** partial; most sites fine. With Google's own footer "Dark theme" set to off, Google sends light CSS and Aura's theming of it shows white separator lines and Google's light-theme blue on titles, two link colors per result on High contrast (G-12). The search pill may lose its shape (G-13). On a UC Davis article, a dark bar under the header grows with scroll and covers text (UCD-1). Decided: S24b fixes these first (short, Google-targeted gates, no corpus), then S25 as planned. Session 24b prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

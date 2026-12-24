@@ -1,0 +1,50 @@
+/* fixture-brand-cta's sheet, served from a second origin (Toast's
+   public_*.min.css on CloudFront: cross-origin, unreadable to CSSOM).
+   Rules copied from Toast's sheet, trimmed to the components used. */
+body{background-color:var(--ds-surface-default, var(--tsw-background-color));color:var(--tsw-primary-text-color)}
+h1{font-size:28px;text-transform:uppercase}
+button.button,div.button,.buttonLink{cursor:pointer;font-size:14pt;padding:9px 26px;border-radius:32px;border:none;width:-webkit-fit-content;width:fit-content}
+button.button.primary,div.button.primary,.buttonLink.primary{color:var(--ds-text-on-bg-primary, var(--tsw-primary-contrasting-color));background-color:var(--ds-background-primary, var(--tsw-primary-color));border-color:var(--ds-background-primary, var(--tsw-primary-color));box-sizing:border-box;text-decoration:none}
+button.button.secondary,div.button.secondary,.buttonLink.secondary{background-color:var(--ds-surface-default, var(--tsw-background-color));color:var(--tsw-primary-text-color);border:1.5px solid var(--ds-background-primary, var(--tsw-primary-color));box-sizing:border-box;text-decoration:none}
+.brandWide{display:block;width:100%;height:48px;border:0;border-radius:12px;background-color:var(--ds-background-primary);color:var(--ds-text-on-bg-primary);font:600 16px -apple-system,Helvetica,Arial,sans-serif}
+.greyBtn{display:block;padding:12px 16px;border-radius:8px;background-color:#f2f2f2;color:#252525;text-decoration:none;text-align:center}
+.card{background-color:#fff;padding:12px;border-radius:12px}
+.stickyFooterContainer{background:linear-gradient(360deg, var(--ds-surface-default, var(--tsw-background-color)) 20.67%, rgba(255, 255, 255, 0) 100%);position:-webkit-sticky;position:sticky;bottom:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:16px;z-index:8;padding:20px 16px;box-sizing:border-box}
+.stickyFooterContainer .footer{display:flex;align-items:center;width:100%;color:var(--ds-text-on-bg-primary, var(--tsw-primary-contrasting-color));background-color:var(--ds-background-primary, var(--tsw-primary-color));border-radius:50px;font-size:16px;height:48px;border:unset;padding:0}
+.stickyFooterContainer .footer:active{background-color:color-mix(in oklch, var(--ds-background-primary, var(--tsw-primary-color)) 100%, black 8%)}
+.stickyFooterContainer .footer:active .cart{background-color:color-mix(in oklch, var(--ds-background-primary-focus, var(--tsw-primary-hover-color)) 100%, black 8%)}
+.stickyFooterContainer .footer .content{padding:0 24px;width:100%;text-align:left}
+.stickyFooterContainer .footer .content .amount{font-weight:700}
+.stickyFooterContainer .footer .cart{display:flex;align-items:center;gap:8px;background-color:var(--ds-background-primary-focus, var(--tsw-primary-hover-color));border-radius:0 50px 50px 0;padding:0 16px;height:100%}
+.stickyFooterContainer .footer .cart .bag{display:inline-block;width:18px;height:18px;border:2px solid currentColor;border-radius:3px}
+.cartModal{position:fixed;inset:0;z-index:1000}
+.cartModal .overlay{position:absolute;inset:0;background-color:rgba(0,0,0,.5)}
+.cartModal .overlay.fadeIn{animation:fadeIn .2s ease-out}
+.cartModal .wrapper{position:absolute;top:0;right:0;bottom:0;width:100%;display:flex}
+.cartModal .wrapper.slideIn{animation:slideIn .3s ease-out}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideIn{from{transform:translateX(100%)}to{transform:none}}
+.cartModal .wrapper .content{display:flex;flex-direction:column;width:100%;height:100%;background-color:#fff}
+.cartModal .wrapper .content .header{display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:.75px solid #e5e5e5}
+.cartModal .wrapper .content .header h2{margin:0 0 0 12px;font-size:22px;text-transform:uppercase;display:inline}
+.cartModal .wrapper .content .header .cartIcon{display:inline-block;width:32px;height:32px;border-radius:50%;background-color:#fde8d7;vertical-align:middle}
+.cartModal .wrapper .content .header .closeButton{background:none;border:0;font-size:28px;color:#252525}
+.cartModal .wrapper .content .cart{display:flex;flex-direction:column;justify-content:space-between;height:100%;background-color:#fff;flex:1;min-height:0}
+.cartModal .wrapper .content .cart .body{overflow-y:auto;display:flex;flex-direction:column;height:100%}
+.cartModal .wrapper .content .cart .body .paddedContent{padding:16px;display:flex;flex-direction:column;flex-grow:1}
+.cartModal .item{display:flex;align-items:center;gap:12px}
+.cartModal .item .name{flex:1;font-weight:700;text-transform:uppercase}
+.quantityButton{width:32px;height:32px;border-radius:50%;border:1px solid #252525;background:transparent;color:#252525;font-size:20px;line-height:1}
+.cartModal .wrapper .content .cart .body .addItemButton{background:none;display:flex;height:32px;width:fit-content;padding:0 16px;margin-top:16px;justify-content:center;align-items:center;gap:4px;border-radius:32px;border:1px solid rgba(0,0,0,.12);align-self:center;color:#202020;font-weight:400}
+.cartModal .wrapper .content .cart .footer{display:flex;flex-direction:column;gap:20px;padding:24px 16px;border-top:.75px solid #e5e5e5}
+.cartModal .footer .line{display:flex;justify-content:space-between}
+.checkoutButton{background-color:var(--ds-background-primary, var(--tsw-primary-color));box-shadow:none !important;width:100%;height:48px;display:flex;justify-content:space-between;align-items:center;color:var(--ds-text-on-bg-primary, var(--tsw-primary-contrasting-color));padding:8px 24px;font-size:16px;box-sizing:border-box;font-weight:600}
+.checkoutButton:hover{background-color:var(--ds-background-primary-focus, var(--tsw-primary-hover-color));cursor:pointer}
+.checkoutButtonAction{background:transparent;border:none;padding:0;width:100%;cursor:pointer;text-decoration:none;display:block}
+.a-button{display:block;border-radius:100px;background-color:#ffd814;height:44px;line-height:44px;text-align:center}
+.a-button .a-button-inner{display:block;height:100%}
+.a-button .a-button-text{display:block;color:#0f1111;text-decoration:none}
+.ctaWrap{border-radius:8px;background-color:#1f6fd1;height:48px;line-height:48px;text-align:center}
+.ctaWrap a{display:block;color:#fff;text-decoration:none;font-weight:600}
+.lipBtn{position:relative;display:block;transform:translateZ(0);height:50px;line-height:50px;text-align:center;color:#fff;font-weight:700;text-decoration:none;text-transform:uppercase}
+.lipBtn::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:12px;background-color:#58cc02;box-shadow:0 4px 0 #58a700}

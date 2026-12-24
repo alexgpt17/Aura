@@ -22,6 +22,7 @@ const REPO = path.resolve(HERE, '../..');
 // worktree of an older commit, for A/B runs.
 const EXT = process.env.AURA_EXT_DIR ? path.resolve(process.env.AURA_EXT_DIR) : path.join(REPO, 'ios/TintExtension Extension/Resources');
 const FIXTURE_ORIGIN = 'https://fixture.aura.test';
+const FIXTURE_SHEET_ORIGIN = 'https://cdn.fixture-sheets.test';
 
 // ---- CLI -------------------------------------------------------------------
 
@@ -55,8 +56,13 @@ function parseArgs(argv) {
 
 const THEMES = {
     // Same shape ThemeSelectionScreen writes (globalTheme = completeTheme).
-    dark: { enabled: true, id: 'dark', background: '#1C1C1E', text: '#FFFFFF', link: '#0A84FF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
-    light: { enabled: true, id: 'light', background: '#F2F2F7', text: '#000000', link: '#007AFF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    // Session 24: Dark Mode and Light Mode as the app ships them (Google's
+    // dark and light themes; src/constants/presetThemes.js).
+    dark: { enabled: true, id: 'dark', background: '#1F1F1F', text: '#E3E3E3', link: '#99C3FF', visited: '#C58AF9', muted: '#C4C7C5', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    light: { enabled: true, id: 'light', background: '#FFFFFF', text: '#1F1F1F', link: '#1A0DAB', visited: '#681DA8', muted: '#4D5156', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    // The presets before Session 24, for A/B runs against older baselines.
+    dark23: { enabled: true, id: 'dark', background: '#1C1C1E', text: '#FFFFFF', link: '#0A84FF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    light23: { enabled: true, id: 'light', background: '#F2F2F7', text: '#000000', link: '#007AFF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
     // The app's "Gray" preset: a dark theme with a light link color, the
     // shape of X-9 (link-colored text on white pills). Session 8.
     gray: { enabled: true, id: 'gray', background: '#3A3A3C', text: '#F2F2F7', link: '#64D2FF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
@@ -897,6 +903,13 @@ async function runLoad(browser, opts) {
             // (fixture-csp-tokens: a Content-Security-Policy header).
             else if (fs.existsSync(file)) route.fulfill({ status: 200, contentType: 'text/html', headers: site.headers, body: fs.readFileSync(file) });
             else route.fulfill({ status: 404, body: 'no fixture' });
+        });
+        // Session 24 (BL-3): a fixture's sheet served from a second origin
+        // with no CORS header, so CSSOM can't read it (Toast's CloudFront).
+        await ctx.route(FIXTURE_SHEET_ORIGIN + '/**', route => {
+            const file = path.join(HERE, 'fixtures', path.basename(new URL(route.request().url()).pathname));
+            if (/\.css$/.test(file) && fs.existsSync(file)) route.fulfill({ status: 200, contentType: 'text/css', body: fs.readFileSync(file) });
+            else route.fulfill({ status: 404, body: 'no sheet' });
         });
     }
     const themed = theme !== 'none';

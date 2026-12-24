@@ -195,3 +195,17 @@ Note: Chromium runs init scripts before `<html>` exists; Safari runs document_st
   - Field checks skip what already fails before the focus, as forced states skip rest failures.
   - The text color read is the text fill unless its alpha is under 0.3. A regex on `, 0)` had read black fills as transparent.
   - Text over text reads a linear gradient's color at the hit point, for the four axis directions, instead of its stops' average. Gradient elements aren't cached by element.
+
+## Session 24 additions (BL-3, themes)
+- **`shape.js`** (corpus `shape` per state, except `flick`): each visible control on screen (a button, a link with a box, `[role=button]`, a submit input, a `summary`, or a clickable rounded box with a fill) is sampled in three rings of screenshot pixels: just inside its edges (away from the label), on its edge, and just outside it (top and bottom only for a wide control, whose ends can touch its sheet's edge). A control has a shape when its inside stands apart from its outside (CIE76 ΔE ≥ 5) or its edge does (≥ 8). Controls are matched with theming off by tag, id, classes, label and order, in the same state:
+  - **lost (fill):** theming off its fill stood apart, theming on it has no shape;
+  - **lost (outline):** theming off only a border showed, theming on none does;
+  - **chromatic → neutral:** a fill with LCh chroma ≥ 30 shows under 10 (listed, not gated: neutral states and Aura's state shade are by design).
+  - `node corpus.js --table <dir>` prints the shape table after the others. Proven on `fixture-brand-cta`: S23 flags the Checkout pill (lost fill, chromatic → neutral) and the "Add items" pill (lost outline); S24 0.
+  - The pixel detectors share one screenshot per state (a heavy page's screenshot takes seconds: CNN 5 s).
+- **`AURA_NO_STATES=1`:** the corpus skips the forced-state detector (the slow part); run it on flagged sites afterwards.
+- **Second-origin sheets:** a fixture can link `https://cdn.fixture-sheets.test/<name>.css`, served from `fixtures/` with no CORS header, so CSSOM can't read it (Toast's CloudFront sheets). `fixture-brand-cta` uses it.
+- **`states.js`** reads colors in other functions (`oklch()` from a state rule's `color-mix(in oklch, …)`) through a canvas; they had read as no fill.
+- **`presets.js`:** every preset in `src/constants/presetThemes.js` (or `--ids`) on five live pages, dark and light schemes: small screenshots, text and control contrast, see-through layers; `sheet.html` shows them side by side.
+- **`sidebyside.js`:** Google's sign-in page in its native dark and light themes next to Wikipedia, a news site and a shop under Dark Mode and Light Mode (Google Search answers automated browsers with a captcha).
+- **Theme tokens:** a harness theme may carry `visited` and `muted` (optional, as the app's presets do).

@@ -2359,9 +2359,21 @@
     var DARK_THEME_LIGHT_BORDER_MIN_LUM = 0.45;
     var LIGHT_THEME_BORDER_MIN_LUM = 0.3;
     var LIGHT_THEME_BORDER_MAX_LUM = 0.92;
-    function themedBorderKind(border, themeLight) {
-        if (!border || border.a < 0.5) return null;
+    // Session 24 (BL-3): a neutral line that wouldn't show on the theme's
+    // page (Toast's #252525 "+" ring and its rgba(0,0,0,.12) "Add items"
+    // pill on a dark theme): composited over the theme background, under
+    // this contrast it's 'faint' and takes the theme's border.
+    var FAINT_BORDER_MAX_CONTRAST = 1.3;
+    var FAINT_BORDER_MIN_ALPHA = 0.05;
+    function themedBorderKind(border, themeLight, themeBg) {
+        if (!border || border.a < FAINT_BORDER_MIN_ALPHA) return null;
         if (Math.max(border.r, border.g, border.b) - Math.min(border.r, border.g, border.b) > THEMED_BORDER_MAX_CHROMA) return null;
+        if (themeBg) {
+            var a = Math.min(1, border.a);
+            var shown = { r: border.r * a + themeBg.r * (1 - a), g: border.g * a + themeBg.g * (1 - a), b: border.b * a + themeBg.b * (1 - a) };
+            if (contrastRatio(relativeLuminance(shown.r, shown.g, shown.b), relativeLuminance(themeBg.r, themeBg.g, themeBg.b)) < FAINT_BORDER_MAX_CONTRAST) return 'faint';
+        }
+        if (border.a < 0.5) return null;
         var lb = relativeLuminance(border.r, border.g, border.b);
         // On a dark theme a light gray line is a bright stripe across the
         // themed page (Census' header rule, #d0dce1): the theme's border.
@@ -3062,6 +3074,17 @@
         if (vw > 0 && width >= vw * MEANING_BAR_WIDTH_FRAC && height > MEANING_THIN_BAR) return false;
         return width * height <= MEANING_MAX_AREA;
     }
+    // Session 24 (BL-3): a control's face can span the screen. Toast's
+    // Checkout pill (361 x 48, rounded, inside its link) is a call to
+    // action, not a bar: a rounded box this short, the face of a control,
+    // is decided as a meaning box whatever its width.
+    var CONTROL_FACE_MIN_HEIGHT = 20;
+    var CONTROL_FACE_MAX_HEIGHT = 72;
+    var CONTROL_FACE_MIN_RADIUS = 4;
+    function isControlFaceRect(width, height, vw) {
+        if (!(width >= MEANING_MIN_SIDE) || !(height >= CONTROL_FACE_MIN_HEIGHT) || height > CONTROL_FACE_MAX_HEIGHT) return false;
+        return !(vw > 0) || width <= vw + 1;
+    }
     /**
      * Whether a stripped fill carries meaning:
      *   'chromatic' a colored fill on a small box;
@@ -3072,10 +3095,15 @@
      *               only in fill (zebra rows by nth-child) don't count.
      * @param {{ fill, sized: boolean, peerDistinct: boolean }} info
      */
+    // 'control' (Session 24): a neutral fill on the face of a control (a
+    // link or button) that stood apart from what it sat on: theme first,
+    // it takes a theme shade, so the control keeps its shape (a light gray
+    // button on a white page went clear and became a bare link).
     function meaningFillKind(info) {
         if (!info || !info.fill || info.fill.a < 0.5 || !info.sized) return null;
         if (isChromaticFill(info.fill)) return 'chromatic';
-        return info.peerDistinct ? 'distinct' : null;
+        if (info.peerDistinct) return 'distinct';
+        return info.control ? 'control' : null;
     }
     function mixRgb(a, b, t) {
         return { r: Math.round(a.r + (b.r - a.r) * t), g: Math.round(a.g + (b.g - a.g) * t), b: Math.round(a.b + (b.b - a.b) * t), a: 1 };
@@ -3123,7 +3151,9 @@
             return { mode: 'tone', bg: toned };
         }
         if (info.split) return { mode: 'keep' };
-        var shade = neutralStateShade({ fill: info.fill, under: info.pageFill, themedUnder: themeBg, themeText: themeText });
+        // A control's fill is measured from what it sat on (info.under, the
+        // nearest authored fill above it), not the page.
+        var shade = neutralStateShade({ fill: info.fill, under: info.under || info.pageFill, themedUnder: themeBg, themeText: themeText });
         // A neutral that sat on the page's own color (Wordle's typed tile,
         // #121213 on #121213) shows the theme as the page did (S18, WD-3).
         if (!shade) return { mode: 'page' };
@@ -3193,7 +3223,10 @@
             // The site's own text on the site's own fill: its pairing. The
             // theme's text (the sheet's, inherited) has to read.
             var isThemeText = themeText && Math.max(Math.abs(info.text.r - themeText.r), Math.abs(info.text.g - themeText.g), Math.abs(info.text.b - themeText.b)) <= 2;
-            if (info.mode === 'keep' && !isThemeText && ratio >= MEANING_KEEP_TEXT_MIN) return null;
+            // A control's label has to read (Session 24, BL-3: Toast's white
+            // on its orange Checkout is 2.4:1): the fill stays, the label
+            // takes a readable ink. A tile's letters keep the site's pairing.
+            if (info.mode === 'keep' && !isThemeText && !info.control && ratio >= MEANING_KEEP_TEXT_MIN) return null;
         }
         var options = [themeText, { r: 255, g: 255, b: 255 }, { r: 0, g: 0, b: 0 }].filter(Boolean);
         var best = null, bestRatio = 0;
@@ -3661,6 +3694,8 @@
         stateControlDecision: stateControlDecision,
         isChromaticFill: isChromaticFill,
         isMeaningSizedRect: isMeaningSizedRect,
+        isControlFaceRect: isControlFaceRect,
+        CONTROL_FACE_MIN_RADIUS: CONTROL_FACE_MIN_RADIUS,
         shownText: shownText,
         mutedTextLift: mutedTextLift,
         meaningFillKind: meaningFillKind,

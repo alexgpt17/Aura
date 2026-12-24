@@ -112,6 +112,8 @@ async function syncThemeFromAppGroup() {
                         currentTheme.background !== newTheme.background ||
                         currentTheme.text !== newTheme.text ||
                         currentTheme.link !== newTheme.link ||
+                        (currentTheme.visited || '') !== (newTheme.visited || '') ||
+                        (currentTheme.muted || '') !== (newTheme.muted || '') ||
                         currentTheme.enabled !== newTheme.enabled ||
                         currentTheme.backgroundType !== newTheme.backgroundType ||
                         currentTheme.backgroundGradient !== newTheme.backgroundGradient ||

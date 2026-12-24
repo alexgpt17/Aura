@@ -15,6 +15,7 @@ import { useAppTheme } from '../contexts/AppThemeContext';
 import Snackbar from '../components/Snackbar';
 import ThemePreview from '../components/ThemePreview';
 import { ThemeListRow } from '../components/ThemeSwatch';
+import { PRESET_THEME_DATA, THEME_SECTIONS as THEME_SECTION_DATA } from '../constants/presetThemes';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
 interface BrowseThemesScreenProps {
@@ -32,18 +33,16 @@ interface Theme {
   background: string;
   text: string;
   link: string;
+  // Optional (Session 24): a visited link's color and secondary text.
+  visited?: string;
+  muted?: string;
   preview: { background: string; text: string; link: string };
   backgroundType?: 'color' | 'gradient' | 'split';
   backgroundGradient?: string;
-  category: 'basics' | 'colors' | 'nature' | 'atmosphere';
+  category: 'basics' | 'neutrals' | 'colors' | 'nature' | 'atmosphere';
 }
 
-export const THEME_SECTIONS: { id: Theme['category']; title: string }[] = [
-  { id: 'basics', title: 'BASICS' },
-  { id: 'colors', title: 'COLORS' },
-  { id: 'nature', title: 'NATURE' },
-  { id: 'atmosphere', title: 'ATMOSPHERE' },
-];
+export const THEME_SECTIONS = THEME_SECTION_DATA as { id: Theme['category']; title: string }[];
 
 function preset(
   partial: Omit<Theme, 'preview'> & { preview?: Theme['preview'] },
@@ -58,264 +57,9 @@ function preset(
   };
 }
 
-// Preset Themes — categorized Theme Library
-export const PRESET_THEMES: Theme[] = [
-  // —— Basics (system-like surfaces) ——
-  preset({
-    id: 'light',
-    name: 'Light Mode',
-    category: 'basics',
-    background: '#F2F2F7',
-    text: '#000000',
-    link: '#007AFF',
-  }),
-  preset({
-    id: 'dark',
-    name: 'Dark Mode',
-    category: 'basics',
-    background: '#1C1C1E',
-    text: '#FFFFFF',
-    link: '#0A84FF',
-  }),
-
-  // —— Colors ——
-  preset({
-    id: 'black',
-    name: 'Black',
-    category: 'colors',
-    background: '#000000',
-    text: '#FFFFFF',
-    link: '#0A84FF',
-  }),
-  preset({
-    id: 'gray',
-    name: 'Gray',
-    category: 'colors',
-    background: '#3A3A3C',
-    text: '#F2F2F7',
-    link: '#64D2FF',
-  }),
-  preset({
-    id: 'sepia',
-    name: 'Sepia',
-    category: 'colors',
-    background: '#F1EADF',
-    text: '#4A3F35',
-    link: '#006A71',
-  }),
-  preset({
-    id: 'green',
-    name: 'Green',
-    category: 'colors',
-    background: '#0B3D0B',
-    text: '#D4F5D4',
-    link: '#30D158',
-  }),
-  preset({
-    id: 'red',
-    name: 'Red',
-    category: 'colors',
-    background: '#3B0A0A',
-    text: '#FFE5E5',
-    link: '#FF453A',
-  }),
-  preset({
-    id: 'orange',
-    name: 'Orange',
-    category: 'colors',
-    background: '#3B1D05',
-    text: '#FFE8D1',
-    link: '#FF9F0A',
-  }),
-  preset({
-    id: 'yellow',
-    name: 'Yellow',
-    category: 'colors',
-    background: '#2C2500',
-    text: '#FFF6C2',
-    link: '#FFD60A',
-  }),
-  preset({
-    id: 'blue',
-    name: 'Blue',
-    category: 'colors',
-    background: '#001F3F',
-    text: '#D6EBFF',
-    link: '#64D2FF',
-  }),
-  preset({
-    id: 'purple',
-    name: 'Purple',
-    category: 'colors',
-    background: '#1C0A2E',
-    text: '#F0E6FF',
-    link: '#BF5AF2',
-  }),
-  preset({
-    id: 'pink',
-    name: 'Pink',
-    category: 'colors',
-    background: '#2E0A1C',
-    text: '#FFE5F0',
-    link: '#FF375F',
-  }),
-  preset({
-    id: 'teal',
-    name: 'Teal',
-    category: 'colors',
-    background: '#003333',
-    text: '#D4FFFA',
-    link: '#64D2FF',
-  }),
-  preset({
-    id: 'monochrome',
-    name: 'Monochrome',
-    category: 'colors',
-    background: '#000000',
-    text: '#FFFFFF',
-    link: '#007AFF',
-  }),
-
-  // —— Nature ——
-  preset({
-    id: 'forest',
-    name: 'Forest',
-    category: 'nature',
-    background: '#1A3D1A',
-    text: '#C8E6C9',
-    link: '#81C784',
-  }),
-  preset({
-    id: 'ocean',
-    name: 'Ocean',
-    category: 'nature',
-    background: '#001F3F',
-    text: '#B3D9FF',
-    link: '#4DA6FF',
-  }),
-  preset({
-    id: 'sunset',
-    name: 'Sunset',
-    category: 'nature',
-    background: '#2A1030',
-    text: '#FFE4C4',
-    link: '#FF8C42',
-  }),
-  preset({
-    id: 'meadow',
-    name: 'Meadow',
-    category: 'nature',
-    background: '#1E3A1E',
-    text: '#E8F5E9',
-    link: '#A5D6A7',
-  }),
-  preset({
-    id: 'desert',
-    name: 'Desert',
-    category: 'nature',
-    background: '#3E2A14',
-    text: '#F5E6D3',
-    link: '#E8A87C',
-  }),
-  preset({
-    id: 'aurora',
-    name: 'Aurora',
-    category: 'nature',
-    background: '#0B1A2A',
-    text: '#E0FFF8',
-    link: '#5EF0C0',
-  }),
-  preset({
-    id: 'coral',
-    name: 'Coral',
-    category: 'nature',
-    background: '#3A1520',
-    text: '#FFE8E0',
-    link: '#FF6F61',
-  }),
-  preset({
-    id: 'moss',
-    name: 'Moss',
-    category: 'nature',
-    background: '#1A2E1A',
-    text: '#DCE8C8',
-    link: '#9CCC65',
-  }),
-
-  // —— Atmosphere ——
-  preset({
-    id: 'midnight',
-    name: 'Midnight',
-    category: 'atmosphere',
-    background: '#0A0E27',
-    text: '#E8E6FF',
-    link: '#6C5CE7',
-  }),
-  preset({
-    id: 'chroma',
-    name: 'Chroma',
-    category: 'atmosphere',
-    background: '#1A1A2E',
-    text: '#F0F0F0',
-    link: '#FF6B6B',
-  }),
-  preset({
-    id: 'espresso',
-    name: 'Espresso',
-    category: 'atmosphere',
-    background: '#1A120C',
-    text: '#F0E6DA',
-    link: '#D4A574',
-  }),
-  preset({
-    id: 'lavender',
-    name: 'Lavender',
-    category: 'atmosphere',
-    background: '#1E1630',
-    text: '#F3EEFF',
-    link: '#C9B6FF',
-  }),
-  preset({
-    id: 'ice',
-    name: 'Ice',
-    category: 'atmosphere',
-    background: '#0E1A22',
-    text: '#E8F4FA',
-    link: '#7FDBFF',
-  }),
-  preset({
-    id: 'paper',
-    name: 'Paper',
-    category: 'atmosphere',
-    background: '#FAF7F2',
-    text: '#2C2C2C',
-    link: '#1A5F7A',
-  }),
-  preset({
-    id: 'nord',
-    name: 'Nord',
-    category: 'atmosphere',
-    background: '#2E3440',
-    text: '#ECEFF4',
-    link: '#88C0D0',
-  }),
-  preset({
-    id: 'dracula',
-    name: 'Dracula',
-    category: 'atmosphere',
-    background: '#282A36',
-    text: '#F8F8F2',
-    link: '#BD93F9',
-  }),
-  preset({
-    id: 'rose',
-    name: 'Rose',
-    category: 'atmosphere',
-    background: '#2A1218',
-    text: '#FFE8EE',
-    link: '#FF85A1',
-  }),
-];
+// Preset Themes — categorized Theme Library. One list for the app, the
+// Swift copies and the readability test (Session 24).
+export const PRESET_THEMES: Theme[] = (PRESET_THEME_DATA as Omit<Theme, 'preview'>[]).map(t => preset(t));
 
 /** @deprecated Prefer pure-black / OLED themes under Colors */
 export const BATTERY_EFFICIENT_THEME_IDS = ['black', 'dark', 'gray'];
@@ -469,6 +213,8 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
         background: theme.background,
         text: theme.text,
         link: theme.link,
+        ...(theme.visited ? { visited: theme.visited } : {}),
+        ...(theme.muted ? { muted: theme.muted } : {}),
         backgroundType: (theme.backgroundType || 'color') as 'color' | 'gradient' | 'split',
         backgroundImage: null,
         backgroundGradient: theme.backgroundGradient || null,
