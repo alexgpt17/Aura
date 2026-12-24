@@ -940,6 +940,17 @@
         const link = theme.link || '#8ab4f8';
         return H && H.readableLinkColor ? H.readableLinkColor(link, theme.background || '#121212') : link;
     }
+    // Session 24: optional per-theme tokens (Dark Mode and Light Mode
+    // match Google's). A visited link color, made readable like the link;
+    // absent, visited links take the link color as before.
+    function themeVisitedColor(theme) {
+        if (!theme.visited || !H || !H.parseHexColor || !H.parseHexColor(theme.visited)) return null;
+        return H.readableLinkColor ? H.readableLinkColor(theme.visited, theme.background || '#121212') : theme.visited;
+    }
+    // Secondary text; absent, the theme's text at 65 %.
+    function themeMutedColor(theme) {
+        return theme.muted && H && H.parseHexColor && H.parseHexColor(theme.muted) ? theme.muted : null;
+    }
 
     // 2. CORE THEME GENERATOR
     function getFullStyleSheet(theme) {
@@ -960,6 +971,8 @@
         // The theme's link color, made readable on the theme background
         // (bends "your chosen color" for 4.5:1; Session 17 corpus).
         const resolvedLink = isSplit ? invertText : themeLinkColor(theme);
+        const resolvedVisited = isSplit ? null : themeVisitedColor(theme);
+        const resolvedMuted = isSplit ? null : themeMutedColor(theme);
         const splitLayerCss = (isSplit && Split && Split.liveSplitPaintCss)
             ? Split.liveSplitPaintCss(splitColors.dark, splitColors.light, Split.SPLIT_PCT_START)
             : (isSplit && Split && Split.liveSplitLayerCss)
@@ -1037,7 +1050,8 @@
                    missing a usage site. */
                 --aura-surface: var(--aura-bg);
                 --aura-elevated: var(--aura-bg);
-                --aura-muted: color-mix(in srgb, var(--aura-text) 65%, transparent);
+                --aura-muted: ${resolvedMuted || 'color-mix(in srgb, var(--aura-text) 65%, transparent)'};
+                --aura-visited: ${resolvedVisited || 'var(--aura-link)'};
                 --aura-border: ${border};
                 --aura-overlay: var(--aura-bg);
                 /* Semantic / design-system tokens (Wikipedia Codex, etc.).
@@ -1053,7 +1067,7 @@
                 --color-emphasized: var(--aura-text) !important;
                 --color-subtle: var(--aura-muted) !important;
                 --color-progressive: var(--aura-link) !important;
-                --color-visited: var(--aura-link) !important;
+                --color-visited: var(--aura-visited) !important;
                 --color-link: var(--aura-link) !important;
                 --color-link-red: var(--aura-link) !important;
                 --color-base-fixed: var(--aura-text) !important;
@@ -1306,6 +1320,7 @@
                 mix-blend-mode: ${textBlend} !important;
                 `}
             }
+            ${resolvedVisited ? 'a:visited { color: var(--aura-visited) !important; }' : ''}
             img, svg, video, canvas, iframe {
                 mix-blend-mode: normal !important;
             }
@@ -1842,6 +1857,7 @@
                     backdrop: cs.webkitBackdropFilter || cs.backdropFilter || 'none',
                     img: cs.backgroundImage,
                     opacity: cs.opacity,
+                    radius: cs.borderTopLeftRadius,
                 };
             } catch (e) {}
             if (paint) fadeEndPaint(el, paint);
@@ -3963,6 +3979,10 @@
                 if (++n > 250) break;
                 if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[inner.tagName]) continue;
                 if (inner.getAttribute('role') === 'button') continue;
+                // A control's face in the bar (Wells Fargo's white "Sign On"
+                // pill on its red header) is the meaning step's: shaded or
+                // kept, never cleared into the bar (Session 24 gate).
+                if (isChromeControlFace(inner)) continue;
                 // Overlay-role elements (menus, listboxes/autocomplete
                 // dropdowns, dialogs) are already correctly painted by the
                 // static OVERLAY_SELECTOR CSS rule the instant they appear.
@@ -4682,6 +4702,11 @@
     // Marked by contrastDecision; a transparent fill (gradient text) is
     // the site's and isn't marked.
     const contrastFillForced = new WeakSet();
+    // The sheet's rule that forces the fill on every descendant.
+    const SHEET_TEXT_FILL_SCOPE = 'dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [aria-modal="true"], [data-aura-sheet]';
+    function inSheetTextScope(el) {
+        try { return !!(el.parentElement && el.parentElement.closest(SHEET_TEXT_FILL_SCOPE)); } catch (e) { return false; }
+    }
     const contrastFillWritten = new Set();
     // The contrast step's colors are rules, not inline styles (Session 23
     // gate): a site's state rule mirrored into #aura-state-fills can't
@@ -6120,9 +6145,9 @@
         // SM-1 (Session 22): text the site keeps invisible stays so: an
         // inline color here would outrank the #aura-hidden-ink rule.
         if (fg && fg.a < 0.05) return null;
-        const bgParsed = H.effectiveBackground
+        const bgParsed = pseudoFaceFill(el) || (H.effectiveBackground
             ? H.effectiveBackground(el, getComputedStyle, currentTheme.background, effectiveBgCache)
-            : (H.parseHexColor && H.parseHexColor(currentTheme.background));
+            : (H.parseHexColor && H.parseHexColor(currentTheme.background)));
         if (!fg || !bgParsed) return null;
         const themeBgParsed = H.parseHexColor(currentTheme.background || '#121212');
         // Session 20 (AMZ-9): a status hue that clears 3:1 but not 4.5:1
@@ -6142,7 +6167,8 @@
             && el.closest && el.closest(CONTROL_TEXT_SELECTOR)) {
             statusLift = H.mutedTextLift(fg, bgParsed, 4.5, true);
         }
-        if (!statusLift && !H.hasPoorContrast(fg, bgParsed, 3.0)) {
+        const minRead = controlLabelOnBrand(el, bgParsed) ? 4.5 : 3.0;
+        if (!statusLift && !H.hasPoorContrast(fg, bgParsed, minRead)) {
             // Dark text that reads on a fill still fading to the theme
             // (Urban Plates' white store cards) is unreadable once the
             // fade ends: decide it then.
@@ -6173,7 +6199,7 @@
             ? H.statusTextColor(fg, bgParsed) : null);
         const picked = status ? 'rgb(' + status.r + ', ' + status.g + ', ' + status.b + ')'
             : H.pickReadableAgainstSurface
-            ? H.pickReadableAgainstSurface(bgParsed, preferred, 3.0)
+            ? H.pickReadableAgainstSurface(bgParsed, preferred, minRead)
             : preferred;
         // Text that would be dark on a dark theme is decided against a
         // light fill. When that fill is a site background transition still
@@ -6186,9 +6212,20 @@
         }
         const fillColor = style.webkitTextFillColor;
         const fillParsed = fillColor && fillColor !== style.color ? H.parseCssRgb(fillColor) : null;
-        if (fillParsed && fillParsed.a > 0) contrastFillForced.add(el);
+        // In a sheet the fill is forced to the theme text even where it
+        // matches `color` (Session 24, BL-3: the drawer's Checkout label
+        // went black in `color` and stayed white).
+        if ((fillParsed && fillParsed.a > 0) || (fillColor && fillColor === style.color && picked !== fillColor && inSheetTextScope(el))) contrastFillForced.add(el);
         else contrastFillForced.delete(el);
         return picked;
+    }
+
+    // A control's label on a kept brand fill reads at 4.5:1 (Session 24
+    // gate: the light preset's link blue on Amazon's yellow "Sign in
+    // securely", 3.6:1). Checked only on a chromatic fill.
+    function controlLabelOnBrand(el, bg) {
+        if (!bg || !H.isChromaticFill || !H.isChromaticFill(bg)) return false;
+        try { return !!el.closest(CONTROL_INSIDE_SELECTOR); } catch (e) { return false; }
     }
 
     // The longest background (or, with `prop`, other) transition still
@@ -6572,10 +6609,14 @@
             // one that sat on its container's own color goes clear and
             // shows the themed container, so a button never stands out
             // from a pill it matched (Reddit's vote buttons).
-            if ((d.mode === 'none' || d.mode === 'text') && !stripped && !repainted && !slabImg && textParsed && !isActiveSplitTheme(currentTheme)) {
-                const own = H.parseCssRgb(paints[i] && paints[i].bg);
+            // Session 24 (gate): a stripped one too (a role=button <div>
+            // the sheet clears: Lichess's pool tiles), and a translucent
+            // fill (rgba(46,44,40,.66)) as it showed over what it sat on.
+            // Neither had a fill of its own on the theme: no shape.
+            if ((d.mode === 'none' || d.mode === 'text') && !repainted && !slabImg && textParsed && !isActiveSplitTheme(currentTheme)) {
+                let own = H.parseCssRgb(paints[i] && paints[i].bg);
                 const ownImg = paints[i] && paints[i].img;
-                if (own && own.a >= 0.99 && (!ownImg || ownImg === 'none') && H.isNeutralFill(own)) {
+                if (own && own.a >= 0.5 && (!ownImg || ownImg === 'none') && H.isNeutralFill(own)) {
                     let under = null;
                     for (let j = 0; j < fullChain.length && !under; j++) {
                         const p = chainPaints[probeIndex.get(fullChain[j])];
@@ -6583,6 +6624,10 @@
                         if (c && c.a >= 0.5) under = c;
                     }
                     if (!under) under = authoredPageFill();
+                    if (own.a < 0.99) {
+                        const u = under || { r: 255, g: 255, b: 255 };
+                        own = { r: own.r * own.a + u.r * (1 - own.a), g: own.g * own.a + u.g * (1 - own.a), b: own.b * own.a + u.b * (1 - own.a), a: 1 };
+                    }
                     const themedUnder = themedParsed || themeBgParsed;
                     const shade = H.neutralStateShade({ fill: own, under, themedUnder, themeText: textParsed });
                     distinctFill = shade || themedUnder;
@@ -7199,7 +7244,74 @@
         if (isMeaningOwnedElsewhere(el)) { if (meaningPaints.has(el)) releaseMeaningPaint(el); return false; }
         if (meaningPaints.has(el)) return true;
         const box = meaningBox(el);
-        return !!box && H.isMeaningSizedRect(box[0], box[1], passViewport().vw);
+        if (!box) return false;
+        const vw = passViewport().vw;
+        return H.isMeaningSizedRect(box[0], box[1], vw)
+            || (!!H.isControlFaceRect && H.isControlFaceRect(box[0], box[1], vw) && !!meaningFaceControl(el, box));
+    }
+    // Session 24 (BL-3): the control an element is the face of: itself (a
+    // link with an href, a button) or a control up to two levels above
+    // whose box it fills. Toast's Checkout is a clear a.checkoutButtonAction
+    // around the div that paints the orange pill.
+    const CONTROL_FACE_COVER = 0.8;
+    function meaningControlOf(el, box) {
+        for (let n = el, d = 0; n && n.nodeType === 1 && d < 3; n = n.parentElement, d++) {
+            if (n.tagName === 'A' ? n.hasAttribute('href') : isButtonLikeElement(n)) {
+                if (n === el) return n;
+                const w = n.offsetWidth, h = n.offsetHeight;
+                return w > 0 && h > 0 && box[0] * box[1] >= CONTROL_FACE_COVER * w * h ? n : null;
+            }
+        }
+        return null;
+    }
+    // The control a face belongs to: around it, or inside it (a fill that
+    // wraps its link).
+    function meaningFaceControl(el, box) {
+        return meaningControlOf(el, box) || (controlInsideFace(el, box) ? el : null);
+    }
+    // Wide faces must be rounded: a square full-width row in a link is a
+    // menu row or a bar, themed as before.
+    function isMeaningControlFace(box, vw, paint) {
+        if (H.isMeaningSizedRect(box[0], box[1], vw)) return true;
+        return parseFloat(paint && paint.radius) >= (H.CONTROL_FACE_MIN_RADIUS || 4);
+    }
+    const MEANING_UNDER_DEPTH = 8;
+    function isClickableFace(el, paint) {
+        if (!(parseFloat(paint && paint.radius) > 0)) return false;
+        try { return getComputedStyle(el).cursor === 'pointer'; } catch (e) { return false; }
+    }
+    // A face can also wrap its control: Amazon's span.a-button (the yellow
+    // fill) > span.a-button-inner > a.a-button-text.
+    const CONTROL_INSIDE_SELECTOR = 'a[href], button, [role="button"], input[type="submit"], input[type="button"]';
+    function controlInsideFace(el, box) {
+        let c = null;
+        try { c = el.querySelector(CONTROL_INSIDE_SELECTOR); } catch (e) { return false; }
+        if (!c) return false;
+        let depth = 0;
+        for (let n = c.parentElement; n && n !== el && depth < 3; n = n.parentElement) depth++;
+        if (depth >= 3) return false;
+        const w = c.offsetWidth, h = c.offsetHeight;
+        return w > 0 && h > 0 && w * h >= CONTROL_FACE_COVER * 0.75 * box[0] * box[1];
+    }
+    // Cached per class list: the top-bar pass runs on scroll.
+    const chromeFaceCache = new WeakMap();
+    function isChromeControlFace(el) {
+        const key = typeof el.className === 'string' ? el.className : '';
+        const known = chromeFaceCache.get(el);
+        if (known && known.key === key) return known.face;
+        const face = isControlFaceElement(el);
+        chromeFaceCache.set(el, { key, face });
+        return face;
+    }
+    function isControlFaceElement(el) {
+        if (!MEANING_TAGS[el.tagName] && el.tagName !== 'SPAN') return false;
+        const box = meaningBox(el);
+        if (!box || !meaningFaceControl(el, box)) return false;
+        if (H.isMeaningSizedRect(box[0], box[1], passViewport().vw)) return true;
+        if (!H.isControlFaceRect || !H.isControlFaceRect(box[0], box[1], passViewport().vw)) return false;
+        let radius = 0;
+        try { radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0; } catch (e) {}
+        return radius >= (H.CONTROL_FACE_MIN_RADIUS || 4);
     }
     // Layout size, not the transformed rect: a tile mid-flip (rotateX
     // -90deg, when Wordle sets its state) is 0 px tall on screen.
@@ -7312,6 +7424,18 @@
         const index = new Map();
         els.forEach((el, i) => index.set(el, i));
         peerLists.forEach(list => list.forEach(p => { if (!index.has(p) && batch.length < MEANING_BATCH_MAX) { index.set(p, batch.length); batch.push(p); } }));
+        // A control's face, and the fills above it in the same batch (a
+        // neutral face is measured from what it sat on).
+        const controls = els.map(el => { const box = meaningBox(el); return box ? meaningFaceControl(el, box) : null; });
+        const unders = els.map((el, i) => {
+            if (!controls[i]) return null;
+            const chain = [];
+            for (let n = maskParentOf(el), d = 0; n && d < MEANING_UNDER_DEPTH && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) {
+                if (!index.has(n)) { if (batch.length >= MEANING_BATCH_MAX) break; index.set(n, batch.length); batch.push(n); }
+                chain.push(n);
+            }
+            return chain;
+        });
         const paints = readAuthoredPaint(batch);
         const themeBg = currentTheme.background || '#121212';
         const themeText = currentTheme.text || '#FFFFFF';
@@ -7335,22 +7459,34 @@
             // paint every time, whichever peers happen to be around
             // (Session 18, WD-3: one tile of a typed row lighter than the
             // others).
-            const stateKey = el.tagName + '|' + meaningBaseClasses(el) + '|' + sig + '|' + key;
+            // A clickable rounded box with no control markup (Lichess's
+            // pool tiles, `div.lpool`) is a control too (Session 24 gate).
+            const control = !!controls[i] || isClickableFace(el, paint);
+            const stateKey = el.tagName + '|' + meaningBaseClasses(el) + '|' + sig + '|' + key + (control ? '|c' : '');
             let decision = meaningStateDecisions.get(stateKey);
             if (!decision) {
                 const peerDistinct = peerLists[i].some(p => index.has(p) && meaningFillKey(paints[index.get(p)]) !== key && meaningSignature(p) !== sig);
-                const kind = H.meaningFillKind({ fill, sized: H.isMeaningSizedRect(box[0], box[1], vwNow), peerDistinct });
+                const sized = control ? isMeaningControlFace(box, vwNow, paint) : H.isMeaningSizedRect(box[0], box[1], vwNow);
+                const kind = H.meaningFillKind({ fill, sized, peerDistinct, control });
                 if (!kind) continue;
                 // A tint of the page's own family (Reddit's community
                 // #200a0b on #0e1113, RD-2) is the page, not a meaning hue.
                 if (kind === 'chromatic' && isSitePageFamily(fill, siteColorPageFill())) continue;
-                decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, split });
+                let under = null;
+                if (kind === 'control') {
+                    const chain = unders[i] || [];
+                    for (let j = 0; j < chain.length && !under; j++) {
+                        const c = H.parseCssRgb(paints[index.get(chain[j])] && paints[index.get(chain[j])].bg);
+                        if (c && c.a >= 0.5) under = c;
+                    }
+                }
+                decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, under, split });
                 if (!decision) continue;
                 if (meaningStateDecisions.size < MEANING_STATE_KEYS_MAX) meaningStateDecisions.set(stateKey, decision);
             }
             // Sat on the page's own color: the theme shows, as the page did.
             if (decision.mode === 'page') continue;
-            const rec = { mode: decision.mode, prev: null, text: false };
+            const rec = { mode: decision.mode, prev: null, text: false, control };
             el.setAttribute('data-aura-keep', '');
             let bg = fill;
             if (decision.mode !== 'keep') {
@@ -7379,7 +7515,7 @@
             let cs;
             try { cs = getComputedStyle(el); } catch (e) { continue; }
             const shown = H.parseCssRgb(cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color && /rgb/.test(cs.webkitTextFillColor) ? cs.webkitTextFillColor : cs.color);
-            const text = H.meaningTextColor({ text: shown, bg, mode, themeText });
+            const text = H.meaningTextColor({ text: shown, bg, mode, themeText, control: meaningPaints.get(el).control });
             if (!text) continue;
             const css = 'rgb(' + text.r + ', ' + text.g + ', ' + text.b + ')';
             const rec = meaningPaints.get(el);
@@ -7786,6 +7922,12 @@
         }
         return borderThemeLight;
     }
+    let borderBgKey = null, borderBgRgb = null;
+    function borderThemeBg() {
+        const bg = (currentTheme && currentTheme.background) || '#121212';
+        if (bg !== borderBgKey) { borderBgKey = bg; borderBgRgb = H.parseHexColor ? H.parseHexColor(bg) : null; }
+        return borderBgRgb;
+    }
     function visitBorderElement(el, out) {
         if (out.length >= BORDER_MAX_PER_PASS) return;
         if (borderPaints.has(el)) { out.push([el, null]); return; }
@@ -7804,12 +7946,14 @@
             // is the element's shape, not a hairline.
             if (cs['border' + s + 'Color'] === cs.color) continue;
             const c = H.parseCssRgb(cs['border' + s + 'Color']);
-            if (!c || c.a < 0.5) continue;
-            const kind = H.themedBorderKind ? H.themedBorderKind(c, themeLight) : null;
+            if (!c || c.a < 0.05) continue;
+            const kind = H.themedBorderKind ? H.themedBorderKind(c, themeLight, borderThemeBg()) : null;
             // A button-like box's pale hairline on the light preset too
-            // (Play2048's score box); a form control's outline is its shape.
+            // (Play2048's score box); a form control's outline is its shape,
+            // unless it wouldn't show on the theme.
             const formControl = control && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName);
-            if (formControl ? kind === 'dark' : kind) { out.push([el, c]); return; }
+            if (formControl ? kind === 'dark' || kind === 'faint' : kind) { out.push([el, c]); return; }
+            if (c.a < 0.5) continue;
             // Light (dark themes); the fill it's compared with is read in settle.
             if (!control && !themeLight && H.relativeLuminance(c.r, c.g, c.b) >= 0.7) { out.push([el, c]); return; }
         }
@@ -7878,7 +8022,7 @@
                 const c = H.parseCssRgb(paints[k + j] && paints[k + j].bg);
                 if (c && c.a >= 0.5) fill = c;
             }
-            const kind = H.themedBorderKind ? H.themedBorderKind(borders[i], themeLight) : null;
+            const kind = H.themedBorderKind ? H.themedBorderKind(borders[i], themeLight, borderThemeBg()) : null;
             const themed = kind || (!themeLight && H.isSubtleLightBorder(borders[i], fill));
             if (!el.isConnected || !themed) { releaseBorderPaint(el); continue; }
             if (!borderPaints.has(el)) borderPaints.set(el, [el.style.getPropertyValue('border-color'), el.style.getPropertyPriority('border-color')]);
@@ -8799,6 +8943,10 @@
     }
     function siteColorKind(el, c, pseudo, box) {
         if (!c || c.a < 0.5) return null;
+        // A fill the meaning step decided (kept, toned or shaded), or a
+        // control's face (Session 24, BL-3: Toast's full-width Checkout
+        // pill read as a brand bar and took the page color).
+        if (!pseudo && (meaningPaints.has(el) || isControlFaceElement(el))) return null;
         const theme = H.parseCssRgb(currentTheme && currentTheme.background || '');
         if (theme && Math.max(Math.abs(c.r - theme.r), Math.abs(c.g - theme.g), Math.abs(c.b - theme.b)) <= 2) return null;
         const page = siteColorPageFill();
@@ -9575,6 +9723,11 @@
             break;
         }
         if (!matched) return;
+        // Session 24 (gate): a control painted by its pseudo-element is the
+        // control's face, not a stale card layer: Duolingo's green "GET
+        // STARTED" is a link whose ::before (z-index -1) is the green pill.
+        // A chromatic face keeps its fill; the label reads on it.
+        if (keepPseudoControlFace(el, matched)) return;
 
         let token = el.getAttribute('data-aura-pbg');
         if (!token) {
@@ -9624,6 +9777,79 @@
         pseudoBgDirty = true;
     }
 
+    // host -> the pseudo face's fill (rgb), read by the contrast step.
+    const pseudoControlFaces = new Map();
+    function keepPseudoControlFace(el, pseudo) {
+        const isControl = el.tagName === 'A' ? el.hasAttribute('href') : isButtonLikeElement(el);
+        if (!isControl && !isControlFaceElement(el)) return false;
+        let fill = null;
+        try { fill = H.parseCssRgb(getComputedStyle(el, pseudo).backgroundColor); } catch (e) {}
+        if (!fill || fill.a < 0.9 || !H.isChromaticFill(fill)) return false;
+        if (pseudoBgRulesByToken.has(el.getAttribute('data-aura-pbg'))) {
+            pseudoBgRulesByToken.delete(el.getAttribute('data-aura-pbg'));
+            pseudoBgDirty = true;
+        }
+        if (!pseudoControlFaces.has(el)) pseudoFaceText.push(el);
+        pseudoControlFaces.set(el, fill);
+        el.setAttribute('data-aura-pface', '');
+        pseudoBgDirty = true;
+        return true;
+    }
+    // The label on a face just kept, decided against it when the step's
+    // writes land (its text may have been decided against the page).
+    let pseudoFaceText = [];
+    function decidePseudoFaceText() {
+        if (!pseudoFaceText.length) return;
+        const hosts = pseudoFaceText;
+        pseudoFaceText = [];
+        const cache = new WeakMap();
+        for (let i = 0; i < hosts.length; i++) {
+            const host = hosts[i];
+            if (!host.isConnected) continue;
+            safeVisit(e => visitContrastElement(e, cache), host);
+            const inner = host.getElementsByTagName('*');
+            for (let k = 0; k < inner.length && k < MEANING_TEXT_NODES_MAX; k++) safeVisit(e => visitContrastElement(e, cache), inner[k]);
+        }
+    }
+    // The pseudo face behind text, if any (one closest() per text element,
+    // only on pages that have one).
+    function pseudoFaceFill(el) {
+        let host = null;
+        if (pseudoControlFaces.size) {
+            try { host = el.closest('[data-aura-pface]'); } catch (e) {}
+            if (host && pseudoControlFaces.has(host)) return pseudoControlFaces.get(host);
+        }
+        // A control re-rendered after the step ran (Duolingo's hydration
+        // replaces the link): its face read here, once per class list.
+        // Only the control itself or its label one level in: this runs for
+        // every text element the contrast step decides.
+        const isCtl = n => n && (n.tagName === 'A' || n.tagName === 'BUTTON' || (n.getAttribute && n.getAttribute('role') === 'button'));
+        const ctl = isCtl(el) ? el : isCtl(el.parentElement) ? el.parentElement : null;
+        return ctl ? controlPseudoFill(ctl) : null;
+    }
+    const controlPseudoCache = new WeakMap(); // control -> { key, fill }
+    function controlPseudoFill(ctl) {
+        const key = typeof ctl.className === 'string' ? ctl.className : '';
+        const known = controlPseudoCache.get(ctl);
+        if (known && known.key === key) return known.fill;
+        let fill = null;
+        try {
+            const cs = getComputedStyle(ctl);
+            if (cs.position !== 'static') {
+                const w = ctl.offsetWidth, h = ctl.offsetHeight;
+                for (const p of ['::before', '::after']) {
+                    const ps = getComputedStyle(ctl, p);
+                    if (ps.content === 'none' || ps.content === 'normal' || ps.display === 'none' || ps.position !== 'absolute') continue;
+                    if (!(parseFloat(ps.width) >= w * PSEUDO_BG_COVERAGE) || !(parseFloat(ps.height) >= h * PSEUDO_BG_COVERAGE)) continue;
+                    const c = H.parseCssRgb(ps.backgroundColor);
+                    if (c && c.a >= 0.9 && H.isChromaticFill(c)) { fill = c; break; }
+                }
+            }
+        } catch (e) {}
+        controlPseudoCache.set(ctl, { key, fill });
+        return fill;
+    }
+
     // PERF-2 (Session 21): the rules sheet is written once per pass slice
     // and when the step ends, not once per matched element. Each write
     // replaced the whole sheet and the next element's read paid a full
@@ -9635,6 +9861,7 @@
         const pseudoCss = Array.from(pseudoBgRulesByToken.values()).join('\n');
         const pseudoEl = ensurePseudoBgStyleEl();
         if (pseudoEl.textContent !== pseudoCss) pseudoEl.textContent = pseudoCss;
+        decidePseudoFaceText();
     }
 
     function clearFullBleedPseudoBackgrounds(root, precollected) {
@@ -10543,7 +10770,7 @@
             return;
         }
         const themeKey = [
-            theme.background, theme.text, theme.link,
+            theme.background, theme.text, theme.link, theme.visited || '', theme.muted || '',
             theme.backgroundType || '', theme.backgroundGradient || '',
             theme.enabled === false ? '0' : '1',
             theme.nativeDarkModeEnabled ? '1' : '0',
@@ -10783,6 +11010,10 @@
             try { el.removeAttribute('data-aura-pbg'); } catch (e) {}
         });
         pseudoBgNavPanelHosts.clear();
+        pseudoControlFaces.forEach((fill, el) => {
+            try { el.removeAttribute('data-aura-pface'); } catch (e) {}
+        });
+        pseudoControlFaces.clear();
         pseudoNubHosts.forEach(el => {
             try { el.removeAttribute('data-aura-pnub'); } catch (e) {}
         });
@@ -11879,6 +12110,8 @@
                 || prev.background !== next.background
                 || prev.text !== next.text
                 || prev.link !== next.link
+                || (prev.visited || '') !== (next.visited || '')
+                || (prev.muted || '') !== (next.muted || '')
                 || prev.backgroundGradient !== next.backgroundGradient) {
                 window.__TINT_THEME__ = next;
                 applyTheme(next);

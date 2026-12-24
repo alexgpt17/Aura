@@ -3391,4 +3391,35 @@ describe('Session 17 corpus', () => {
     const shade = H.neutralStateShade({ fill: { r: 4, g: 4, b: 4, a: 1 }, under: { r: 255, g: 255, b: 255, a: 1 }, themedUnder: { r: 28, g: 28, b: 30, a: 1 }, themeText: { r: 255, g: 255, b: 255, a: 1 } });
     expect(H.lightnessStar(shade) - H.lightnessStar({ r: 28, g: 28, b: 30 })).toBeGreaterThan(10);
   });
+
+  test('brand controls keep their fill and their shape (Session 24, BL-3)', () => {
+    const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    const rgb = (r, g, b) => ({ r, g, b, a: 1 });
+    // a full-width call to action is a control's face, not a bar
+    expect(H.isMeaningSizedRect(361, 48, 393)).toBe(false);
+    expect(H.isControlFaceRect(361, 48, 393)).toBe(true);
+    expect(H.isControlFaceRect(361, 120, 393)).toBe(false);
+    expect(H.isControlFaceRect(361, 12, 393)).toBe(false);
+    // a neutral fill on a control's face stands apart: a theme shade
+    expect(H.meaningFillKind({ fill: rgb(242, 242, 242), sized: true, peerDistinct: false, control: true })).toBe('control');
+    expect(H.meaningFillKind({ fill: rgb(242, 242, 242), sized: true, peerDistinct: false })).toBe(null);
+    const d = H.meaningFillPaint({ fill: rgb(242, 242, 242), kind: 'control', themeBg: '#1C1C1E', themeText: '#FFFFFF', pageFill: rgb(255, 245, 236), under: rgb(255, 255, 255) });
+    expect(d.mode).toBe('remap');
+    // a control's label reads at 4.5:1 on its kept fill; a tile keeps the site's pairing
+    expect(H.meaningTextColor({ text: rgb(255, 255, 255), bg: rgb(246, 138, 51), mode: 'keep', themeText: '#EEEEEE', control: true })).toEqual({ r: 0, g: 0, b: 0 });
+    expect(H.meaningTextColor({ text: rgb(255, 255, 255), bg: rgb(246, 138, 51), mode: 'keep', themeText: '#EEEEEE' })).toBe(null);
+    // a line that wouldn't show on the theme takes the theme border
+    const dark = rgb(28, 28, 30);
+    expect(H.themedBorderKind(rgb(37, 37, 37), false, dark)).toBe('faint');
+    expect(H.themedBorderKind({ r: 0, g: 0, b: 0, a: 0.12 }, false, dark)).toBe('faint');
+    expect(H.themedBorderKind({ r: 0, g: 0, b: 0, a: 0.12 }, true, rgb(255, 255, 255))).toBe(null);
+    expect(H.themedBorderKind(rgb(246, 138, 51), false, dark)).toBe(null);
+    // the site-color step leaves a control's face and a meaning decision alone
+    expect(src).toMatch(/if \(!pseudo && \(meaningPaints\.has\(el\) \|\| isControlFaceElement\(el\)\)\) return null;/);
+    // a fill that wraps its link is a face too (Amazon's span.a-button), and a control's label on a brand fill reads at 4.5:1
+    expect(src).toMatch(/return meaningControlOf\(el, box\) \|\| \(controlInsideFace\(el, box\) \? el : null\);/);
+    expect(src).toMatch(/const minRead = controlLabelOnBrand\(el, bgParsed\) \? 4\.5 : 3\.0;/);
+    // a sheet's forced text fill is rewritten with the color
+    expect(src).toMatch(/picked !== fillColor && inSheetTextScope\(el\)\)\) contrastFillForced\.add\(el\);/);
+  });
 });

@@ -31,6 +31,8 @@ interface WebsiteTheme {
   background: string;
   text: string;
   link: string;
+  visited?: string;
+  muted?: string;
   backgroundType: string;
   backgroundImage: string | null;
   backgroundGradient?: string | null;
@@ -150,6 +152,8 @@ const WebsiteSettingsScreen: React.FC<WebsiteSettingsScreenProps> = ({ navigatio
         background: baseTheme.background || '#000000',
         text: baseTheme.text || '#ffffff',
         link: baseTheme.link || '#228B22',
+        ...(baseTheme.visited ? { visited: baseTheme.visited } : {}),
+        ...(baseTheme.muted ? { muted: baseTheme.muted } : {}),
         backgroundType: baseTheme.backgroundType || 'color',
         backgroundImage: baseTheme.backgroundImage || null,
         backgroundGradient: baseTheme.backgroundGradient || null,
@@ -225,6 +229,8 @@ const WebsiteSettingsScreen: React.FC<WebsiteSettingsScreenProps> = ({ navigatio
         background: baseTheme.background || '#000000',
         text: baseTheme.text || '#ffffff',
         link: baseTheme.link || '#228B22',
+        ...(baseTheme.visited ? { visited: baseTheme.visited } : {}),
+        ...(baseTheme.muted ? { muted: baseTheme.muted } : {}),
         backgroundType: baseTheme.backgroundType || 'color',
         backgroundImage: baseTheme.backgroundImage || null,
         backgroundGradient: baseTheme.backgroundGradient || null,

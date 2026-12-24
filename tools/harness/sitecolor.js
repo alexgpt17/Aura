@@ -27,8 +27,9 @@ const MIN_NEUTRAL_CELLS = 6;
 const MIN_CHROMA = 24;
 const PAINT_MAX = 8;          // painter's computed color vs the pixels
 
-async function siteColorFills(page) {
-    const shot = (await page.screenshot({ scale: 'css', type: 'png' })).toString('base64');
+// shot: a screenshot (base64 PNG, CSS scale) already taken in this state.
+async function siteColorFills(page, shot) {
+    if (!shot) shot = (await page.screenshot({ scale: 'css', type: 'png' })).toString('base64');
     return page.evaluate(async ([b64, P]) => {
         const parse = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
         const root = document.documentElement;

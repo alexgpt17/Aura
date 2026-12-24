@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brand CTA fixture</title>
+<!--
+  BL-3 (Session 24), from order.burgerlounge.com (Toast) read Dec 23:
+  public_*.min.css and public_*.min.js on CloudFront (cross-origin: CSSOM
+  can't read the sheet; here it's served from a second origin, so
+  `cssRules` throws as it does on the phone). The tokens are a same-origin
+  <style> on :root, as Toast writes them. Nothing was added to a cart: the
+  drawer's markup is Toast's React source (rO / the cart modal), the
+  colors its tokens, the shape IMG_1057 / IMG_1058.
+    c1  the cart drawer's Checkout CTA, opened 1.5 s after load:
+        .cartModal (fixed) > overlay + .wrapper (slides in) > .content >
+        .cart (white) > .footer > a.checkoutButtonAction (transparent) >
+        div.checkoutButton (style="border-radius: 24px", fill
+        var(--ds-background-primary) #f68a33, white label 2.4:1), full
+        width. On the dark preset its fill was gone: the white label sat
+        on the page color, no edge.
+    c2  the drawer's "+" quantity button: transparent, a 1px dark ring.
+    c3  the drawer's "Add items" pill: transparent, 1px rgba(0,0,0,.12).
+    c4  the menu page's sticky footer: button.footer (#f68a33, a 48 px
+        pill across the screen, c4b) > div.content + div.cart (#ea7f23,
+        radius 0 50px 50px 0, c4), in a sticky container whose fill is a
+        surface-to-clear gradient (Toast's markup from its JS).
+    c5  a fit-content primary pill (button.button.primary).
+    c6  a full-width brand <button> (#f68a33, white label).
+    c7  a secondary button: the surface fill and a primary-colored border.
+    c8  a neutral light-grey link-button (#f2f2f2, dark label) on white.
+    c9  Amazon's shape (Session 24 gate): the fill on span.a-button around
+        span.a-button-inner > a.a-button-text, full width, rounded, yellow
+        #ffd814 with a dark label: the site-color step painted it as a bar.
+    c10 a blue rounded div around its link ("Add to cart"), full width.
+    c11 Duolingo's shape (Session 24 gate): a link whose fill is its
+        ::before (absolute, inset 0, z-index -1, #58cc02, a 4 px lip
+        shadow), the link transformed; the full-bleed pseudo step cleared
+        it as a stale card layer and the label took the link blue.
+  Checks (theming on): brand fills that lost their hue (c1, c4, c4b, c5,
+  c6);
+  labels under 4.5:1 on what they show; controls with no shape (their
+  fill within a small distance of what's around them and no visible
+  border). Theming off passes the shape and fill checks (the label check
+  fails theming off: the site's white on orange is 2.4:1).
+-->
+<style>
+  :root {
+    --tsw-background-color: #FFFFFF;
+    --tsw-primary-color: #000000;
+    --tsw-primary-contrasting-color: #FFFFFF;
+    --tsw-primary-hover-color: #000000;
+    --tsw-primary-text-color: #252525;
+    --ds-background-primary: #f68a33;
+    --ds-background-primary-focus: #ea7f23;
+    --ds-text-on-bg-primary: #fff;
+    --ds-surface-default: #fff5ec;
+    --ds-border-default: rgba(0, 0, 0, 0.12);
+  }
+  html, body { margin: 0; font: 16px -apple-system, Helvetica, Arial, sans-serif; }
+  main { padding: 16px; }
+  .row { margin: 14px 0; }
+</style>
+<link rel="stylesheet" href="https://cdn.fixture-sheets.test/brand-cta.css">
+</head>
+<body>
+<main>
+  <h1>Burgers</h1>
+  <div class="row"><button class="button primary" id="c5">Order now</button></div>
+  <div class="row"><button class="brandWide" id="c6"><span>Start your order</span></button></div>
+  <div class="row"><button class="button secondary" id="c7">View menu</button></div>
+  <div class="row card"><a class="greyBtn" id="c8" href="#c8">See all locations</a></div>
+  <div class="row"><span class="a-button" id="c9"><span class="a-button-inner"><a class="a-button-text" href="#c9">Sign in securely</a></span></span></div>
+  <div class="row"><div class="ctaWrap" id="c10"><a href="#c10">Add to cart</a></div></div>
+  <div class="row"><a class="lipBtn" id="c11" href="#c11"><span>Get started</span></a></div>
+  <p style="height:600px">Menu items.</p>
+</main>
+<div class="stickyFooterContainer"><button class="footer" id="c4b" data-testid="sticky-order-footer"><div class="content"><span>View order · <span class="amount">$11.95</span></span></div><div class="cart" id="c4"><span class="bag"></span><div class="qty">1</div></div></button></div>
+<script>
+(function () {
+  // c1-c3: the cart modal, mounted when the cart is opened (Toast's Bc /
+  // Fc: fade-in overlay, slide-in wrapper).
+  setTimeout(function () {
+    var m = document.createElement('div');
+    m.className = 'cartModal';
+    m.innerHTML =
+      '<div class="overlay fadeIn"></div>' +
+      '<div class="wrapper slideIn" role="dialog" aria-modal="true" aria-labelledby="cart-label"><div class="content">' +
+        '<div class="header"><div class="cartPictureAndLabel"><span class="cartIcon"></span><h2 id="cart-label" tabindex="-1">Your pickup order</h2></div><button class="closeButton" aria-label="Close">×</button></div>' +
+        '<div class="cart"><div class="body"><div class="paddedContent">' +
+          '<div class="item"><span class="name">Turkey Lounge Burger</span><span class="price">$11.95</span>' +
+          '<button class="quantityButton" id="c2" aria-label="Add one">+</button></div>' +
+          '<button class="addItemButton" id="c3">+ Add items</button>' +
+        '</div></div>' +
+        '<div class="footer"><div class="line"><span>Subtotal</span><span>$11.95</span></div><div class="line"><span>Tax</span><span>$0.93</span></div>' +
+          '<a class="checkoutButtonAction" tabindex="0" href="#checkout"><div class="checkoutButton" id="c1" style="border-radius: 24px;" data-testid="cart-checkout-cta"><span>Checkout</span><span>$12.88</span></div></a>' +
+        '</div></div>' +
+      '</div></div>';
+    document.body.appendChild(m);
+    document.documentElement.style.overflow = 'hidden';
+  }, 1500);
+
+  var lin = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  var lum = function (c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); };
+  var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  var rgb = function (s) { var m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; var p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  var chroma = function (c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); };
+  var hue = function (c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 0;
+    var h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  };
+  // The fill showing behind an element: itself or the nearest ancestor
+  // with an opaque fill (or the canvas).
+  var shownFill = function (el) {
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var c = rgb(getComputedStyle(n).backgroundColor);
+      if (c && c[3] >= 0.9) return c;
+      if (n.id === 'c11') { var o = own(n); if (o) return o; }
+    }
+    return rgb(getComputedStyle(document.documentElement).backgroundColor) || [255, 255, 255, 1];
+  };
+  var around = function (el) { return shownFill(el.parentElement); };
+  // The control's own painted box: c1's fill is on the div, the others on
+  // the control itself.
+  var own = function (el) {
+    var c = rgb(getComputedStyle(el).backgroundColor);
+    if (c && c[3] >= 0.9) return c;
+    // A face painted by the control's ::before (c11).
+    var p = getComputedStyle(el, '::before');
+    if (p.content !== 'none' && p.position === 'absolute') { var pc = rgb(p.backgroundColor); if (pc && pc[3] >= 0.9) return pc; }
+    return null;
+  };
+  var border = function (el) {
+    var cs = getComputedStyle(el);
+    var w = parseFloat(cs.borderTopWidth) || 0, c = rgb(cs.borderTopColor);
+    var shadow = /(rgba?\([^)]+\))\s+0px\s+0px\s+0px\s+([\d.]+)px/.exec(cs.boxShadow || '');
+    if (shadow && parseFloat(shadow[2]) >= 1) { var sc = rgb(shadow[1]); if (sc && sc[3] >= 0.5) return sc; }
+    return w >= 1 && c && c[3] >= 0.05 ? c : null;
+  };
+  // CIE76 distance in L*a*b* (D65).
+  var lab = function (c) {
+    var R = lin(c[0]), G = lin(c[1]), B = lin(c[2]);
+    var X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+    var f = function (t) { return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116; };
+    return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+  };
+  var dE = function (a, b) { var x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  var over = function (c, u) { var a = c[3] == null ? 1 : c[3]; return [0, 1, 2].map(function (k) { return c[k] * a + u[k] * (1 - a); }); };
+  // A shape: the fill stands apart from what's around it, or a border does.
+  var shape = function (el) {
+    var f = own(el), a = around(el), b = border(el);
+    if (f && dE(f, a) >= 5) return true;
+    if (b && dE(over(b, f || a), a) >= 8) return true;
+    return false;
+  };
+  var BRAND = ['c1', 'c4', 'c4b', 'c5', 'c6', 'c9', 'c10', 'c11'];
+  var ALL = ['c1', 'c2', 'c3', 'c4b', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11'];
+  var authoredHue = { c9: 51, c10: 212, c11: 95 };
+  window.__bc = {
+    lostHue: function () {
+      return BRAND.filter(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return true;
+        var f = own(el);
+        return !f || chroma(f) < 30 || Math.abs(hue(f) - (authoredHue[id] || 27)) > 20;
+      });
+    },
+    unreadable: function () {
+      var bad = [];
+      ALL.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) { bad.push(id + ' missing'); return; }
+        // The elements holding the label's text.
+        var spans = [el].concat(Array.prototype.slice.call(el.querySelectorAll('*'))).filter(function (n) {
+          return Array.prototype.some.call(n.childNodes, function (t) { return t.nodeType === 3 && t.textContent.trim(); });
+        });
+        spans.forEach(function (s) {
+          var cs = getComputedStyle(s);
+          var t = rgb(cs.webkitTextFillColor && /rgb/.test(cs.webkitTextFillColor) ? cs.webkitTextFillColor : cs.color);
+          var r = ratio(t, shownFill(s));
+          if (r < 4.5) bad.push(id + ' ' + r.toFixed(1));
+        });
+      });
+      return bad;
+    },
+    shapeless: function () { return ALL.filter(function (id) { var el = document.getElementById(id); return !el || !shape(el); }); },
+  };
+})();
+</script>
+</body>
+</html>

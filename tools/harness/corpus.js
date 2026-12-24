@@ -26,6 +26,7 @@ const pw = require('playwright');
 const { seeThroughLayers } = require('./seethrough.js');
 const { siteColorFills } = require('./sitecolor.js');
 const { stateFailures } = require('./states.js');
+const { controlShapes, compareShapes } = require('./shape.js');
 
 const HERE = __dirname;
 const REPO = path.resolve(HERE, '../..');
@@ -632,7 +633,13 @@ async function detect(page, R, withLayout, noSee) {
     // Session 22 (SEE-1): see-through covering layers, from pixels.
     if (!noSee) out.see = await seeThroughLayers(page).then(x => ({ n: x.seeThrough, items: x.seeThroughItems, layers: x.layers })).catch(e => ({ error: String(e.message).slice(0, 120) }));
     // Session 23 (RD-2, R-6): fills in the site's own colors, from pixels.
-    if (!noSee) out.siteColor = await siteColorFills(page).catch(e => ({ error: String(e.message).slice(0, 120) }));
+    // One screenshot for both pixel detectors (a heavy page's screenshot
+    // takes seconds: CNN 5 s).
+    const shot = noSee ? null : await page.screenshot({ scale: 'css', type: 'png' }).then(b => b.toString('base64')).catch(() => null);
+    if (!noSee) out.siteColor = await siteColorFills(page, shot).catch(e => ({ error: String(e.message).slice(0, 120) }));
+    // Session 24 (BL-3): each control's shape, from pixels; compared with
+    // theming off by state in the table.
+    if (!noSee) out.shape = await controlShapes(page, shot).catch(e => ({ error: String(e.message).slice(0, 120) }));
     out.ms = Date.now() - t0;
     out.popups = await page.evaluate(popupsInPage).catch(() => []);
     // Layers the engine's backstop decided (its catch rate).
@@ -801,7 +808,7 @@ async function runSite(browser, site, mode, R, blockerAll) {
         if (pops.length) res.states.popup = await detect(page, R);
         // Session 23 (BL-1): state rules forced and every field focused.
         await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-        res.states.fields = { stateCheck: await stateFailures(page, cdp).catch(e => ({ error: String(e.message).slice(0, 120) })) };
+        if (!NO_STATES) res.states.fields = { stateCheck: await stateFailures(page, cdp).catch(e => ({ error: String(e.message).slice(0, 120) })) };
         // Session 23: one level deeper (an article, product, listing,
         // recipe, thread), view only: scrolled to the bottom, "more" and
         // comment sections opened to read them, every field focused.
@@ -818,6 +825,9 @@ async function runSite(browser, site, mode, R, blockerAll) {
 
 const DEEP_OFF = !!process.env.AURA_NO_DEEP;
 const GATE = !!process.env.AURA_GATE;
+// Session 24: the shape gate skips the forced-state detector (the slow
+// part of a run); flagged sites get it in their own run.
+const NO_STATES = !!process.env.AURA_NO_STATES;
 function deepLinksInPage() {
     const host = location.hostname.replace(/^(www|m)\./, '');
     const bad = /login|log-in|signin|sign-in|signup|sign-up|register|account|cart|checkout|basket|subscribe|privacy|terms|cookie|legal|help|support|about|contact|careers|jobs|advert|download|apps?\/|logout|settings|preferences|password|newsletter|gift-?card|store-locator/i;
@@ -883,7 +893,7 @@ async function deepPage(page, cdp, R, res) {
     res.deep = reached.replace(/[?#].*$/, '');
     res.deepHref = reached;
     res.states.deep = await detect(page, R);
-    res.states.deepFields = { stateCheck: await stateFailures(page, cdp).catch(e => ({ error: String(e.message).slice(0, 120) })) };
+    if (!NO_STATES) res.states.deepFields = { stateCheck: await stateFailures(page, cdp).catch(e => ({ error: String(e.message).slice(0, 120) })) };
     // To the bottom (a few steps: lazy sections load on the way).
     for (let i = 0; i < 6; i++) {
         await page.evaluate(() => window.scrollBy(0, innerHeight * 2.5)).catch(() => {});
@@ -929,7 +939,7 @@ async function main() {
         else if (k === '--table') opt.table = argv[++i];
         else throw new Error('unknown arg ' + k);
     }
-    if (opt.table) { console.log(table(opt.table)); console.log('\n' + perfTable(opt.table)); return; }
+    if (opt.table) { console.log(table(opt.table)); console.log('\n' + perfTable(opt.table)); console.log('\n' + shapeTable(opt.table)); return; }
     // Modes: none | label=<dir>:theme | label:theme (dir: this tree).
     const modes = (opt.run || 'none,new:dark').split(',').map(m => {
         if (m === 'none') return { label: 'off', theme: 'none', dir: RES };
@@ -981,7 +991,7 @@ async function main() {
     }
     await Promise.all(Array.from({ length: opt.workers }, worker));
     await browser.close();
-    fs.writeFileSync(path.join(out, 'table.md'), table(out) + '\n\n' + perfTable(out));
+    fs.writeFileSync(path.join(out, 'table.md'), table(out) + '\n\n' + perfTable(out) + '\n\n' + shapeTable(out));
     console.log('Output: ' + out);
 }
 
@@ -1008,6 +1018,42 @@ function perfTable(dir) {
             L.push(`| ${site} | ${r.cat} | ${mk} | ${ld.els || ''} | ${ld.auraMs ?? ''} | ${ld.auraMax ?? ''} | ${ld.over50 ?? ''} | ${(n.auraMs || 0) + (f.auraMs || 0)} | ${Math.max(n.auraMax || 0, f.auraMax || 0)} | ${n.frame ?? ''} / ${f.frame ?? ''} | ${n.dropped ?? ''} / ${f.dropped ?? ''} | ${vs} |`);
         }
     }
+    return L.join('\n');
+}
+
+// Session 24: controls that lost their shape (a fill or an outline that
+// showed theming off and shows nothing theming on, same state) and
+// chromatic fills that went neutral, per site and themed mode. Only the
+// states both runs reached are compared.
+function shapeTable(dir) {
+    const rows = fs.readFileSync(path.join(dir, 'results.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    const by = new Map();
+    for (const r of rows) { if (!by.has(r.site)) by.set(r.site, {}); by.get(r.site)[r.mode + ':' + r.theme] = r; }
+    const L = ['| Site | Mode | Matched | Lost (fill) | Lost (outline) | Chromatic → neutral | Items |', '|---|---|---|---|---|---|---|'];
+    const totals = {};
+    for (const [site, m] of by) {
+        const off = m['off:none'];
+        if (!off || off.wall) continue;
+        for (const [mk, r] of Object.entries(m)) {
+            if (mk === 'off:none' || r.wall) continue;
+            let matched = 0; const lost = [], outline = [], neu = [];
+            for (const [st, s] of Object.entries(r.states)) {
+                const o = off.states[st];
+                if (!o || !o.shape || !s.shape) continue;
+                const c = compareShapes(o.shape, s.shape);
+                matched += c.matched;
+                c.lost.forEach(x => lost.push(st + ': ' + x));
+                c.outline.forEach(x => outline.push(st + ': ' + x));
+                c.neutralized.forEach(x => neu.push(st + ': ' + x));
+            }
+            const t = totals[mk] || (totals[mk] = { sites: 0, lost: 0, outline: 0, neu: 0, flagged: 0 });
+            t.sites++; t.lost += lost.length; t.outline += outline.length; t.neu += neu.length; if (lost.length || outline.length) t.flagged++;
+            if (!lost.length && !outline.length && !neu.length) continue;
+            L.push(`| ${site} | ${mk} | ${matched} | ${lost.length} | ${outline.length} | ${neu.length} | ${lost.concat(outline).slice(0, 4).concat(neu.slice(0, 2)).join('<br>').replace(/\|/g, '/')} |`);
+        }
+    }
+    L.push('');
+    for (const [mk, t] of Object.entries(totals)) L.push(`- **${mk}**: ${t.sites} sites; lost fill ${t.lost}, lost outline ${t.outline} (${t.flagged} sites); chromatic → neutral ${t.neu}`);
     return L.join('\n');
 }
 
@@ -1056,4 +1102,4 @@ function table(dir) {
 }
 
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-else module.exports = { CORPUS };
+else module.exports = { CORPUS, shapeTable };

@@ -408,7 +408,7 @@ const SITES = [
             { eval: "document.getElementById('tMenu').click()" },
             { eval: "document.getElementById('aHost').shadowRoot.getElementById('b').click()" },
             { eval: "document.getElementById('gOpen').click()" }, { wait: 1500 },
-            { check: { label: 'SEE-2 layers with text on no opaque fill, settled (of 7)', js: 'window.__sl22.layers()' } },
+            { check: { label: 'SEE-2 layers with text on no opaque fill, settled (of 8)', js: 'window.__sl22.layers()' } },
             { check: { label: 'SEE-2 frames of the toaster on screen with no fill (first 30)', js: 'window.__sl22.toastBad' } },
             { shot: 'layers', contrast: true }],
     },
@@ -504,6 +504,18 @@ const SITES = [
             { check: { label: 'BL-2 checkout separators light (of 2)', js: 'window.__fs.sep' } },
             { check: { label: 'detail', js: 'JSON.stringify([window.__fs.first, window.__fs.settled])' } },
             { shot: 'states', contrast: true }],
+    },
+    // Session 24 (BL-3): Toast's cart drawer Checkout CTA (a brand fill on a
+    // div inside a transparent link, from a cross-origin sheet) and the
+    // other control shapes around it.
+    {
+        id: 'fixture-brand-cta', rows: ['BL-3'], fixture: true, origin: 'https://order.burgerlounge.com',
+        actions: [{ wait: 3000 },
+            { check: { label: 'BL-3 brand fills that lost their hue (of 8)', js: 'window.__bc.lostHue().length' } },
+            { check: { label: 'BL-3 labels under 4.5:1 on their fill (of 13)', js: 'window.__bc.unreadable().length' } },
+            { check: { label: 'BL-3 controls with no shape (of 11)', js: 'window.__bc.shapeless().length' } },
+            { check: { label: 'detail', js: 'JSON.stringify([window.__bc.lostHue(), window.__bc.unreadable(), window.__bc.shapeless()])' } },
+            { shot: 'drawer', contrast: true }],
     },
     // Session 23 (RD-2, R-6): Reddit's highlighted-thread column and
     // community bar in the community's color, by every route, and page-

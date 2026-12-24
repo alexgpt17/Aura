@@ -76,7 +76,11 @@ function collectInPage(P) {
 
 // The checks. `scope`: 'forced' (the tagged targets) or a field index.
 function checkInPage(scope) {
-    const parse = s => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+    // Other color functions (a state rule's `color-mix(in oklch, …)`
+    // computes to oklch()) are resolved through a canvas (Session 24).
+    const cv2 = document.createElement('canvas').getContext('2d');
+    const viaCanvas = str => { try { cv2.clearRect(0, 0, 1, 1); cv2.fillStyle = '#000'; cv2.fillStyle = str; cv2.fillRect(0, 0, 1, 1); const d = cv2.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; } catch (e) { return null; } };
+    const parse = s => { const str = String(s); const m = str.match(/rgba?\(([^)]+)\)/); if (!m) { const f = str.match(/(oklch|oklab|lab|lch|color)\([^)]*\)/); return f ? viaCanvas(f[0]) : null; } const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
     const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
     const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     const insetFill = cs => { const sh = cs.boxShadow; if (!sh || sh === 'none') return null; for (const part of sh.split(/,(?![^(]*\))/)) { if (!/inset/.test(part)) continue; const c = parse(part); const nums = part.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px/g) || []; if (c && c[3] >= 0.5 && nums.length >= 4 && parseFloat(nums[3]) >= 6) return c; } return null; };

@@ -27,6 +27,8 @@ interface Theme {
   background: string;
   text: string;
   link: string;
+  visited?: string;
+  muted?: string;
   preview?: {
     background: string;
     text: string;
@@ -121,6 +123,8 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
         background: theme.background,
         text: theme.text,
         link: theme.link,
+        ...(theme.visited ? { visited: theme.visited } : {}),
+        ...(theme.muted ? { muted: theme.muted } : {}),
         backgroundType: (theme.backgroundType || 'color') as 'color' | 'gradient' | 'split',
         backgroundImage: null,
         backgroundGradient: theme.backgroundGradient || null,

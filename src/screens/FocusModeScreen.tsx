@@ -64,7 +64,7 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
     personal: null,
     doNotDisturb: null,
   });
-  const [allThemes, setAllThemes] = useState<{ id: string; name: string; background?: string; text?: string; link?: string; backgroundType?: string; backgroundGradient?: string }[]>([]);
+  const [allThemes, setAllThemes] = useState<{ id: string; name: string; background?: string; text?: string; link?: string; visited?: string; muted?: string; backgroundType?: string; backgroundGradient?: string }[]>([]);
   const [expandedRules, setExpandedRules] = useState<{ [key: string]: boolean }>({});
   
   // Time-based rule state
@@ -124,6 +124,8 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
         background: t.background,
         text: t.text,
         link: t.link,
+        visited: t.visited,
+        muted: t.muted,
         backgroundType: t.backgroundType,
         backgroundGradient: t.backgroundGradient,
       }));
@@ -185,7 +187,7 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
     return theme?.name || themeId;
   };
 
-  const getThemeColors = (themeId: string | null): { background: string; text: string; link: string; backgroundType?: string; backgroundGradient?: string } | null => {
+  const getThemeColors = (themeId: string | null): { background: string; text: string; link: string; visited?: string; muted?: string; backgroundType?: string; backgroundGradient?: string } | null => {
     if (!themeId) return null;
     const theme = allThemes.find(t => t.id === themeId);
     if (theme?.background && theme?.text && theme?.link) {
@@ -193,6 +195,8 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
         background: theme.background, 
         text: theme.text, 
         link: theme.link,
+        ...(theme.visited ? { visited: theme.visited } : {}),
+        ...(theme.muted ? { muted: theme.muted } : {}),
         backgroundType: theme.backgroundType,
         backgroundGradient: theme.backgroundGradient,
       };
