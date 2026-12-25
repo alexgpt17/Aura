@@ -2380,6 +2380,87 @@
         if (!themeLight) return lb < DARK_BORDER_MAX_LUM ? 'dark' : lb >= DARK_THEME_LIGHT_BORDER_MIN_LUM ? 'light' : null;
         return lb >= LIGHT_THEME_BORDER_MIN_LUM && lb < LIGHT_THEME_BORDER_MAX_LUM ? 'light' : null;
     }
+    /**
+     * G-12 (Session 24b): an outline drawn as a box-shadow ring (`0 0 0
+     * 1px`, no offset, no blur, not inset) is a border by another name.
+     * Google's light results are white cards ringed `rgb(235,237,239) 0 0
+     * 0 1px` on a gray page; themed dark, the cards and page took the
+     * theme color and each gap showed two white lines. Each ring layer
+     * that themedBorderKind would theme, or that is faint against the
+     * authored `fill` it edges (Google's dark rings, #25282b on #22242a,
+     * went black around white cards on Light Mode), gets `token`; other
+     * layers are kept. Returns the rewritten value, or null when no layer
+     * needs it. `fill` true: any ring layer (hasRingShadow).
+     */
+    var RING_MAX_SPREAD = 4;
+    var FAINT_RING_MAX_CONTRAST = 1.35;
+    var SHADOW_COLOR_RE = /(rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]{3,8}\b/i;
+    function ringFaintOn(c, fill) {
+        if (!c || !fill || fill.a < 0.5) return false;
+        var a = Math.min(1, c.a);
+        var shown = { r: c.r * a + fill.r * (1 - a), g: c.g * a + fill.g * (1 - a), b: c.b * a + fill.b * (1 - a) };
+        return contrastRatio(relativeLuminance(shown.r, shown.g, shown.b), relativeLuminance(fill.r, fill.g, fill.b)) < FAINT_RING_MAX_CONTRAST;
+    }
+    function hasRingShadow(boxShadow) {
+        return themedRingShadow(boxShadow, false, null, 'x', true) !== null;
+    }
+    function themedRingShadow(boxShadow, themeLight, themeBg, token, fill) {
+        if (!boxShadow || boxShadow === 'none') return null;
+        var hit = false;
+        var layers = splitShadowLayers(String(boxShadow)).map(function (layer) {
+            if (/\binset\b/.test(layer)) return layer;
+            var m = layer.match(SHADOW_COLOR_RE);
+            if (!m) return layer;
+            var lens = layer.replace(m[0], '').match(/-?[\d.]+px/g) || [];
+            if (lens.length < 4 || parseFloat(lens[0]) || parseFloat(lens[1]) || parseFloat(lens[2])) return layer;
+            var spread = parseFloat(lens[3]);
+            if (!(spread > 0 && spread <= RING_MAX_SPREAD)) return layer;
+            var c = parseCssRgb(m[0]);
+            if (!c || c.a < FAINT_BORDER_MIN_ALPHA) return layer;
+            if (fill !== true && !themedBorderKind(c, themeLight, themeBg) && !ringFaintOn(c, fill)) return layer;
+            hit = true;
+            return layer.replace(m[0], token);
+        });
+        return hit ? layers.join(', ') : null;
+    }
+    /**
+     * G-12 (Session 24b): secondary text, by its authored ink: a neutral
+     * mid gray (a snippet's #6c6c6c, a URL's #3c4043, a dark site's
+     * #9e9e9e), not near-black or near-white body text. It takes the
+     * theme's muted token, as Google's own dark theme shows snippets and
+     * URLs a step below its text.
+     */
+    var SECONDARY_INK_MIN_LUM = 0.02;
+    var SECONDARY_INK_MAX_LUM = 0.6;
+    var SECONDARY_INK_MAX_CHROMA = 24;
+    function isSecondaryInk(c) {
+        if (!c || c.a < 0.5) return false;
+        if (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b) > SECONDARY_INK_MAX_CHROMA) return false;
+        var l = relativeLuminance(c.r, c.g, c.b);
+        return l > SECONDARY_INK_MIN_LUM && l < SECONDARY_INK_MAX_LUM;
+    }
+    /**
+     * G-12 (Session 24b): a separator the site drew subtle against its own
+     * fill (neutral, at most SUBTLE_SEPARATOR_MAX) that would stand out
+     * on the theme: Google's dark rows (#515457 on #22242a, 2.0:1) were
+     * 2.7:1 on High contrast's black and 7.8:1 on Light Mode's white.
+     */
+    var SUBTLE_SEPARATOR_MAX = 2.2;
+    function lineContrastOn(c, bg) {
+        var a = Math.min(1, c.a);
+        var shown = { r: c.r * a + bg.r * (1 - a), g: c.g * a + bg.g * (1 - a), b: c.b * a + bg.b * (1 - a) };
+        return contrastRatio(relativeLuminance(shown.r, shown.g, shown.b), relativeLuminance(bg.r, bg.g, bg.b));
+    }
+    function isStrongLineOnTheme(border, themeBg) {
+        if (!border || border.a < 0.5 || !themeBg) return false;
+        if (Math.max(border.r, border.g, border.b) - Math.min(border.r, border.g, border.b) > THEMED_BORDER_MAX_CHROMA) return false;
+        return lineContrastOn(border, themeBg) > SUBTLE_SEPARATOR_MAX;
+    }
+    function isSubtleSeparator(border, fill) {
+        if (!border || border.a < 0.5) return false;
+        var f = fill && fill.a >= 0.5 ? fill : { r: 255, g: 255, b: 255, a: 1 };
+        return lineContrastOn(border, f) <= SUBTLE_SEPARATOR_MAX;
+    }
     function isSubtleLightBorder(border, fill) {
         if (!border || border.a < 0.5) return false;
         var lb = relativeLuminance(border.r, border.g, border.b);
@@ -3208,6 +3289,36 @@
         return bg;
     }
     /**
+     * G-13 (Session 24b): the shade for a text field's shell whose only
+     * shape was a drop shadow (Google's light search pill: white on a white
+     * header, `0 2px 8px rgba(60,64,67,.25)`), which doesn't show on a dark
+     * theme: the faintest theme shade that stands apart, as a light-gray
+     * shell (L* 11 below white) would map.
+     */
+    function fieldShellShade(themeBg, themeText) {
+        var bg = parseHexColor(themeBg), text = parseHexColor(themeText);
+        if (!bg || !text) return null;
+        return neutralStateShade({ fill: { r: 225, g: 225, b: 225, a: 1 }, under: null, themedUnder: bg, themeText: text });
+    }
+    /**
+     * Phone check after S24b (Blush, Google under its dark CSS): a field's
+     * shell drawn lighter than its page (Google's #4d5156 pill on #22242a)
+     * stays lighter on a light theme, as people know a search box. The
+     * neutral shade mixes toward the theme's text, which on a light theme
+     * made a darker mauve slab. Nearly white, with a soft shadow in the
+     * theme's text for its shape (Google's own light pill: white, 0 2px 8px
+     * at 25 %), which also shapes it on a white theme. Null on dark themes.
+     */
+    var FIELD_LIFT_MIX = 0.7;
+    function fieldShellLift(themeBg, themeText) {
+        var bg = parseHexColor(themeBg), text = parseHexColor(themeText);
+        if (!bg || !text || relativeLuminance(bg.r, bg.g, bg.b) < 0.5) return null;
+        return {
+            bg: mixRgb(bg, { r: 255, g: 255, b: 255 }, FIELD_LIFT_MIX),
+            shadow: '0 2px 8px rgba(' + text.r + ', ' + text.g + ', ' + text.b + ', 0.25)',
+        };
+    }
+    /**
      * The text color to write on a meaning fill, or null to leave the
      * text as it shows. text: the computed color now; mode from
      * meaningFillPaint ('keep' holds the site's own pairing to 2.2:1).
@@ -3678,6 +3789,11 @@
         isStackedCoverShape: isStackedCoverShape,
         isSubtleLightBorder: isSubtleLightBorder,
         themedBorderKind: themedBorderKind,
+        themedRingShadow: themedRingShadow,
+        hasRingShadow: hasRingShadow,
+        isStrongLineOnTheme: isStrongLineOnTheme,
+        isSubtleSeparator: isSubtleSeparator,
+        isSecondaryInk: isSecondaryInk,
         parseInsetFills: parseInsetFills,
         lightnessStar: lightnessStar,
         isUnreadableStateFill: isUnreadableStateFill,
@@ -3700,6 +3816,8 @@
         mutedTextLift: mutedTextLift,
         meaningFillKind: meaningFillKind,
         meaningFillPaint: meaningFillPaint,
+        fieldShellShade: fieldShellShade,
+        fieldShellLift: fieldShellLift,
         meaningTextColor: meaningTextColor,
         neutralStateShade: neutralStateShade,
         statusTextColor: statusTextColor,

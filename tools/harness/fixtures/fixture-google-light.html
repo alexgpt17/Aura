@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" data-muted-check>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agave - Google Search</title>
+<!--
+  G-12 / G-13 (Session 24b): Google Search with its own "Dark theme" set to
+  off, so a dark-mode phone gets Google's LIGHT CSS. Modeled on the phone
+  markup (Chrome device toolbar, iPhone UA, google.com/search?q=agave) read
+  Dec 24 with the setting off; classes, colors and structure as read:
+    - header.SsGoZe white; the search pill div.zGVn2e: white, radius 25,
+      shadow 0 2px 8px rgba(60,64,67,.25) (its only shape on a white page).
+    - tabs: a.C6AK7c (color #1558d6) > span.R1QWuf (#656773; the active one
+      #16171a, underlined by text-decoration-color: var(--YLNNHc), the same
+      value as its text).
+    - location row div.elrcId: white, border-bottom 1px #d2d2d2, "Choose
+      area" span.nh8Ece #1558d6.
+    - the results area is gray (#e8eaed); each result is a white card
+      .Ww4FFb.vt6azd outlined by box-shadow rgb(235,237,239) 0 0 0 1px
+      (no border), 8 px apart. S24 painted cards and page the theme color
+      and left the rings: two white lines per gap (IMG_1070, 1071, 1077).
+    - a result is ONE a.UBFage (color #1558d6) around the site name
+      div.GkAmnd (#16171a), the URL cite (#3c4043) and the title
+      div.ynAwRc (#1558d6 on its own class; a:visited .ynAwRc #681da8).
+      S24 gave the site name and URL the link color (text in an <a>) and
+      kept the title's blue as a "status hue": two link colors per result.
+    - snippets div.VwiC3b #6c6c6c (3.2:1 on Dark Mode's page in S24).
+    - People also ask: rows .ysxiae with border-bottom 1px #d2d2d2,
+      questions #16171a, a round chevron button div.p8Jhnd #f1f3f4.
+    - People also search for: chips div.niO4u #f1f3f4, radius 9999.
+    - footer a.Fx4vi "Dark theme: off" (#4e5059).
+  Checks (window.__gr, theming on; theming off passes): lines brighter
+  than the theme border allows, results with other than one link color
+  (title in the theme's link color; site name and URL neutral and not in
+  it), secondary text under 4.5:1 or (on a dark page) off the muted token,
+  the pill without a shape (no fill apart, and no drop shadow on a light
+  page), the active tab's underline invisible.
+-->
+<style>
+  :root { --YLNNHc: #16171a; --IXoxUe: #656773; }
+  html, body { margin: 0; background: #fff; color: #4e5059; font: 14px arial, sans-serif; }
+  header.SsGoZe { background: #fff; padding: 8px 16px 0; }
+  .logo { height: 48px; }
+  .zGVn2e { display: flex; align-items: center; height: 44px; border-radius: 25px; background: #fff; box-shadow: rgba(60, 64, 67, .25) 0 2px 8px 0; padding: 0 12px; }
+  .zGVn2e textarea { flex: 1; border: 0; background: transparent; font: 16px arial, sans-serif; color: #16171a; resize: none; height: 22px; outline: none; }
+  .zGVn2e .ic { width: 24px; height: 24px; margin: 0 8px; color: #4e5059; }
+  .tabs { display: flex; gap: 24px; height: 48px; align-items: center; padding: 0 16px; white-space: nowrap; overflow: hidden; }
+  a.C6AK7c { color: #1558d6; text-decoration: none; }
+  .R1QWuf { font-size: 14px; color: var(--IXoxUe); }
+  .R1QWuf[aria-current] { color: var(--YLNNHc); text-decoration-line: underline; text-decoration-color: var(--YLNNHc); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+  .elrcId { background: #fff; border-bottom: 1px solid #d2d2d2; padding: 12px 16px; color: #16171a; }
+  .nh8Ece { color: #1558d6; }
+  .area { background: #e8eaed; padding: 8px 0; }
+  .Ww4FFb.vt6azd { background: #fff; box-shadow: rgb(235, 237, 239) 0 0 0 1px; margin: 0 0 8px; padding: 16px; }
+  a.UBFage { color: #1558d6; text-decoration: none; display: block; }
+  .GkAmnd { color: #16171a; font-size: 14px; }
+  cite { color: #3c4043; font-style: normal; font-size: 12px; display: block; }
+  .ynAwRc { color: #1558d6; font-size: 20px; line-height: 26px; margin-top: 8px; }
+  a:visited .ynAwRc { color: #681da8; }
+  .VwiC3b { color: #6c6c6c; line-height: 20px; margin-top: 8px; }
+  .paa h2, .pasf h2 { color: #16171a; font-size: 18px; font-weight: normal; margin: 0 0 8px; }
+  .ysxiae { display: flex; align-items: center; justify-content: space-between; height: 60px; border-bottom: 1px solid #d2d2d2; color: #16171a; }
+  .p8Jhnd { width: 36px; height: 36px; border-radius: 50%; background: #f1f3f4; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips a { color: #1558d6; text-decoration: none; }
+  .niO4u { background: #f1f3f4; border-radius: 9999px; padding: 12px 16px; color: #16171a; }
+  footer { background: #f2f2f2; padding: 16px; }
+  a.Fx4vi { color: #4e5059; margin-right: 24px; text-decoration: none; }
+</style>
+</head>
+<body class="srp">
+<header class="SsGoZe">
+  <div class="logo"></div>
+  <form class="tsf"><div class="zGVn2e"><span class="ic">⌕</span><textarea aria-label="Search" title="Search">agave</textarea><span class="ic">🎤</span></div></form>
+  <div class="tabs">
+    <a class="C6AK7c" href="#aimode"><span class="R1QWuf">AI Mode</span></a>
+    <a class="C6AK7c" href="#all"><span class="R1QWuf" aria-current="page">All</span></a>
+    <a class="C6AK7c" href="#shop"><span class="R1QWuf">Shopping</span></a>
+    <a class="C6AK7c" href="#img"><span class="R1QWuf">Images</span></a>
+    <a class="C6AK7c" href="#vid"><span class="R1QWuf">Videos</span></a>
+  </div>
+</header>
+<div class="elrcId">Springfield, USA · <span class="nh8Ece">Choose area</span></div>
+<div class="area" id="rso">
+  <div class="Ww4FFb vt6azd" data-card>
+    <a class="UBFage" href="https://en.wikipedia.org/wiki/Agave"><div><div class="GkAmnd">Wikipedia</div><cite>https://en.wikipedia.org › wiki › Agave</cite></div><div class="ynAwRc"><span>Agave</span></div></a>
+    <div class="VwiC3b">Agave is a genus of monocots native to the arid regions of the Americas. The genus is primarily known for its succulent and xerophytic species.</div>
+  </div>
+  <div class="Ww4FFb vt6azd paa">
+    <h2>People also ask</h2>
+    <div class="ysxiae"><span>What exactly is agave?</span><div class="p8Jhnd" role="button" aria-label="More"></div></div>
+    <div class="ysxiae"><span>Is agave really healthier than sugar?</span><div class="p8Jhnd" role="button" aria-label="More"></div></div>
+    <div class="ysxiae"><span>Which is healthier, agave or honey?</span><div class="p8Jhnd" role="button" aria-label="More"></div></div>
+  </div>
+  <div class="Ww4FFb vt6azd" data-card>
+    <a class="UBFage" href="https://www.britannica.com/plant/agave"><div><div class="GkAmnd">Britannica</div><cite>https://www.britannica.com › plant › agave</cite></div><div class="ynAwRc"><span>Agave | Description, Major Species, &amp; Facts</span></div></a>
+    <div class="VwiC3b">Agave, genus of about 270 species of plants in the asparagus family, native to the arid and semiarid regions of the Americas.</div>
+  </div>
+  <div class="Ww4FFb vt6azd" data-card>
+    <a class="UBFage" href="https://www.ucdavis.edu/food/news/agave-drought-tolerant-california-crop"><div><div class="GkAmnd">UC Davis</div><cite>https://www.ucdavis.edu</cite></div><div class="ynAwRc"><span>Agave: The New Drought-Tolerant California Crop?</span></div></a>
+    <div class="VwiC3b">Aug 11, 2022 — Agave plants require minimal watering, can serve as firebreaks from wildfires and offer a chance for farmers to plant crops.</div>
+  </div>
+  <div class="Ww4FFb vt6azd pasf">
+    <h2>People also search for</h2>
+    <div class="chips"><a href="#a"><div class="niO4u">Blue Agave</div></a><a href="#b"><div class="niO4u">Agave syrup</div></a><a href="#c"><div class="niO4u">Agave fruit</div></a></div>
+  </div>
+  <div class="Ww4FFb vt6azd" data-card>
+    <a class="UBFage" href="https://plants.usda.gov/agave"><div><div class="GkAmnd">USDA Plants Database (.gov)</div><cite>https://plants.sc.egov.usda.gov</cite></div><div class="ynAwRc"><span>Agave L.</span></div></a>
+    <div class="VwiC3b">agave. General Information. Symbol. AGAVE. Group. Monocot. Duration. Perennial. Growth Habits. Forb/herb.</div>
+  </div>
+</div>
+<footer><a class="Fx4vi" href="#theme">Dark theme: off</a><a class="Fx4vi" href="#help">Help</a><a class="Fx4vi" href="#privacy">Privacy</a></footer>
+<script>
+  window.__gr = (function () {
+    function rgb(s) { var m = String(s).match(/[\d.]+/g); return m ? { r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1 } : null; }
+    function hex(s) { var m = String(s).trim().match(/^#([0-9a-f]{6})$/i); return m ? { r: parseInt(m[1].slice(0, 2), 16), g: parseInt(m[1].slice(2, 4), 16), b: parseInt(m[1].slice(4), 16), a: 1 } : null; }
+    function lum(c) { var f = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+    function cr(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+    function over(c, bg) { var a = c.a; return { r: c.r * a + bg.r * (1 - a), g: c.g * a + bg.g * (1 - a), b: c.b * a + bg.b * (1 - a), a: 1 }; }
+    function same(a, b) { return !!a && !!b && Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2; }
+    function chroma(c) { return Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b); }
+    function token(n) { return hex(getComputedStyle(document.documentElement).getPropertyValue(n)); }
+    function fillOf(el) {
+      for (var n = el; n && n.nodeType === 1; n = n.parentElement) { var c = rgb(getComputedStyle(n).backgroundColor); if (c && c.a >= 0.5) return c; }
+      return { r: 255, g: 255, b: 255, a: 1 };
+    }
+    function leaf(e) { var w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), t; while ((t = w.nextNode())) if (t.textContent.trim()) return t.parentElement; return e; }
+    function ink(e) { var s = getComputedStyle(leaf(e)); return rgb(s.webkitTextFillColor && s.webkitTextFillColor !== s.color && /rgb/.test(s.webkitTextFillColor) ? s.webkitTextFillColor : s.color); }
+    var LINE_MAX = 2.2; // Google's own dark CSS: rows #515457 on #22242a 2.0:1, rings 1.05:1; the theme border ~1.6:1
+    return {
+      lines: function () {
+        var bad = [];
+        document.querySelectorAll('.Ww4FFb, .ysxiae, .elrcId').forEach(function (el, i) {
+          var cs = getComputedStyle(el), bg = fillOf(el.parentElement);
+          var ring = rgb((cs.boxShadow.match(/rgba?\([^)]*\)/) || [])[0]);
+          if (ring && ring.a > 0.05 && cr(over(ring, bg), bg) > LINE_MAX) bad.push('ring' + i);
+          var b = parseFloat(cs.borderBottomWidth) > 0 ? rgb(cs.borderBottomColor) : null;
+          var own = fillOf(el);
+          if (b && b.a > 0.05 && cr(over(b, own), own) > LINE_MAX) bad.push('border' + i);
+        });
+        return bad;
+      },
+      links: function () {
+        var L = token('--aura-link'), bad = [];
+        document.querySelectorAll('[data-card]').forEach(function (card, i) {
+          var t = ink(card.querySelector('.ynAwRc')), s = ink(card.querySelector('.GkAmnd')), u = ink(card.querySelector('cite'));
+          if (L && !same(t, L)) bad.push(i + ':title');
+          // A tinted theme's own text (Blush's #3A1820) isn't a link color.
+          var own = function (c) { return [token('--aura-text'), token('--aura-muted')].some(function (x) { return x && same(c, x); }); };
+          if (same(s, t) || (chroma(s) > 30 && !own(s))) bad.push(i + ':site');
+          if (same(u, t) || (chroma(u) > 30 && !own(u))) bad.push(i + ':url');
+        });
+        return bad;
+      },
+      secondary: function () {
+        var M = token('--aura-muted'), bad = [];
+        // Where the site's gray didn't read on the theme (light CSS), Aura's
+        // color for it is the muted token.
+        var MUTED = document.documentElement.hasAttribute('data-muted-check');
+        document.querySelectorAll('.VwiC3b, cite, .R1QWuf:not([aria-current]), .GkAmnd, .ysxiae span').forEach(function (e, i) {
+          var c = ink(e), bg = fillOf(leaf(e));
+          if (cr(c, bg) < 4.5) bad.push(i + ':' + e.className + ' ' + cr(c, bg).toFixed(1));
+          else if (MUTED && M && lum(bg) < 0.4 && /VwiC3b/.test(e.className) && !same(c, M)) bad.push(i + ':snippet-not-muted');
+        });
+        return bad;
+      },
+      pill: function () {
+        var p = document.querySelector('.zGVn2e'), bg = fillOf(p.parentElement), fill = rgb(getComputedStyle(p).backgroundColor);
+        var shown = fill && fill.a > 0.05 ? over(fill, bg) : bg;
+        if (cr(shown, bg) >= 1.15) return 0;
+        // A drop shadow shows on a light page only.
+        return lum(bg) > 0.4 && /\d+px \d+px [1-9]\d*px/.test(getComputedStyle(p).boxShadow) ? 0 : 1;
+      },
+      // People know a search box lighter than its page, or as light
+      // (phone check after S24b: a darker mauve pill on Blush).
+      pillDarker: function () {
+        var p = document.querySelector('.zGVn2e'), bg = fillOf(p.parentElement), fill = rgb(getComputedStyle(p).backgroundColor);
+        var shown = fill && fill.a > 0.05 ? over(fill, bg) : bg;
+        return lum(shown) < lum(bg) - 0.005 ? 1 : 0;
+      },
+      underline: function () {
+        var t = document.querySelector('.R1QWuf[aria-current]'), s = getComputedStyle(t);
+        var d = rgb(s.textDecorationColor), bg = fillOf(t);
+        return cr(over(d, bg), bg) >= 3 ? 0 : 1;
+      },
+    };
+  })();
+</script>
+</body>
+</html>

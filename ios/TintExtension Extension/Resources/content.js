@@ -204,6 +204,7 @@
     // hydration.
     const SLICE_BUDGET_MS = 8;
     const TYPING_SLICE_BUDGET_MS = 3;
+    const FIRST_SCREEN_SLICE_MS = 50;
     const TYPING_SLICE_GAP_MS = 16;
     const TYPING_WINDOW_MS = 600;
     let lastUserInputAt = -Infinity;
@@ -424,7 +425,13 @@
             // scroll-ahead step's (Amazon at 4x CPU: back-to-back 8 ms
             // slices took ~1.1 s of a 4 s scroll, frames 23 ms vs 16.7).
             const typing = isUserTyping() || isUserScrolling();
-            const deadline = performance.now() + (typing ? TYPING_SLICE_BUDGET_MS : SLICE_BUDGET_MS);
+            // G-15 (Session 24b): until the parsed page's first screen is
+            // decided, slices run longer: each yield let a frame paint the
+            // site's colors between the first-screen steps (Google after a
+            // tab switch: the AI Overview's white text and dark fade for
+            // ~0.5 s at 4x CPU). Not while parsing (the parser waits).
+            const firstScreen = !firstScreenReadable && document.readyState !== 'loading';
+            const deadline = performance.now() + (typing ? TYPING_SLICE_BUDGET_MS : firstScreen ? FIRST_SCREEN_SLICE_MS : SLICE_BUDGET_MS);
             while (s < steps.length) {
                 const step = steps[s];
                 if (typeof step === 'function') {
@@ -550,11 +557,17 @@
                     background-color: transparent !important;
                     background-image: linear-gradient(transparent, var(--aura-bg) 60%) !important;
                 }
-                [data-aura-ai-more],
+                /* Session 24b: the probe exemption lets readAuthoredPaint see
+                   Google's own (clear) button. Read with this paint, the
+                   full-width "Show more" button looked like a page-colored
+                   fill on Google's dark block, and the button step gave it
+                   a distinct shade: a band behind the pill, on some loads
+                   and not others (whichever step ran first). */
+                :is([data-aura-ai-more],
                 [aria-controls="m-x-content"],
                 [aria-label*="Show more AI" i],
                 #rso [aria-controls="m-x-content"],
-                #rso [aria-label*="Show more AI" i] {
+                #rso [aria-label*="Show more AI" i]):where(:not([data-aura-probe])) {
                     background-color: var(--aura-bg) !important;
                     color: var(--aura-text) !important;
                 }
@@ -1314,13 +1327,17 @@
                 mix-blend-mode: ${textBlend} !important;
                 `}
             }
-            a {
+            a${probeNot} {
                 ${isSplit && splitLinkFill ? splitLinkFill : `
                 color: var(--aura-link) !important;
                 mix-blend-mode: ${textBlend} !important;
                 `}
             }
-            ${resolvedVisited ? 'a:visited { color: var(--aura-visited) !important; }' : ''}
+            ${resolvedVisited ? 'a:visited' + probeNot + ' { color: var(--aura-visited) !important; }' : ''}
+            /* Text in a link's own ink (G-12: Google's titles color a
+               classed div, not the <a>); :visited works here, script can't. */
+            a [data-aura-linkink] { color: var(--aura-link) !important; }
+            ${resolvedVisited ? 'a:visited [data-aura-linkink] { color: var(--aura-visited) !important; }' : ''}
             img, svg, video, canvas, iframe {
                 mix-blend-mode: normal !important;
             }
@@ -2120,7 +2137,10 @@
             // so its themed text reads on the photo. A dark one is a scrim
             // below (a dark theme shade at its alpha).
             const mediaAlpha = overMedia && i > 0 && verdict === 'opaque' && !img ? (H.parseCssRgb(paints[i] && paints[i].bg) || { a: 1 }).a : 1;
-            if (mediaAlpha < 0.99) {
+            const line = verdict === 'opaque' && !img ? layerLineFill(nodes[i], paints[i]) : null;
+            if (line) {
+                wanted.set(nodes[i], [line, false]);
+            } else if (mediaAlpha < 0.99) {
                 wanted.set(nodes[i], ['color-mix(in srgb, ' + token + ' ' + Math.round(mediaAlpha * 100) + '%, transparent)', true]);
                 covered[i] = true;
                 anyOpaque = true;
@@ -2169,6 +2189,34 @@
     }
 
     const SMALL_SURFACE_SOURCES = { icon: 1, popover: 1 };
+
+    // UCD-1 (Session 24b): a thin line in a fixed or sticky layer (a
+    // scroll-progress bar, a top-edge accent, a track) is a meaning fill,
+    // not a surface. UC Davis's 10 px gold bar (fixed under the header,
+    // grown by scaleX) was painted --aura-bg: a page-colored slab over the
+    // line of text under it. It takes the meaning rule's fill instead: a
+    // colored one keeps its hue, a neutral one a theme shade, so it stays
+    // a line of its own height. Null for anything that holds text or
+    // controls, or is taller than the meaning step's thin bar.
+    const LAYER_LINE_MAX_HEIGHT = 12;
+    function layerLineFill(el, paint) {
+        if (!(el instanceof HTMLElement) || !paint || !currentTheme || !H.meaningFillPaint) return null;
+        if (paint.img && paint.img !== 'none') return null;
+        const fill = H.parseCssRgb(paint.bg);
+        if (!fill || fill.a < 0.5) return null;
+        // offsetHeight: a transform (scaleX) doesn't change it.
+        const h = el.offsetHeight;
+        if (!(h >= 1 && h <= LAYER_LINE_MAX_HEIGHT)) return null;
+        if (H.shownText(el).trim() || el.querySelector('img, svg, video, canvas, iframe, input, button, a, [role]')) return null;
+        const decision = H.meaningFillPaint({
+            fill, kind: H.isChromaticFill(fill) ? 'chromatic' : 'control',
+            themeBg: currentTheme.background || '#121212', themeText: currentTheme.text || '#FFFFFF',
+            pageFill: authoredPageFill(), under: null, split: isActiveSplitTheme(currentTheme),
+        });
+        if (!decision || decision.mode === 'keep') return paint.bg;
+        if (decision.mode === 'page') return 'transparent';
+        return 'rgb(' + decision.bg.r + ', ' + decision.bg.g + ', ' + decision.bg.b + ')';
+    }
 
     // A tooltip/popover arrow is a small absolutely positioned child
     // (usually a rotated square) painted the card's own color. It's far
@@ -3304,8 +3352,32 @@
     // of them (one style recalc), then the rule per element, sliced.
     function decidePopover(el) {
         const v = H.classifyAuthoredPaint(readAuthoredPaint([el])[0], 'overlay');
-        if (v === 'clear' && !hangingPopovers.has(el)) releaseLayerRoot(el, 'popover');
+        if (v === 'clear' && !hangingPopovers.has(el) && !paintedByCoveringChild(el)) releaseLayerRoot(el, 'popover');
         else evaluateAuthoredLayer(el, 'overlay', 'popover');
+    }
+
+    // Session 24b (Wikipedia): a clear stacked layer whose child paints it.
+    // The fundraising banner's close tooltip is an OOUI PopupWidget appended
+    // to <body> (absolute, z-index 5, clear) around .oo-ui-popupWidget-popup
+    // (relative, white, bordered, its full size). Its offset parent is the
+    // body, so it doesn't "hang out of an anchor"; read as clear, it was
+    // released, and the card stayed stripped: a see-through note over the
+    // article title. A child covering the layer with an opaque authored
+    // fill makes it a popover like any other.
+    const POPOVER_CHILD_COVER = 0.9;
+    function paintedByCoveringChild(el) {
+        let r;
+        try { r = el.getBoundingClientRect(); } catch (e) { return false; }
+        if (!(r.width > 0 && r.height > 0)) return false;
+        const kids = [];
+        for (let k = el.firstElementChild; k && kids.length < 6; k = k.nextElementSibling) {
+            let kr;
+            try { kr = k.getBoundingClientRect(); } catch (e) { continue; }
+            if (kr.width * kr.height >= POPOVER_CHILD_COVER * r.width * r.height) kids.push(k);
+        }
+        if (!kids.length) return false;
+        const paints = readAuthoredPaint(kids);
+        return paints.some(p => H.classifyAuthoredPaint(p, 'overlay') === 'opaque');
     }
 
     function smallSurfaceSteps(icons, popovers) {
@@ -4533,6 +4605,15 @@
     // change that background, so the final contrast step agrees and
     // nothing changes twice.
     const FIRST_SCREEN_VH = 1.25;
+    // G-12 speed (Session 24b): the screens below the first, decided right
+    // after it (buttons and text on the theme background within
+    // NEAR_SCREENS_VH; borders and rings on the whole page), not at the
+    // pass's end. Google's light results kept dark text, Google's blue
+    // titles and white rings for 9-15 s at phone speed while the walk ran
+    // its surface steps over 3,000 elements; the user scrolled into them.
+    const NEAR_SCREENS_VH = 4;
+    const NEAR_TEXT_CHUNK = 48;
+    const NEAR_BORDER_CHUNK = 400;
     // Set once the first pass has decided the first screen's text (Session
     // 18, AMZ-7): work that can wait (the meaning step's per-frame path)
     // holds off until then.
@@ -4549,7 +4630,10 @@
         if (!themeBg) return [];
         const onScreen = [];
         const onScreenEmpty = [];
+        const near = [];
+        const below = [];
         const bottom = vh * FIRST_SCREEN_VH;
+        const nearBottom = vh * NEAR_SCREENS_VH;
         const bgCache = new WeakMap();
         const imageCands = [];
         const parsed = document.readyState !== 'loading';
@@ -4592,7 +4676,10 @@
                 items: elements,
                 visit(el) {
                     const r = el.getBoundingClientRect();
-                    if (r.bottom > 0 && r.top < bottom && r.width > 0 && r.height > 0) (el.firstChild ? onScreen : onScreenEmpty).push(el);
+                    if (!(r.width > 0 && r.height > 0) || r.bottom <= 0) return;
+                    if (r.top < bottom) { (el.firstChild ? onScreen : onScreenEmpty).push(el); return; }
+                    below.push(el);
+                    if (r.top < nearBottom) near.push(el);
                 },
             },
             // First-screen scrims and the layers on them (Session 19, GG-1:
@@ -4660,6 +4747,40 @@
                 return steps;
             },
             () => { if (parsed) firstScreenReadable = true; },
+            // The screens below: text in chunks (fastContrast writes only text
+            // on the theme background, as the first screen does), then their
+            // borders and rings in one batch.
+            () => {
+                const steps = [];
+                // Its buttons first, as on the first screen (their labels read
+                // on their own fills: Google's AI Overview source chips).
+                const buttons = [], states = [];
+                for (const el of near) safeVisit(e => visitControlElement(e, buttons, states, null), el);
+                if (buttons.length) steps.push(() => settleButtons(buttons));
+                if (states.length) steps.push(() => settleStateControls(states));
+                // Their scrims too, as on the first screen (G-17: Google's AI
+                // Overview fade just below it stayed a dark band on Blush
+                // until the walk's fade step, 4-7 s at phone speed).
+                // Empty boxes only (a scrim holds nothing): a style read for
+                // every element of four screens cost ~200 ms on Google.
+                const fades = [], empty = near.filter(el => !el.firstElementChild && !hasOwnText(el));
+                steps.push({ items: empty, visit(el) { visitFadeElement(el, fades, null); } }, () => {
+                    const own = fades.filter(f => !f[1]);
+                    if (own.length) settleFades(own);
+                });
+                const text = near.filter(el => el.firstChild && hasOwnText(el));
+                for (let i = 0; i < text.length; i += NEAR_TEXT_CHUNK) {
+                    const chunk = text.slice(i, i + NEAR_TEXT_CHUNK);
+                    steps.push(() => { fastContrast(chunk); });
+                }
+                // Borders and rings are cheap to decide: the whole page below,
+                // in chunks so each list stays under the per-list budget.
+                for (let i = 0; i < below.length; i += NEAR_BORDER_CHUNK) {
+                    const part = below.slice(i, i + NEAR_BORDER_CHUNK), list = [];
+                    steps.push({ items: part, visit(el) { visitBorderElement(el, list); } }, () => { if (list.length) settleBorders(list); });
+                }
+                return steps;
+            },
         ];
     }
 
@@ -4725,8 +4846,15 @@
     const INK_FILL_ATTR = 'data-aura-inkf';
     const INK_VARS = { 'data-aura-ink': '--aura-ink-c', 'data-aura-inkf': '--aura-ink-f' };
     const INK_BOOST = ':not(#aura-tk-a):not(#aura-tk-b)';
+    // G-13 (Session 24b): an underline authored in the text's own color
+    // follows the ink (Google's active tab: text-decoration-color set to
+    // the tab's text color, #16171a, stayed dark under the light ink).
+    const INK_DECO_ATTR = 'data-aura-inkd';
+    const inkDecoration = new WeakSet();
+    const inkDecoInline = new WeakSet();
     const INK_CSS = '[' + INK_ATTR + ']' + INK_BOOST + ' { color: var(--aura-ink-c) !important; }\n'
-        + '[' + INK_FILL_ATTR + ']' + INK_BOOST + ' { -webkit-text-fill-color: var(--aura-ink-f) !important; }';
+        + '[' + INK_FILL_ATTR + ']' + INK_BOOST + ' { -webkit-text-fill-color: var(--aura-ink-f) !important; }\n'
+        + '[' + INK_DECO_ATTR + ']' + INK_BOOST + ' { text-decoration-color: var(--aura-ink-c) !important; }';
     const inkAttrEls = new Set();
     let inkStyleEl = null;
     function inkBySheet(el, prop) {
@@ -4771,6 +4899,9 @@
     // Lifts the contrast step's color (rule and inline) from el.
     function clearInk(el, fill) {
         dropInk(el, INK_ATTR);
+        if (el.hasAttribute(LINK_INK_ATTR)) el.removeAttribute(LINK_INK_ATTR);
+        if (el.hasAttribute(INK_DECO_ATTR)) el.removeAttribute(INK_DECO_ATTR);
+        if (inkDecoInline.has(el)) { el.style.removeProperty('text-decoration-color'); inkDecoInline.delete(el); }
         el.style.removeProperty('color');
         if (fill) {
             dropInk(el, INK_FILL_ATTR);
@@ -4782,8 +4913,19 @@
         // own `transition: color` (Walmart: 24 elements): the old color
         // animating into the new one read as a flash (X-11). Transitions
         // come back next frame, as after a probe.
+        if (linkInkPicks.has(el)) {
+            if (!el.hasAttribute(LINK_INK_ATTR)) { snapNextWrite(el); el.setAttribute(LINK_INK_ATTR, ''); }
+            dropInk(el, INK_ATTR);
+            contrastModified.add(el);
+            return;
+        }
+        if (el.hasAttribute(LINK_INK_ATTR)) el.removeAttribute(LINK_INK_ATTR);
         if (inkOf(el, INK_ATTR) !== picked && el.style.getPropertyValue('color') !== picked) snapNextWrite(el);
         setInk(el, INK_ATTR, 'color', picked);
+        if (inkDecoration.has(el)) {
+            if (el.hasAttribute(INK_ATTR)) { if (!el.hasAttribute(INK_DECO_ATTR)) el.setAttribute(INK_DECO_ATTR, ''); }
+            else { el.style.setProperty('text-decoration-color', picked, 'important'); inkDecoInline.add(el); }
+        }
         // A fill color written earlier is rewritten with it, forced now or
         // not: a stale one wins over `color` (white text left on a light
         // card after a meaning fill gave way to a layer's, Session 17).
@@ -4895,10 +5037,14 @@
         const screenText = screen.filter(hasOwnText);
         const done = lit < screen.length ? 0 : fastContrast(screenText, deadline);
         const screenLeft = screenText.slice(done);
-        // Text left from any batch goes ahead of the wrappers left.
+        // Text left from any batch goes ahead of the wrappers left. What's
+        // on or near the screen is at the front of each list, already
+        // split here (pullAddedOnScreen reads no rects for it).
+        const nearText = nearNow.filter(hasOwnText), screenOther = screen.filter(el => !hasOwnText(el)), nearOther = nearNow.filter(el => !hasOwnText(el));
         queueAddedContrast(screen.slice(lit).concat(nearNow, split.later),
-            screenLeft.concat(nearNow.filter(hasOwnText), split.later.slice(0, split.laterText)),
-            screen.filter(el => !hasOwnText(el)).concat(nearNow.filter(el => !hasOwnText(el)), split.later.slice(split.laterText)));
+            screenLeft.concat(nearText, split.later.slice(0, split.laterText)),
+            screenOther.concat(nearOther, split.later.slice(split.laterText)),
+            { bright: screen.length - lit + nearNow.length, text: screenLeft.length + nearText.length, other: screenOther.length + nearOther.length });
         if (screen.length || nearNow.length) scheduleScrollAhead();
     }
 
@@ -4966,9 +5112,9 @@
     // wrappers and was scrolled into view still dark), and an older
     // batch's text must not wait behind a newer batch's wrappers (Amazon:
     // 246 text elements behind 1,916 wrappers).
-    function queueAddedContrast(bright, text, other) {
+    function queueAddedContrast(bright, text, other, near) {
         if (!bright.length && !text.length && !other.length) return;
-        addedQueue.push({ bright, text, other });
+        addedQueue.push({ bright, text, other, near: near || null, at: near ? window.scrollY : 0 });
         if (!addedContrastTimer) addedContrastTimer = setTimeout(addedContrastSlice, 0);
     }
 
@@ -5038,8 +5184,17 @@
     // for the surfaces it may sit on, not for those further down), then
     // the wrappers (SCR-2: on-screen text left from a batch's first frame
     // waited behind every near card's surfaces).
+    // G-15 (Session 24b): each batch is split once per scroll position.
+    // Split again every frame, after the last frame's writes, each rect
+    // read forced a layout of the page: on Google's results at 4x CPU,
+    // 3,000 reads a frame for ~1.2 s after load (tab switches took
+    // seconds to read). The split is kept as a count of the elements on
+    // or near the screen at the front of each list; the slices take from
+    // the front too, so it can only overcount (some far ones go early).
+    const ADDED_SPLIT_MOVE_VH = 0.25;
     function pullAddedOnScreen(vh, deadline) {
         let reads = 0, left = false;
+        const y = window.scrollY;
         const tierOf = el => {
             if (++reads > SCROLL_RECT_MAX) return 2;
             const r = el.getBoundingClientRect();
@@ -5050,9 +5205,16 @@
         for (let k = addedQueue.length - 1; k >= 0; k--) {
             const b = addedQueue[k];
             const parts = {};
+            const fresh = b.near && Math.abs(y - b.at) < vh * ADDED_SPLIT_MOVE_VH;
+            if (fresh && !b.near.bright && !b.near.text && !b.near.other) continue;
             for (const key of ['bright', 'text', 'other']) {
                 const p = [[], [], []];
-                for (const el of b[key]) if (el.isConnected) p[tierOf(el)].push(el);
+                if (fresh) {
+                    const n = Math.min(b.near[key], b[key].length);
+                    for (let i = 0; i < b[key].length; i++) if (b[key][i].isConnected) p[i < n ? 0 : 2].push(b[key][i]);
+                } else {
+                    for (const el of b[key]) if (el.isConnected) p[tierOf(el)].push(el);
+                }
                 parts[key] = p;
             }
             const run = (key, tier) => {
@@ -5067,7 +5229,12 @@
             for (const tier of [0, 1]) if (run('bright', tier)) run('text', tier);
             run('other', 0);
             run('other', 1);
-            for (const key of ['bright', 'text', 'other']) b[key] = parts[key][0].concat(parts[key][1], parts[key][2]);
+            b.near = {};
+            for (const key of ['bright', 'text', 'other']) {
+                b[key] = parts[key][0].concat(parts[key][1], parts[key][2]);
+                b.near[key] = parts[key][0].length + parts[key][1].length;
+            }
+            if (!fresh) b.at = y;
         }
         addedQueue = addedQueue.filter(b => b.bright.length || b.text.length || b.other.length);
         return left;
@@ -5119,17 +5286,23 @@
             else scrollAheadDone.delete(el);
         }
         text.push(...carried);
+        // G-12 (Session 24b): each new block's borders and rings too (the
+        // sticky header Google reveals on scroll kept its white ring and
+        // rows until the pass ended).
+        const borders = [];
         for (const block of blocks) {
             if (scrollAheadBlocks.has(block)) continue;
             scrollAheadBlocks.add(block);
             const all = block.getElementsByTagName('*');
+            visitBorderElement(block, borders);
             let i = 0;
-            for (; i < all.length && text.length < 1500; i++) take(all[i]);
+            for (; i < all.length && text.length < 1500; i++) { take(all[i]); visitBorderElement(all[i], borders); }
             if (i === all.length) {
                 scrollAheadKnown.push(block);
                 if (scrollAheadKnown.length > SCROLL_KNOWN_MAX) scrollAheadKnown.shift();
             }
         }
+        if (borders.length) settleBorders(borders);
         // On-screen text first; the rest of a card (below the fold) after.
         const onScreen = [], below = [];
         for (const el of text) { const r = el.getBoundingClientRect(); (r.bottom > 0 && r.top < vh ? onScreen : below).push(el); }
@@ -5980,7 +6153,7 @@
                 try { picked = contrastDecision(el, bgCache, dupCache); } catch (e) {}
                 if (picked == null) continue;
                 const bg = H.effectiveBackground(el, getComputedStyle, currentTheme.background, bgCache);
-                if (!bg || bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) continue;
+                if (!bg || ((bg.r !== themeBg.r || bg.g !== themeBg.g || bg.b !== themeBg.b) && !onSettledButton(el))) continue;
                 if (!readsOnTranslucent(el, picked)) continue;
                 out.push(el, picked);
             }
@@ -5991,6 +6164,16 @@
         // Our writes must not come back as the next batch.
         if (out.length) discardOwnMutationRecords();
         return i;
+    }
+
+    // G-17 (Session 24b): or on a control the button step has painted: its
+    // fill is decided, so its text can be. Google's AI Overview source
+    // chips (button.vDOt8c, the label span in Google's light gray) had
+    // their theme fill from the near-screens step and kept the gray label
+    // until the walk's contrast step, ~5 s later at 2x CPU.
+    function onSettledButton(el) {
+        const b = el.closest && el.closest('button, [role="button"], a[href]');
+        return !!b && buttonPaints.has(b);
     }
 
     // The fast text paths write only on the bare theme. A see-through light
@@ -6017,8 +6200,43 @@
         if (tag === 'A' || !el.closest || el.closest(STATUS_CONTROL_SEL)) return false;
         const a = el.closest('a');
         if (!a) return true;
-        try { return getComputedStyle(a).color !== style.color; } catch (e) { return false; }
+        try { return getComputedStyle(a).color !== style.color && !isAnchorInk(a, H.parseCssRgb(style.color)); } catch (e) { return false; }
     }
+
+    // G-12 (Session 24b): text inside a link is link text only when it's in
+    // the link's own ink. Google's light results are one <a> around the
+    // whole card: the title carries the anchor's color (#1558d6, on a
+    // class of its own, so Aura's `a` rule doesn't reach it) and the site
+    // name and URL their own grays. Every one took the link color (or the
+    // title kept Google's blue as a "status hue"): two link colors per
+    // result. The anchor's ink is read as the site authored it (Aura's `a`
+    // rules step aside for data-aura-probe), once per anchor and class; a
+    // gray anchor (a tab, a nav label) has no link ink.
+    const anchorInks = new WeakMap();
+    function authoredAnchorInk(a) {
+        const key = probeKey(a);
+        const known = anchorInks.get(a);
+        if (known && known.key === key) return known.color;
+        let color = null;
+        a.setAttribute('data-aura-notrans', '');
+        a.setAttribute('data-aura-probe', '');
+        try { color = H.parseCssRgb(getComputedStyle(a).color); } catch (e) {}
+        a.removeAttribute('data-aura-probe');
+        notransPending.push(a);
+        anchorInks.set(a, { key, color });
+        return color;
+    }
+    function isAnchorInk(a, fg) {
+        // Link ink is chromatic: a neutral text color never needs the probe.
+        if (!fg || !H.isChromaticFill(fg)) return false;
+        const ink = authoredAnchorInk(a);
+        return !!ink && H.isChromaticFill(ink) && Math.abs(ink.r - fg.r) <= 2 && Math.abs(ink.g - fg.g) <= 2 && Math.abs(ink.b - fg.b) <= 2;
+    }
+    // Decided as link ink: marked (data-aura-linkink) so the sheet's `a`
+    // and `a:visited` descendant rules color it, visited or not; script
+    // can't read :visited.
+    const linkInkPicks = new WeakSet();
+    const LINK_INK_ATTR = 'data-aura-linkink';
 
     // The same text twice under one parent, one copy for screen readers
     // only (Amazon's prices: span.a-offscreen, absolute at opacity 0, beside
@@ -6167,8 +6385,27 @@
             && el.closest && el.closest(CONTROL_TEXT_SELECTOR)) {
             statusLift = H.mutedTextLift(fg, bgParsed, 4.5, true);
         }
+        // G-12 (Session 24b): inside a link only the link's own ink is link
+        // text, decided even when it reads (Google's blue title kept its
+        // hue on High contrast); a secondary gray on the theme background
+        // is held to 4.5:1 with the theme's muted token (Google's #6c6c6c
+        // snippets read 3.2:1 on Dark Mode).
+        const anchor = tag === 'A' ? el : (el.closest && el.closest('a'));
+        let linkInk = false;
+        if (anchor) {
+            try { linkInk = anchor === el || getComputedStyle(anchor).color === style.color || isAnchorInk(anchor, fg); } catch (e) {}
+        }
+        const themeMuted = themeMutedColor(currentTheme);
+        const onThemeBg = !!themeBgParsed && bgParsed.r === themeBgParsed.r && bgParsed.g === themeBgParsed.g && bgParsed.b === themeBgParsed.b;
+        const linkInkOff = linkInk && anchor !== el && onThemeBg && !el.hasAttribute(LINK_INK_ATTR)
+            && getComputedStyle(anchor).color !== style.color;
+        // A preset with no muted token lifts the gray to 4.5:1, hue kept.
+        const secondaryShort = !linkInk && onThemeBg && H.isSecondaryInk && H.isSecondaryInk(fg) && H.hasPoorContrast(fg, bgParsed, 4.5);
+        const mutedShort = secondaryShort && !!themeMuted;
+        if (linkInkOff || mutedShort) statusLift = null;
+        else if (secondaryShort && !statusLift && H.mutedTextLift && !H.hasPoorContrast(fg, bgParsed, 3.0)) statusLift = H.mutedTextLift(fg, bgParsed, 4.5, true);
         const minRead = controlLabelOnBrand(el, bgParsed) ? 4.5 : 3.0;
-        if (!statusLift && !H.hasPoorContrast(fg, bgParsed, minRead)) {
+        if (!statusLift && !linkInkOff && !mutedShort && !H.hasPoorContrast(fg, bgParsed, minRead)) {
             // Dark text that reads on a fill still fading to the theme
             // (Urban Plates' white store cards) is unreadable once the
             // fade ends: decide it then.
@@ -6190,17 +6427,18 @@
         if (H.isStackedDuplicateLabel && H.isStackedDuplicateLabel(el, dupCache || duplicateLabelCache) && !hasScreenReaderTwin(el) && overlapsSameTextSibling(el, rect)) return null;
         const themeText = currentTheme.text || '#ffffff';
         const themeLink = themeLinkColor(currentTheme);
-        const isLink = tag === 'A' || (el.closest && el.closest('a'));
-        const preferred = isLink ? themeLink : themeText;
+        const preferred = linkInk ? themeLink : (themeMuted && H.isSecondaryInk && H.isSecondaryInk(fg) ? themeMuted : themeText);
         // A status hue (Amazon's green "In Stock", red "Only 2 left") is
         // plain text; inside a control it's a brand color and is themed
         // (Session 18: Urban Plates' green menu buttons, "Ask Target").
-        const status = statusLift || (H.statusTextColor && isStatusPlainText(el, tag, style)
+        const status = statusLift || (!linkInk && H.statusTextColor && isStatusPlainText(el, tag, style)
             ? H.statusTextColor(fg, bgParsed) : null);
         const picked = status ? 'rgb(' + status.r + ', ' + status.g + ', ' + status.b + ')'
             : H.pickReadableAgainstSurface
             ? H.pickReadableAgainstSurface(bgParsed, preferred, minRead)
             : preferred;
+        if (!status && linkInk && anchor !== el && onThemeBg && picked === themeLink) linkInkPicks.add(el);
+        else linkInkPicks.delete(el);
         // Text that would be dark on a dark theme is decided against a
         // light fill. When that fill is a site background transition still
         // running (the strip clearing Urban Plates' white store cards,
@@ -6217,6 +6455,8 @@
         // went black in `color` and stayed white).
         if ((fillParsed && fillParsed.a > 0) || (fillColor && fillColor === style.color && picked !== fillColor && inSheetTextScope(el))) contrastFillForced.add(el);
         else contrastFillForced.delete(el);
+        if (style.textDecorationLine && style.textDecorationLine !== 'none' && style.textDecorationColor === style.color) inkDecoration.add(el);
+        else inkDecoration.delete(el);
         return picked;
     }
 
@@ -7267,7 +7507,29 @@
     // The control a face belongs to: around it, or inside it (a fill that
     // wraps its link).
     function meaningFaceControl(el, box) {
-        return meaningControlOf(el, box) || (controlInsideFace(el, box) ? el : null);
+        return meaningControlOf(el, box) || (controlInsideFace(el, box) || fieldInsideFace(el, box) ? el : null);
+    }
+    // G-13 (Session 24b): a text field's shell is its face too. Google's
+    // search pill under its dark CSS is div.zGVn2e (#4d5156, radius 25)
+    // around the query field, no border or shadow: stripped, the field and
+    // its buttons sat on the bare page. Rounded, holding a field that
+    // fills most of its height.
+    function hasDropShadow(el) {
+        let s = 'none';
+        try { s = getComputedStyle(el).boxShadow; } catch (e) {}
+        return s !== 'none' && /\d+px \d+px \d*[1-9]\d*px/.test(s.replace(/inset[^,]*/g, ''));
+    }
+    const FIELD_INSIDE_SELECTOR = 'textarea, input[type="text"], input[type="search"], input:not([type]), [role="combobox"], [role="searchbox"], [role="textbox"]';
+    function fieldInsideFace(el, box) {
+        if (!(parseFloat(getComputedStyle(el).borderTopLeftRadius) >= (H.CONTROL_FACE_MIN_RADIUS || 4))) return false;
+        let f = null;
+        try { f = el.querySelector(FIELD_INSIDE_SELECTOR); } catch (e) { return false; }
+        if (!f) return false;
+        let depth = 0;
+        for (let n = f.parentElement; n && n !== el && depth < 5; n = n.parentElement) depth++;
+        if (depth >= 5) return false;
+        const h = f.offsetHeight, w = f.offsetWidth;
+        return h >= box[1] * 0.4 && w >= box[0] * 0.3;
     }
     // Wide faces must be rounded: a square full-width row in a link is a
     // menu row or a bar, themed as before.
@@ -7374,6 +7636,10 @@
             if (rec.mode !== 'keep' && el.style.getPropertyValue('background-color') === rec.wroteBg) {
                 el.style.removeProperty('background-color');
                 if (rec.prev) el.style.setProperty('background-color', rec.prev[0], rec.prev[1]);
+            }
+            if (rec.wroteShadow && el.style.getPropertyValue('box-shadow') === rec.wroteShadow) {
+                el.style.removeProperty('box-shadow');
+                if (rec.prevShadow) el.style.setProperty('box-shadow', rec.prevShadow[0], rec.prevShadow[1]);
             }
             if (rec.text) {
                 // The site's own inline text color comes back (a card's
@@ -7482,6 +7748,27 @@
                 }
                 decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, under, split });
                 if (!decision) continue;
+                // G-13 (Session 24b): a field shell whose shape was its
+                // drop shadow keeps one on a dark theme, where the shadow
+                // doesn't show.
+                if (decision.mode === 'page' && kind === 'control' && H.fieldShellShade && !H.isThemeBackgroundLight(themeBg)
+                    && fieldInsideFace(el, box) && hasDropShadow(el)) {
+                    const bg = H.fieldShellShade(themeBg, themeText);
+                    if (bg) decision = { mode: 'remap', bg };
+                }
+                // A shell lighter than what it sits on stays lighter on a
+                // light theme (phone check after S24b: Google's dark-CSS
+                // pill went a darker mauve on Blush).
+                // Its light CSS (a white pill shaped by its shadow on a
+                // white page) lifts the same, its own shadow kept.
+                if (decision.mode !== 'keep' && kind === 'control' && H.fieldShellLift && H.lightnessStar
+                    && fieldInsideFace(el, box)) {
+                    const base = under || pageFill;
+                    const shadowed = decision.mode === 'page' && hasDropShadow(el);
+                    const lift = shadowed || (decision.mode === 'remap' && base && base.a >= 0.5 && H.lightnessStar(fill) > H.lightnessStar(base) + 3)
+                        ? H.fieldShellLift(themeBg, themeText) : null;
+                    if (lift) decision = { mode: 'remap', bg: lift.bg, shadow: shadowed ? null : lift.shadow };
+                }
                 if (meaningStateDecisions.size < MEANING_STATE_KEYS_MAX) meaningStateDecisions.set(stateKey, decision);
             }
             // Sat on the page's own color: the theme shows, as the page did.
@@ -7496,6 +7783,12 @@
                 if (!lifted.has(el)) snapNextWrite(el);
                 el.style.setProperty('background-color', 'rgb(' + bg.r + ', ' + bg.g + ', ' + bg.b + ')', 'important');
                 rec.wroteBg = el.style.getPropertyValue('background-color');
+                if (decision.shadow) {
+                    const sv = el.style.getPropertyValue('box-shadow');
+                    if (sv) rec.prevShadow = [sv, el.style.getPropertyPriority('box-shadow')];
+                    el.style.setProperty('box-shadow', decision.shadow, 'important');
+                    rec.wroteShadow = el.style.getPropertyValue('box-shadow');
+                }
             }
             meaningPaints.set(el, rec);
             brightModified.delete(el);
@@ -7929,7 +8222,17 @@
         return borderBgRgb;
     }
     function visitBorderElement(el, out) {
-        if (out.length >= BORDER_MAX_PER_PASS) return;
+        // A box-shadow ring (G-12): decided in settle against the fill it
+        // edges, once per class, on a budget of its own (Google's light
+        // page has more 1px borders than BORDER_MAX_PER_PASS).
+        const nRings = out.nRings || 0;
+        if (nRings < RING_MAX_PER_PASS && H.hasRingShadow) {
+            const ring = ringPaints.get(el);
+            let shadow = 'none';
+            if (!ring) { try { shadow = getComputedStyle(el).boxShadow; } catch (e) {} }
+            if (ring ? ring.key !== probeKey(el) : shadow !== 'none' && H.hasRingShadow(shadow)) { out.push([el, null, RING]); out.nRings = nRings + 1; }
+        }
+        if (out.length - (out.nRings || 0) >= BORDER_MAX_PER_PASS) return;
         if (borderPaints.has(el)) { out.push([el, null]); return; }
         // Controls keep their outline (their shape), unless it's a dark
         // line no one sees on a dark theme (Sol West's email field).
@@ -7956,6 +8259,9 @@
             if (c.a < 0.5) continue;
             // Light (dark themes); the fill it's compared with is read in settle.
             if (!control && !themeLight && H.relativeLuminance(c.r, c.g, c.b) >= 0.7) { out.push([el, c]); return; }
+            // A line that would stand out on the theme (G-12): settle checks
+            // it was subtle on the site's own fill.
+            if (!control && H.isStrongLineOnTheme && H.isStrongLineOnTheme(c, borderThemeBg())) { out.push([el, c]); return; }
         }
     }
 
@@ -7971,11 +8277,62 @@
 
     function revertBorderPaints() {
         Array.from(borderPaints.keys()).forEach(releaseBorderPaint);
+        Array.from(ringPaints.keys()).forEach(releaseRingPaint);
+    }
+
+    // Box-shadow rings (G-12, Session 24b): el -> { prev: [site inline
+    // box-shadow, priority], key: probeKey when decided }.
+    const ringPaints = new Map();
+    const RING = 'ring';
+    const RING_MAX_PER_PASS = 80;
+    function releaseRingPaint(el) {
+        const saved = ringPaints.get(el);
+        if (!saved) return;
+        try {
+            if (saved.prev[0]) el.style.setProperty('box-shadow', saved.prev[0], saved.prev[1]);
+            else el.style.removeProperty('box-shadow');
+        } catch (e) {}
+        ringPaints.delete(el);
+    }
+    function settleRings(rings, themeLight) {
+        // A class change re-reads the site's ring: lifted first, all at once.
+        const els = rings.map(r => r[0]);
+        els.forEach(el => { if (ringPaints.has(el)) releaseRingPaint(el); });
+        const shadows = els.map(el => { try { return getComputedStyle(el).boxShadow; } catch (e) { return 'none'; } });
+        // The fill each ring edges: its own authored fill, else the nearest
+        // ancestor's (as for borders).
+        const chains = els.map(el => {
+            const chain = [el];
+            for (let n = maskParentOf(el), d = 0; n && d < MASK_ANCESTOR_DEPTH
+                && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) chain.push(n);
+            return chain;
+        });
+        const paints = readAuthoredPaint([].concat(...chains));
+        for (let i = 0, k = 0; i < els.length; k += chains[i].length, i++) {
+            const el = els[i];
+            let fill = null;
+            for (let j = 0; j < chains[i].length && !fill; j++) {
+                const c = H.parseCssRgb(paints[k + j] && paints[k + j].bg);
+                if (c && c.a >= 0.5) fill = c;
+            }
+            const css = H.themedRingShadow(shadows[i], themeLight, borderThemeBg(), 'var(--aura-border)', fill || { r: 255, g: 255, b: 255, a: 1 });
+            if (!css || !el.isConnected) continue;
+            if (!ringPaints.has(el)) ringPaints.set(el, { prev: [el.style.getPropertyValue('box-shadow'), el.style.getPropertyPriority('box-shadow')], key: null });
+            ringPaints.get(el).key = probeKey(el);
+            snapNextWrite(el);
+            el.style.setProperty('box-shadow', css, 'important');
+        }
     }
 
     function settleBorders(cands) {
         if (!cands.length || !currentTheme || !H || !H.isSubtleLightBorder) return;
         const themeLight = borderThemeIsLight();
+        const rings = cands.filter(c => c[2] === RING);
+        if (rings.length) {
+            settleRings(rings, themeLight);
+            cands = cands.filter(c => c[2] !== RING);
+            if (!cands.length) return;
+        }
         // Our own border-color is lifted for the read (a re-check of a
         // painted card reads the site's border again), unless the element's
         // class is the one its border was read with: lifting, reading and
@@ -8023,7 +8380,8 @@
                 if (c && c.a >= 0.5) fill = c;
             }
             const kind = H.themedBorderKind ? H.themedBorderKind(borders[i], themeLight, borderThemeBg()) : null;
-            const themed = kind || (!themeLight && H.isSubtleLightBorder(borders[i], fill));
+            const themed = kind || (!themeLight && H.isSubtleLightBorder(borders[i], fill))
+                || (!!H.isSubtleSeparator && H.isSubtleSeparator(borders[i], fill) && H.isStrongLineOnTheme(borders[i], borderThemeBg()));
             if (!el.isConnected || !themed) { releaseBorderPaint(el); continue; }
             if (!borderPaints.has(el)) borderPaints.set(el, [el.style.getPropertyValue('border-color'), el.style.getPropertyPriority('border-color')]);
             if (el.style.getPropertyValue('border-color') !== 'var(--aura-border)') {
@@ -9438,7 +9796,12 @@
     // 3e. SPA SHELL / GRADIENT SAFETY NET
     // Sites like Discord paint #app with a gradient or ID+!important fill after
     // first paint. Inline !important beats those rules; never clear photos.
-    function visitShellElement(el, vh, vw) {
+    // `queue` (the sliced pre-pass, G-12 speed): the write is queued and
+    // flushed per slice. Writing it here made the next element's style read
+    // pay a full style recalc and layout: 2.1 s of 3.7 s on Google's light
+    // results page (13,789 visits), the rest of the page left unthemed until
+    // the pass ended (9-15 s at phone speed).
+    function visitShellElement(el, vh, vw, queue) {
         if (!el || el.nodeType !== 1 || !H || !H.shouldClearShellBackground) return;
         if (el === document.documentElement || el === document.body) return;
         if (overlayModified.has(el) || layerPaints.has(el)) return;
@@ -9488,10 +9851,18 @@
             collapseFade,
         };
         if (!H.shouldClearShellBackground(info)) return;
-
+        if (queue) { queue.push(el); return; }
+        clearShellBackground(el);
+    }
+    function clearShellBackground(el) {
         el.style.setProperty('background-color', 'transparent', 'important');
         el.style.setProperty('background-image', 'none', 'important');
         shellModified.add(el);
+    }
+    function shellBatchStep(items, vh, vw) {
+        const queue = [];
+        const flush = () => { for (let i = 0; i < queue.length; i++) { try { clearShellBackground(queue[i]); } catch (e) {} } queue.length = 0; };
+        return { items, visit: el => visitShellElement(el, vh, vw, queue), flush, sliceEnd: flush };
     }
 
     function rethemeOpaqueShells(root, precollected) {
@@ -10281,6 +10652,7 @@
     // (Session 8c, Load-6).
     let parsePassGen = -1;
     let parseEndListening = false;
+    let parseEndTask = false;
 
     // PERF-2 (Session 21): the observer's fast paths read styles in the
     // callback, at the end of the site's task, so their first read pays
@@ -10345,6 +10717,18 @@
     }
 
     function runFastPaths(records) {
+        // G-17 (Session 24b): the parser's last chunk, delivered once the
+        // document is interactive, is the parse-end pass's (watchParseEnd).
+        // Its surface steps here cost Google's results ~350 ms at 4x CPU of
+        // style and layout reads, right before that pass paid them again.
+        // Its text still goes to the added queue: decided in slices, it
+        // reaches the screens past the pass's first four long before the
+        // walk does (the queue themed Google's video rows and source cards
+        // 5,000 px down by the time a quick scroll got there).
+        if (parseEndTask || (parseEndListening && document.readyState === 'interactive')) {
+            safePass(() => contrastAddedNodes(records));
+            return;
+        }
         const t0 = performance.now();
         safePass(() => settleAddedInLayers(records));
         safePass(() => contrastAddedNodes(records));
@@ -10383,13 +10767,26 @@
         parsePassGen = gen;
         if (parseEndListening) return;
         parseEndListening = true;
-        document.addEventListener('DOMContentLoaded', () => {
+        // G-15 (Session 24b): at the end of parsing, not at DOMContentLoaded.
+        // That event is a task of its own after the deferred scripts, and
+        // the frame before it painted the parser's last chunk in the site's
+        // colors (Google after a tab switch: the AI Overview's white text
+        // and dark fade on Blush). The records of that chunk, delivered
+        // right after this listener, are the pass's (parseEndTask).
+        const onState = () => {
+            if (document.readyState === 'loading') return;
+            document.removeEventListener('readystatechange', onState);
             parseEndListening = false;
             if (!currentTheme) return;
             const running = parsePassGen === walkGeneration;
             parsePassGen = -1;
-            if (running || pendingMutationRecords.length) runSafetyPasses(document.documentElement);
-        }, { once: true });
+            if (running || pendingMutationRecords.length) {
+                parseEndTask = true;
+                setTimeout(() => { parseEndTask = false; }, 0);
+                runSafetyPasses(document.documentElement);
+            }
+        };
+        document.addEventListener('readystatechange', onState);
     }
 
     function runSafetyPasses(root) {
@@ -10399,7 +10796,11 @@
         pendingRevertReading++;
         const gen = walkGeneration;
         ignoreMutations = true;
-        safePass(() => promoteEngineStylesheet());
+        // Full-document passes only (G-17, Session 24b): moving our sheet
+        // restyles every element. Google's next page of results brought
+        // its own <style>, and the scoped pass for it paid a 5,400-element
+        // recalc (450 ms at 4x CPU) on top of the results' own.
+        if (root === document.documentElement) safePass(() => promoteEngineStylesheet());
         safePass(() => syncRootSurfaces());
         safePass(() => syncHiddenInk());
         scheduleStateFills();
@@ -10518,7 +10919,7 @@
             // The per-element pre-passes run as sliced item steps (they
             // were single functions looping over every element: a 40-100 ms
             // task on a 4600-element page, the longest Aura task).
-            { items: capped, visit: el => visitShellElement(el, vh, vw) },
+            shellBatchStep(capped, vh, vw),
             { items: capped, visit: el => visitPseudoBgElement(el, vh, vw), flush: flushPseudoBgRules, sliceEnd: flushPseudoBgRules },
             () => recheckTracked(loaderBgModified, visitLoaderBgElement),
             { items: capped, visit: visitLoaderBgElement },

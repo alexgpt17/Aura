@@ -60,6 +60,10 @@ const THEMES = {
     // dark and light themes; src/constants/presetThemes.js).
     dark: { enabled: true, id: 'dark', background: '#1F1F1F', text: '#E3E3E3', link: '#99C3FF', visited: '#C58AF9', muted: '#C4C7C5', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
     light: { enabled: true, id: 'light', background: '#FFFFFF', text: '#1F1F1F', link: '#1A0DAB', visited: '#681DA8', muted: '#4D5156', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    // High contrast dark (Session 24b, G-12: Google's light CSS gave two
+    // link colors per result on it, IMG_1077).
+    hcdark: { enabled: true, id: 'high-contrast-dark', background: '#000000', text: '#FFFFFF', link: '#FFE066', visited: '#FFB3FF', muted: '#E6E6E6', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
+    blush: { enabled: true, id: 'blush', background: '#FCEEF0', text: '#3A1820', link: '#B3264E', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
     // The presets before Session 24, for A/B runs against older baselines.
     dark23: { enabled: true, id: 'dark', background: '#1C1C1E', text: '#FFFFFF', link: '#0A84FF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },
     light23: { enabled: true, id: 'light', background: '#F2F2F7', text: '#000000', link: '#007AFF', backgroundType: 'color', backgroundImage: null, backgroundGradient: null },

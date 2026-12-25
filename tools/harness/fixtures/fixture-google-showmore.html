@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aura - Google Search</title>
+<!--
+  G-14 (Session 24b): the AI Overview's "Show more" band. From the phone
+  markup of google.com/search?q=aura with Google's dark theme on, read
+  Dec 24 (Chrome device toolbar, iPhone UA): #rso > .h7Tj7e (relative,
+  the clipped answer) > the fade .RDmXvc.Jzkafd (absolute, z 2) and
+  .lACQkd (absolute, bottom) > .zNsLfb (relative, z-index 2, #22242a,
+  full width: it hides the heading running under the pill) >
+  div.Jzkafd[role=button][aria-label="Show more AI Overview"]
+  [aria-controls="m-x-content"] (full width, clear) > the pill .in7vHe
+  (radius 9999, 1px #515a7b ring).
+  Aura's own Google rule paints [aria-controls="m-x-content"] with
+  --aura-bg and had no probe exemption: the button step read that paint
+  as the site's, a page-colored fill on Google's dark block, and gave the
+  button a distinct shade: a full-width band behind the pill (IMG: Blush
+  darker pink, a warm dark preset lighter gray), on loads where the
+  button step ran before the backing was painted, not on others.
+  Check: the button and its backing never show a fill other than the
+  page color, sampled every 100 ms for 6 s; the pill keeps its ring.
+-->
+<style>
+  :root { --xhUGwc: #22242a; }
+  body { margin: 0; font: 16px arial, sans-serif; background: #22242a; color: #e8eaed; }
+  .hdr { padding: 12px 16px; }
+  #rso { padding: 0 0 200px; }
+  .aio { padding: 0 16px; }
+  .h7Tj7e { position: relative; max-height: 300px; overflow: clip; margin: 0 -16px; padding: 0 16px; }
+  .h7Tj7e p { line-height: 24px; margin: 0 0 12px; }
+  .h7Tj7e h3 { font-size: 22px; margin: 16px 0 8px; color: #e8eaed; }
+  .RDmXvc { position: absolute; left: 0; right: 0; bottom: 0; height: 148px; z-index: 2; }
+  .iIXkZe { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(transparent 0px, #22242ae6 52px, var(--xhUGwc) 80px); }
+  .lACQkd { position: absolute; left: 0; right: 0; bottom: 20px; }
+  .zNsLfb { position: relative; z-index: 2; background-color: var(--xhUGwc); }
+  .Jzkafd[role=button] { cursor: pointer; }
+  .in7vHe { margin: 0 16px; height: 48px; border: 1px solid #515a7b; border-radius: 9999px; display: flex; align-items: center; justify-content: center; color: #eef0ff; }
+  .res { padding: 16px; }
+</style>
+</head>
+<body class="srp">
+<div class="hdr">aura</div>
+<div id="rso">
+  <div class="aio">
+    <h2 style="font-size:16px">AI Overview</h2>
+    <div class="h7Tj7e">
+      <p>Aura most commonly refers to a distinctive atmosphere, vibe, or quality surrounding a person or place, from the Ancient Greek word for "breeze", and it's also the name of several well-known products, medical terms, and slang usages.</p>
+      <h3>Meanings &amp; Slang</h3>
+      <p>Everyday &amp; figurative: the mood, feeling or energy a person or place seems to give off.</p>
+      <p>Medical: a sensation that comes before a migraine or a seizure.</p>
+      <div class="RDmXvc Jzkafd LrrQLb"><div class="iIXkZe"></div></div>
+      <div class="lACQkd"><div class="zNsLfb" style="left:0"><div class="Jzkafd" role="button" tabindex="0" aria-label="Show more AI Overview" aria-expanded="false" aria-controls="m-x-content"><div class="in7vHe"><span>Show more ⌄</span></div></div></div></div>
+    </div>
+  </div>
+  <div class="res"><h3>People also ask</h3><p>What does aura mean?</p></div>
+</div>
+<script>
+  window.__sm = (function () {
+    var bad = [], samples = 0;
+    function rgb(s) { var m = String(s).match(/[\d.]+/g); return m ? { r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1 } : null; }
+    function same(a, b) { return Math.abs(a.r - b.r) <= 2 && Math.abs(a.g - b.g) <= 2 && Math.abs(a.b - b.b) <= 2; }
+    function sample() {
+      samples++;
+      var page = rgb(getComputedStyle(document.body).backgroundColor);
+      [['button', document.querySelector('.Jzkafd[role=button]')], ['backing', document.querySelector('.zNsLfb')]].forEach(function (x) {
+        var c = rgb(getComputedStyle(x[1]).backgroundColor);
+        if (c && c.a > 0.05 && !same(c, page) && bad.length < 10) bad.push(x[0] + '@' + Math.round(performance.now()) + ' ' + getComputedStyle(x[1]).backgroundColor);
+      });
+    }
+    var iv = setInterval(sample, 100);
+    setTimeout(function () { clearInterval(iv); }, 6000);
+    return {
+      bands: function () { return bad.length; },
+      detail: function () { return samples + ' samples ' + JSON.stringify(bad); },
+      ring: function () { var s = getComputedStyle(document.querySelector('.in7vHe')); return parseFloat(s.borderTopWidth) > 0 && rgb(s.borderTopColor).a > 0.1 ? 0 : 1; },
+    };
+  })();
+</script>
+</body>
+</html>
