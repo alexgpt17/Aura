@@ -10,6 +10,21 @@
 //   fixture   true → served offline from fixtures/<id>.html
 //   origin    fixture only: serve it from this origin instead of
 //             https://fixture.aura.test (host-gated engine code runs)
+// Session 24b (G-12, G-13): window.__gr in fixture-google-light and
+// fixture-google-dark, after a scroll through (off-screen text is decided
+// as it comes on screen).
+const GOOGLE_RESULT_CHECKS = [{ wait: 2500 },
+    { eval: 'window.scrollTo(0, document.documentElement.scrollHeight)' }, { wait: 900 },
+    { eval: 'window.scrollTo(0, 0)' }, { wait: 900 },
+    { check: { label: 'G-12 lines brighter than the theme border (of 10)', js: 'window.__gr.lines().length' } },
+    { check: { label: 'G-12 results without one link color (of 4 x 3)', js: 'window.__gr.links().length' } },
+    { check: { label: 'G-12 secondary text under 4.5:1 or off the muted token (of 16)', js: 'window.__gr.secondary().length' } },
+    { check: { label: 'G-13 search pill without a shape', js: 'window.__gr.pill()' } },
+    { check: { label: 'G-16 search pill darker than the page', js: 'window.__gr.pillDarker()' } },
+    { check: { label: 'G-13 active tab underline invisible', js: 'window.__gr.underline()' } },
+    { check: { label: 'detail', js: 'JSON.stringify([window.__gr.lines(), window.__gr.links(), window.__gr.secondary()])' } },
+    { shot: 'results', contrast: true }];
+
 const SITES = [
     {
         id: 'reddit-post',
@@ -90,7 +105,7 @@ const SITES = [
         actions: [{ click: 'textarea[aria-label="Ask anything"]' }, { wait: 600 }, { shot: 'focus', contrast: true }],
     },
     // Session 8c: Google's dark CSS (what a phone in iOS dark mode gets).
-    { id: 'fixture-google-dark', rows: ['G-6 (dark CSS, read in Chrome)'], fixture: true, origin: 'https://www.google.com' },
+    { id: 'fixture-google-dark', rows: ['G-6 (dark CSS, read in Chrome)', 'G-12', 'G-13'], fixture: true, origin: 'https://www.google.com', actions: GOOGLE_RESULT_CHECKS },
     { id: 'fixture-late-text', rows: ['Load-1 (synthetic, text colors)'], fixture: true },
     {
         id: 'fixture-google-aimode-deep',
@@ -516,6 +531,42 @@ const SITES = [
             { check: { label: 'BL-3 controls with no shape (of 11)', js: 'window.__bc.shapeless().length' } },
             { check: { label: 'detail', js: 'JSON.stringify([window.__bc.lostHue(), window.__bc.unreadable(), window.__bc.shapeless()])' } },
             { shot: 'drawer', contrast: true }],
+    },
+    // Session 24b (G-12, G-13): Google with its own dark theme off (light
+    // CSS) and on (dark CSS, fixture-google-dark): the same checks.
+    {
+        id: 'fixture-google-light', rows: ['G-12', 'G-13'], fixture: true, origin: 'https://www.google.com',
+        actions: GOOGLE_RESULT_CHECKS,
+    },
+    // Session 24b (G-14): the AI Overview "Show more" band, sampled for 6 s.
+    {
+        id: 'fixture-google-showmore', rows: ['G-14'], fixture: true, origin: 'https://www.google.com',
+        actions: [{ wait: 6500 },
+            { check: { label: 'G-14 Show more band samples (button or backing off the page color)', js: 'window.__sm.bands()' } },
+            { check: { label: 'G-14 pill without its ring', js: 'window.__sm.ring()' } },
+            { check: { label: 'detail', js: 'window.__sm.detail()' } },
+            { shot: 'more', contrast: true }],
+    },
+    // Session 24b (W-6): Wikipedia's banner-close tooltip (OOUI popup).
+    {
+        id: 'fixture-wiki-donate', rows: ['W-6'], fixture: true, origin: 'https://en.wikipedia.org',
+        actions: [{ wait: 1000 },
+            { check: { label: 'W-6 donate tooltip see-through at 2.5 s', js: 'window.__wd.seeThrough()' } },
+            { wait: 1500 },
+            { check: { label: 'W-6 donate tooltip see-through at 4 s', js: 'window.__wd.seeThrough()' } },
+            { check: { label: 'W-6 donate tooltip text under 4.5:1', js: 'window.__wd.unreadable()' } },
+            { shot: 'tooltip', contrast: true }],
+    },
+    // Session 24b (UCD-1): UC Davis's fixed scroll-progress bar, plus a
+    // top-edge bar, a track with a fill and a neutral bar.
+    {
+        id: 'fixture-progress-bar', rows: ['UCD-1'], fixture: true, origin: 'https://www.ucdavis.edu',
+        actions: [{ wait: 2500 }, { eval: 'window.scrollTo(0, 1500)' }, { wait: 1200 },
+            { check: { label: 'UCD-1 colored bars that lost their hue (of 3)', js: 'window.__pb.lostHue().length' } },
+            { check: { label: 'UCD-1 bars painted in the page color (of 5)', js: 'window.__pb.pageColored().length' } },
+            { check: { label: 'UCD-1 bars whose height changed (of 5)', js: 'window.__pb.resized().length' } },
+            { check: { label: 'detail', js: 'window.__pb.detail() + " " + JSON.stringify([window.__pb.lostHue(), window.__pb.pageColored()])' } },
+            { shot: 'scrolled', contrast: true }],
     },
     // Session 23 (RD-2, R-6): Reddit's highlighted-thread column and
     // community bar in the community's color, by every route, and page-

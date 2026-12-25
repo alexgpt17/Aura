@@ -3119,7 +3119,8 @@ describe('Session 18: theme first for neutral state fills', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
     expect(src).toMatch(/media = media \|\| !!el\.querySelector\(BLEND_MEDIA_SELECTOR\) \|\| \/\\S\/\.test\(el\.textContent \|\| ''\);/);
     expect(src).toMatch(/H\.hasPoorContrast\(fg, bgParsed, 4\.5\) && isStatusPlainText\(el, tag, style\)/);
-    expect(src).toMatch(/return getComputedStyle\(a\)\.color !== style\.color;/);
+    // (Session 24b: unless it's the link's own ink, G-12)
+    expect(src).toMatch(/return getComputedStyle\(a\)\.color !== style\.color && !isAnchorInk\(a, H\.parseCssRgb\(style\.color\)\);/);
   });
   test('AMZ-8: shownText skips noscript, script, style and template text', () => {
     const mk = (tag, kids) => { const n = { nodeType: 1, tagName: tag, firstChild: null, nextSibling: null, parentNode: null }; let prev = null; kids.forEach(k => { k.parentNode = n; if (prev) prev.nextSibling = k; else n.firstChild = k; prev = k; }); return n; };
@@ -3417,9 +3418,117 @@ describe('Session 17 corpus', () => {
     // the site-color step leaves a control's face and a meaning decision alone
     expect(src).toMatch(/if \(!pseudo && \(meaningPaints\.has\(el\) \|\| isControlFaceElement\(el\)\)\) return null;/);
     // a fill that wraps its link is a face too (Amazon's span.a-button), and a control's label on a brand fill reads at 4.5:1
-    expect(src).toMatch(/return meaningControlOf\(el, box\) \|\| \(controlInsideFace\(el, box\) \? el : null\);/);
+    expect(src).toMatch(/return meaningControlOf\(el, box\) \|\| \(controlInsideFace\(el, box\) \|\| fieldInsideFace\(el, box\) \? el : null\);/);
     expect(src).toMatch(/const minRead = controlLabelOnBrand\(el, bgParsed\) \? 4\.5 : 3\.0;/);
     // a sheet's forced text fill is rewritten with the color
     expect(src).toMatch(/picked !== fillColor && inSheetTextScope\(el\)\)\) contrastFillForced\.add\(el\);/);
+  });
+});
+
+describe('Session 24b (G-12, G-13, UCD-1)', () => {
+  const rgb = (r, g, b, a = 1) => ({ r, g, b, a });
+  const dark = rgb(31, 31, 31);
+  const white = rgb(255, 255, 255);
+  const black = rgb(0, 0, 0);
+
+  test('a box-shadow ring is a border: a light one is themed on a dark theme, other layers kept', () => {
+    // Google's light result cards
+    expect(H.themedRingShadow('rgb(235, 237, 239) 0px 0px 0px 1px', false, dark, 'var(--aura-border)', white))
+      .toBe('var(--aura-border) 0px 0px 0px 1px');
+    expect(H.themedRingShadow('rgba(0, 0, 0, 0.2) 0px 2px 4px 0px, rgb(235, 237, 239) 0px 0px 0px 1px', false, dark, 'T', white))
+      .toBe('rgba(0, 0, 0, 0.2) 0px 2px 4px 0px, T 0px 0px 0px 1px');
+    // a drop shadow, an inset fill and a wide halo are not rings
+    expect(H.themedRingShadow('rgba(60, 64, 67, 0.25) 0px 2px 8px 0px', false, dark, 'T', white)).toBe(null);
+    expect(H.themedRingShadow('rgb(255, 255, 255) 0px 0px 0px 30px inset', false, dark, 'T', white)).toBe(null);
+    expect(H.themedRingShadow('rgb(235, 237, 239) 0px 0px 0px 8px', false, dark, 'T', white)).toBe(null);
+    expect(H.themedRingShadow('none', false, dark, 'T', white)).toBe(null);
+  });
+
+  test('a ring faint on the fill it edges is themed on any theme (Google dark rings on Light Mode)', () => {
+    expect(H.themedRingShadow('rgb(37, 40, 43) 0px 0px 0px 1px', true, white, 'T', rgb(34, 36, 42))).toBe('T 0px 0px 0px 1px');
+    // a brand ring that stands apart keeps its color
+    expect(H.themedRingShadow('rgb(11, 87, 208) 0px 0px 0px 2px', true, white, 'T', white)).toBe(null);
+    expect(H.hasRingShadow('rgb(11, 87, 208) 0px 0px 0px 2px')).toBe(true);
+    expect(H.hasRingShadow('rgba(60, 64, 67, 0.25) 0px 2px 8px 0px')).toBe(false);
+  });
+
+  test('secondary ink: neutral mid grays, not body text or colors', () => {
+    expect(H.isSecondaryInk(rgb(108, 108, 108))).toBe(true); // Google light snippet
+    expect(H.isSecondaryInk(rgb(60, 64, 67))).toBe(true); // URL
+    expect(H.isSecondaryInk(rgb(158, 158, 158))).toBe(true); // Google dark snippet
+    expect(H.isSecondaryInk(rgb(22, 23, 26))).toBe(false); // site name
+    expect(H.isSecondaryInk(rgb(232, 234, 242))).toBe(false);
+    expect(H.isSecondaryInk(rgb(21, 88, 214))).toBe(false); // a link blue
+  });
+
+  test('a subtle separator that would stand out on the theme', () => {
+    const row = rgb(81, 84, 87); // Google dark People also ask rows
+    expect(H.isSubtleSeparator(row, rgb(34, 36, 42))).toBe(true);
+    expect(H.isStrongLineOnTheme(row, black)).toBe(true);
+    expect(H.isStrongLineOnTheme(row, white)).toBe(true);
+    expect(H.isStrongLineOnTheme(row, dark)).toBe(false);
+    // a strong rule the site meant (black on white) isn't subtle
+    expect(H.isSubtleSeparator(black, white)).toBe(false);
+    // a colored line is not a neutral separator
+    expect(H.isStrongLineOnTheme(rgb(220, 40, 40), black)).toBe(false);
+  });
+
+  test('a field shell keeps a shade that stands apart on a dark theme', () => {
+    const shade = H.fieldShellShade('#1F1F1F', '#E3E3E3');
+    expect(shade).toBeTruthy();
+    expect(H.relativeLuminance(shade.r, shade.g, shade.b)).toBeGreaterThan(H.relativeLuminance(31, 31, 31));
+    expect(H.relativeLuminance(shade.r, shade.g, shade.b)).toBeLessThan(0.3);
+  });
+
+  test('a field shell lighter than its page stays lighter on a light theme, with a shadow (G-16)', () => {
+    const lift = H.fieldShellLift('#FCEEF0', '#3A1820');
+    expect(lift).toBeTruthy();
+    expect(H.relativeLuminance(lift.bg.r, lift.bg.g, lift.bg.b)).toBeGreaterThan(H.relativeLuminance(252, 238, 240));
+    expect(lift.shadow).toBe('0 2px 8px rgba(58, 24, 32, 0.25)');
+    // white theme: white pill, shaped by the shadow (Google's own light pill)
+    expect(H.fieldShellLift('#FFFFFF', '#1F1F1F').bg).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+    // dark themes keep the neutral shade (already lighter)
+    expect(H.fieldShellLift('#1F1F1F', '#E3E3E3')).toBeNull();
+  });
+
+  test('content.js: added batches are split once per scroll position; the parse-end pass owns the last chunk (G-15)', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/const fresh = b\.near && Math\.abs\(y - b\.at\) < vh \* ADDED_SPLIT_MOVE_VH;/);
+    expect(src).toMatch(/if \(parseEndTask \|\| \(parseEndListening && document\.readyState === 'interactive'\)\) \{\n\s+safePass\(\(\) => contrastAddedNodes\(records\)\);/);
+    expect(src).toMatch(/document\.addEventListener\('readystatechange', onState\);/);
+    // text on a control the button step painted is decided with it (the AI Overview's chips)
+    expect(src).toMatch(/&& !onSettledButton\(el\)\)\) continue;/);
+    // scoped passes don't move the engine sheet (a whole-document restyle)
+    expect(src).toMatch(/if \(root === document\.documentElement\) safePass\(\(\) => promoteEngineStylesheet\(\)\);/);
+    expect(src).toMatch(/if \(lift\) decision = \{ mode: 'remap', bg: lift\.bg, shadow: shadowed \? null : lift\.shadow \};/);
+  });
+
+  test('a thin progress line is meaning-sized; a bar with content is not', () => {
+    expect(H.isMeaningSizedRect(393, 10, 393)).toBe(true);
+    expect(H.isMeaningSizedRect(393, 43, 393)).toBe(false);
+  });
+
+  test('content.js: the layer rule gives thin lines a meaning fill; link ink and rings are wired', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/const line = verdict === 'opaque' && !img \? layerLineFill\(nodes\[i\], paints\[i\]\) : null;/);
+    expect(src).toMatch(/a\$\{probeNot\} \{/);
+    expect(src).toMatch(/a \[data-aura-linkink\] \{ color: var\(--aura-link\) !important; \}/);
+    expect(src).toMatch(/out\.push\(\[el, null, RING\]\)/);
+  });
+
+  test('content.js: the Show more rule is probe-exempt; a clear popover painted by its child is kept; the screens below are decided early', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    // G-14: Aura's own paint on Google's Show more button isn't read as Google's
+    expect(src).toMatch(/#rso \[aria-label\*="Show more AI" i\]\):where\(:not\(\[data-aura-probe\]\)\) \{/);
+    // W-6: Wikipedia's OOUI popup (clear wrapper, opaque card child)
+    expect(src).toMatch(/if \(v === 'clear' && !hangingPopovers\.has\(el\) && !paintedByCoveringChild\(el\)\) releaseLayerRoot\(el, 'popover'\);/);
+    // G-12 speed: borders and rings of the whole page, text within NEAR_SCREENS_VH, right after the first screen
+    expect(src).toMatch(/const NEAR_SCREENS_VH = 4;/);
+    expect(src).toMatch(/steps\.push\(\{ items: part, visit\(el\) \{ visitBorderElement\(el, list\); \} \}/);
+    // the shell pre-pass queues its writes
+    expect(src).toMatch(/shellBatchStep\(capped, vh, vw\),/);
   });
 });

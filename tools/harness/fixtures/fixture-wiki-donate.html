@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agave - Wikipedia</title>
+<!--
+  W-6 (Session 24b): the fundraising banner's close tooltip. On closing
+  the banner, CentralNotice's frb.showDonateLinkTooltip
+  (MediaWiki:FundraisingBanners/CoreJS-2018.js on Meta) builds an OOUI
+  PopupWidget ("You can donate at any time from this menu.") and appends
+  it to <body> with z-index 5, below the ☰ (Minerva's .navigation-drawer);
+  it fades out after 5 s. The widget was built live with the page's own
+  OOUI (iPhone profile, view only): div.oo-ui-popupWidget (absolute,
+  z-index 5, top 49px, left 10px, clear) > div.oo-ui-popupWidget-popup
+  (relative, #fff, 1px #a2a9b1, its full size) > the padded body > <p>,
+  plus div.oo-ui-popupWidget-anchor (the arrow, ::before/::after).
+  The popover step read the clear wrapper, found it hung off <body>, not
+  an anchor, and released it: the card stayed stripped, a see-through
+  note over the article title (user screenshot, Dec 24).
+  Inserted at 1.5 s. Checks at 2.5 s and 4 s: the card shows an opaque
+  fill, its text reads on it at 4.5:1.
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #202122; font: 16px -apple-system, Helvetica, Arial, sans-serif; }
+  .header-container { display: flex; align-items: center; height: 54px; padding: 0 12px; border-bottom: 1px solid #eaecf0; }
+  .navigation-drawer { width: 32px; height: 32px; }
+  .branding-box { font: 22px Georgia, serif; letter-spacing: 1px; margin-left: 12px; }
+  #firstHeading { font: 32px Georgia, serif; margin: 16px 16px 8px; }
+  .tabs { margin: 0 16px; color: #36c; border-bottom: 1px solid #a2a9b1; padding-bottom: 8px; }
+  .content { padding: 8px 16px; line-height: 1.6; }
+  /* OOUI WikimediaUI, as computed live */
+  .oo-ui-popupWidget { position: absolute; }
+  .oo-ui-popupWidget-popup { position: relative; background-color: #fff; border: 1px solid #a2a9b1; border-radius: 2px; box-shadow: 0 2px 2px 0 rgba(0, 0, 0, .25); }
+  .oo-ui-popupWidget-body-padded { padding: 12px 24px; }
+  .oo-ui-popupWidget-body p { margin: 0; }
+  .oo-ui-popupWidget-anchor { position: absolute; top: 0; width: 0; height: 0; }
+  .oo-ui-popupWidget-anchor::before, .oo-ui-popupWidget-anchor::after { content: ''; position: absolute; width: 0; height: 0; border-style: solid; border-color: transparent; border-top: 0; }
+  .oo-ui-popupWidget-anchor::before { bottom: -10px; left: -10px; border-bottom-color: #a2a9b1; border-width: 10px; }
+  .oo-ui-popupWidget-anchor::after { bottom: -10px; left: -9px; border-bottom-color: #fff; border-width: 9px; }
+</style>
+</head>
+<body>
+<header class="header-container"><div class="navigation-drawer">☰</div><div class="branding-box">WIKIPEDIA</div></header>
+<h1 id="firstHeading">Agave</h1>
+<div class="tabs">Article · Talk</div>
+<div class="content"><p><i>For the Greek mythological figures, see Agave (mythology).</i></p><p><b>Agave</b> is a genus of monocots native to the arid regions of the Americas. The genus is primarily known for its succulent and xerophytic species that typically form large rosettes of strong, fleshy leaves.</p><p>Many plants in this genus may be considered perennial, because they require several to many years to mature and flower.</p></div>
+<script>
+  setTimeout(function () {
+    var w = document.createElement('div');
+    w.className = 'oo-ui-widget oo-ui-widget-enabled oo-ui-popupWidget oo-ui-popupWidget-anchored oo-ui-popupWidget-anchored-top';
+    w.setAttribute('style', 'z-index: 5; top: 49px; left: 10px;');
+    w.innerHTML = '<div class="oo-ui-popupWidget-popup" style="width: 320px"><div class="oo-ui-clippableElement-clippable oo-ui-popupWidget-body oo-ui-popupWidget-body-padded"><p>You can donate at any time from this menu.</p></div></div><div class="oo-ui-popupWidget-anchor" style="left: 22px;"></div>';
+    document.body.appendChild(w);
+  }, 1500);
+  window.__wd = (function () {
+    function rgb(s) { var m = String(s).match(/[\d.]+/g); return m ? { r: +m[0], g: +m[1], b: +m[2], a: m.length > 3 ? +m[3] : 1 } : null; }
+    function lum(c) { var f = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); }
+    return {
+      seeThrough: function () { var c = document.querySelector('.oo-ui-popupWidget-popup'); if (!c) return 'missing'; return rgb(getComputedStyle(c).backgroundColor).a >= 0.9 ? 0 : 1; },
+      unreadable: function () {
+        var c = document.querySelector('.oo-ui-popupWidget-popup'), p = c && c.querySelector('p'); if (!p) return 'missing';
+        var bg = rgb(getComputedStyle(c).backgroundColor), fg = rgb(getComputedStyle(p).color);
+        if (bg.a < 0.9) return 1;
+        var a = lum(bg), b = lum(fg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5 ? 0 : 1;
+      },
+    };
+  })();
+</script>
+</body>
+</html>

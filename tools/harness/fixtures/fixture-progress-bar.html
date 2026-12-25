@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progress bar fixture</title>
+<!--
+  UCD-1 (Session 24b), from www.ucdavis.edu/food/news/agave-drought-
+  tolerant-california-crop read live Dec 24 (Playwright, iPhone 15 Pro,
+  dark scheme; the site has no dark CSS):
+    b1  div.scroll-line__progress-bar.scroll-line--uc-gold, the site's
+        own rule: position fixed; top 62px (max-width 991px); left 0;
+        right 0; height 10px; background var(--category-brand, #ffbf00);
+        transform-origin 0%; z-index 10; a script writes
+        transform: scaleX(progress) on scroll. Under the fixed navy
+        .header__bar (43 px, z 1000), so it sits over the article text.
+        S24's layer rule read it as an opaque fixed bar and wrote
+        background-color: var(--aura-bg) on it: a page-colored slab 10 px
+        tall over the line under it, growing with scroll (IMG_1076).
+  General shapes (guesses, the same class):
+    b2  a 4 px reading bar at the top edge in a dark brand color
+        (#481268, UC Davis's "cabernet"), grown by `width: x%`.
+    b3  a 6 px neutral track (#e5e5e5) at the bottom edge with a blue
+        fill child (#0047ba) grown by `width: x%`.
+    b4  a 3 px neutral (#222) bar under the header, grown by scaleX.
+  Checks (theming on, after scrolling): colored bars that lost their
+  hue (b1, b2, b3's fill), bars painted in the page color (any of the
+  five: a slab over text), bars whose height changed. Theming off: 0.
+-->
+<style>
+  html, body { margin: 0; font: 18px/38px -apple-system, Helvetica, Arial, sans-serif; color: #000; background: #fff; }
+  .header__bar { position: fixed; top: 0; left: 0; right: 0; height: 43px; background: #002855; z-index: 1000; display: flex; align-items: center; padding: 0 16px; }
+  .header__bar .logo { color: #ffbf00; font-weight: 800; font-size: 22px; }
+  .header__bar a { color: #fff; margin-left: auto; text-decoration: none; }
+  .scroll-line__progress-bar { position: fixed; top: 48px; left: 0; right: 0; height: 10px; background: var(--category-brand, #ffbf00); transform-origin: 0%; z-index: 10; }
+  @media (max-width: 991px) { .scroll-line__progress-bar { top: 62px; } }
+  #b2 { position: fixed; top: 0; left: 0; height: 4px; width: 0; background: #481268; z-index: 1001; }
+  #b3 { position: fixed; bottom: 0; left: 0; right: 0; height: 6px; background: #e5e5e5; z-index: 20; }
+  #b3f { height: 100%; width: 0; background: #0047ba; }
+  #b4 { position: fixed; top: 43px; left: 0; right: 0; height: 3px; background: #222; transform-origin: 0 0; transform: scaleX(0); z-index: 999; }
+  article { padding: 80px 16px 40px; }
+  article h1 { font-size: 30px; line-height: 38px; }
+</style>
+</head>
+<body>
+<div class="header__bar"><span class="logo">UCDAVIS</span><a href="#menu">Menu</a></div>
+<div id="block-scrollline" class="block block-react-componentscroll-line"><div id="b1" class="scroll-line__progress-bar scroll-line--uc-gold" style="transform: scaleX(0);"></div></div>
+<div id="b2"></div>
+<div id="b3"><div id="b3f"></div></div>
+<div id="b4"></div>
+<article>
+  <h1>Agave: The New Drought-Tolerant California Crop?</h1>
+  <p id="lead">Growers see opportunity in a plant that needs little water.</p>
+</article>
+<script>
+  (function () {
+    var art = document.querySelector('article');
+    var words = 'Craig Reynolds, the California Agave Council founding director who has about 500 plants growing, says the industry is in an embryo stage and organizing can help the crop expand. He runs California Agave Ventures, which grows blue agave and sells starter plants to other growers.';
+    for (var i = 0; i < 40; i++) { var p = document.createElement('p'); p.textContent = words; art.appendChild(p); }
+    function onScroll() {
+      var max = document.documentElement.scrollHeight - innerHeight;
+      var f = max > 0 ? Math.min(1, scrollY / max) : 0;
+      document.getElementById('b1').style.transform = 'scaleX(' + f + ')';
+      document.getElementById('b2').style.width = (f * 100) + '%';
+      document.getElementById('b3f').style.width = (f * 100) + '%';
+      document.getElementById('b4').style.transform = 'scaleX(' + f + ')';
+    }
+    addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+  window.__pb = (function () {
+    var AUTH = { b1: [255, 191, 0, 10], b2: [72, 18, 104, 4], b3: [229, 229, 229, 6], b3f: [0, 71, 186, 6], b4: [34, 34, 34, 3] };
+    var CHROMA = { b1: 1, b2: 1, b3f: 1 };
+    function rgb(s) { var m = String(s).match(/[\d.]+/g); return m ? m.map(Number) : null; }
+    function hue(c) {
+      var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+      if (d < 0.08) return null;
+      var h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    }
+    function lstar(c) {
+      var f = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+      var y = 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+      return y <= 216 / 24389 ? y * 24389 / 27 : 116 * Math.cbrt(y) - 16;
+    }
+    function page() {
+      var b = rgb(getComputedStyle(document.body).backgroundColor);
+      if (!b || b[3] === 0) b = rgb(getComputedStyle(document.documentElement).backgroundColor);
+      return b && b.length > 3 && b[3] === 0 ? [255, 255, 255] : b;
+    }
+    function shown(id) { return rgb(getComputedStyle(document.getElementById(id)).backgroundColor); }
+    return {
+      lostHue: function () {
+        return Object.keys(CHROMA).filter(function (id) {
+          var c = shown(id), h = c && hue(c), a = hue(AUTH[id]);
+          if (h == null) return true;
+          var dh = Math.abs(h - a); dh = Math.min(dh, 360 - dh);
+          return dh > 25;
+        });
+      },
+      pageColored: function () {
+        var p = page();
+        return Object.keys(AUTH).filter(function (id) {
+          var c = shown(id);
+          if (!c || (c.length > 3 && c[3] < 0.5)) return true;
+          return Math.abs(lstar(c) - lstar(p)) < 6;
+        });
+      },
+      resized: function () {
+        return Object.keys(AUTH).filter(function (id) { return document.getElementById(id).offsetHeight !== AUTH[id][3]; });
+      },
+      detail: function () {
+        var o = { page: page() };
+        Object.keys(AUTH).forEach(function (id) { o[id] = getComputedStyle(document.getElementById(id)).backgroundColor; });
+        return JSON.stringify(o);
+      },
+    };
+  })();
+</script>
+</body>
+</html>
