@@ -2282,7 +2282,7 @@ Session 25 of Aura (~/Developer/Aura). S24b is committed (`9c2fe2a`), and the us
 **Read first:**
 - RELEASE_PLAN:
   - "Plan after the Dec 25 phone check" (above).
-  - The S24 section's "Detector" results, "Rules bent" and "Notes for S25" (the list to work from).
+  - The S24 section's "The detector" and "More controls that lost their shape", "Rules bent" and "Notes for S25" (the list to work from).
   - The S24b section's three rounds, and their "Notes for S25".
   - The Dec 13 "theme everything first" decision.
 - TEST_SITES rows: BL-3, SWP-5, SWP-8, and the S24 phone check's "Known, not fixed".
