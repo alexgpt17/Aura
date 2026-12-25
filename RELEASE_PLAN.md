@@ -293,7 +293,8 @@ Your build of the uncommitted 8b tree (committed at the start of 8c as `00a063a`
 | 24 | Dec 23 ✓ | BL-3 fixed in the engine (a control's face keeps its brand fill, its label reads at 4.5:1, faint outlines take the theme border; `fixture-brand-cta` fails on S23, passes now); also Amazon's, Duolingo's and Lichess's shapes. New "control lost its shape" detector on the full corpus (no deep pages): dark / light sites flagged 63 / 79 → 56 / 61 after the rerun, chromatic → neutral 52 / 41 → 19 / 20; not zero (neutral pills on themed bars, elements the pass never reaches). Dark Mode and Light Mode set to Google's (measured on Google's sign-in page; Search walls Playwright), optional visited and muted tokens; 28 new presets (59), readability test, 6 old presets fixed; one preset source with the Swift copies generated. Fixture A/B vs S23: better or equal, layout Δ 0; Aura time at or below S23, NFL after-scroll frames higher (noisy). Committed Dec 24 on the user's word with the gate not at zero (see "Session 24") |
 | — | Dec 24 ✓ | Partial phone check of S24: most sites fine. Google with its own "Dark theme" off (light CSS) looks wrong under Aura: white separator lines, Google's light-theme blue on titles (G-12); the search pill may lose its shape (G-13); a UC Davis progress bar covers text (UCD-1). See "Plan after the Dec 24 phone check" |
 | 24b | Dec 24 ✓ | G-12, G-13 from the phone's own markup (both Google states); UCD-1 read live. Fixtures fail on S24 and pass; A/B better or equal; speed even to +1–2 % on real pages (see "Session 24b (Dec 24)"). Short phone check next |
-| 25 | after the S24b phone check | Release (was S24): full A/B (load, scroll and typing gates included) and corpus rerun, Release minify (pbxproj build phase, approved Dec 17), 15-minute phone check, version bump, notes, privacy page; archive and upload (user); date set by the user |
+| — | Dec 25 ✓ | Phone check of the S24b build (third round, `9c2fe2a`): quick pass over the S24b and S24 lists, "didn't see any issues". Walmart's search button still shows as plain text ("not that bad"). The user: still fix that class, since BL-3 on Burger Lounge showed how serious it gets. Session 25 prompt written |
+| 25 | from Dec 25 | Part 1: controls that lose their shape to zero (neutral pills on themed bars, elements the pass never reaches; Notes for S25). Part 2, only if part 1 is at zero: release prep (full A/B, Release minify, version, notes, privacy page). Archive and upload (user) |
 | — | Dec 23–24 | Buffer: one review round-trip |
 
 - **Cut:**
@@ -2257,6 +2258,115 @@ Aura-caused items (more than theming off in the same state), summed over the 14 
 - OAS-1 is modeled only. The phone check decides it (yes/no or cropped shots only).
 - Walmart isn't in the readable-first-screen gate (bot wall offline). Check it on the phone.
 - Carried from S17: CSP-1 full fix (behind a Mastodon phone check), A-6, A-7, A-8, A-9, A-10, Booking's late layer, icon fonts, the C12 bright slabs list.
+
+### Plan after the Dec 25 phone check (S24b committed `9c2fe2a`; S25 next)
+**Dec 25, S24b build (third round).** The user went through all the sites on the S24b and S24 lists quickly, "granted not with too much depth", and didn't see any issues: Google (both of its own themes, tab switches, the search pill, "Show more"), UC Davis, Wikipedia, and the S24 list (Toast's cart, the brand buttons, the presets, the Focus Filter).
+
+- **Walmart:** the search bar's button still shows without its shape (the S24 "known, not fixed" item). The user: "not that bad".
+- **But the class is still a blocker:** on Burger Lounge (BL-3) a control without its shape was "more serious". The user wants the class fixed so no site ends up in a Burger Lounge situation. This is the Dec 23 decision again: a control people can't recognize as one is a release blocker.
+
+**Decisions (Dec 25):**
+- **S25 part 1:** the shape detector's remaining flags to zero, with general fixes. That means the neutral pills on themed bars (Walmart, Best Buy, Booking, Wells Fargo, Vimeo, Pinterest) and the elements the full pass never reaches on heavy pages (Booking). These are items 1 and 2 of the S24 "Notes for S25".
+- **S25 part 2, only if part 1 reaches zero:** release prep. Otherwise list what's left; the release moves to S26.
+
+### Session 25 prompt
+Session 25 of Aura (~/Developer/Aura). S24b is committed (`9c2fe2a`), and the user's Dec 25 phone check found no new issues. This session has two parts. Do part 1 first; part 2 starts only once part 1 is at zero. Correct and verified beats done. The user is around, so ask when a step needs them.
+
+**Baseline.**
+- The Dec 25 notes and this prompt are committed as docs only. If they aren't, commit RELEASE_PLAN.md and TEST_SITES.md first, as "Dec 25 phone check: …".
+- Create `../Aura-s24b` at `9c2fe2a` for A/B, then `git worktree remove ../Aura-s24`.
+- `ios/TintApp.xcodeproj/project.pbxproj` carries an older modification. Leave it alone and never commit it, except for the Release minify build phase in part 2 (approved Dec 17). Commit that change on its own, after showing the user the diff.
+- 8 GB RAM and little disk: 2 corpus workers at most, and delete your harness output as you go.
+- Browser: `AURA_HARNESS_BROWSER_PATH=~/Library/Caches/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-mac-x64/chrome-headless-shell` (Playwright's own build may be missing).
+
+**Read first:**
+- RELEASE_PLAN:
+  - "Plan after the Dec 25 phone check" (above).
+  - The S24 section's "Detector" results, "Rules bent" and "Notes for S25" (the list to work from).
+  - The S24b section's three rounds, and their "Notes for S25".
+  - The Dec 13 "theme everything first" decision.
+- TEST_SITES rows: BL-3, SWP-5, SWP-8, and the S24 phone check's "Known, not fixed".
+- Memory notes:
+  - control-face-lessons (shape.js, elements the pass never visits)
+  - best-decision-over-rules
+  - link-ink-and-rings (field shells, own rules need a probe exemption, measuring at phone speed)
+  - layer-walk-blind-spots
+  - perf-measurement-lessons
+  - computed-style-lies
+
+**Part 1: no control loses its shape (release blocker).**
+- **The finding:**
+  - The Walmart search button still has no shape on the phone. The user calls it "not that bad", but wants the class fixed: Burger Lounge (BL-3) showed how serious it gets.
+  - The S24 corpus run left 56 flagged dark sites and 61 light (Notes for S25).
+- **Rerun the detector first,** on the S24b build: shape.js through `run.js`, the corpus with deep pages, on Dark Mode and Light Mode, both schemes, with theming off in the same hour. S24b changed field shells and rings, so recount before choosing what to fix. Rank the flags by cluster.
+- **Neutral pills on themed bars** (Walmart and Best Buy search buttons, Booking's fields, Wells Fargo's "Sign On" in the red header, Vimeo, Pinterest): the biggest class.
+  - **Cause, from S24:** the button step's surface and slab rules clear a white or black pill inside a colored header or search box, so its label sits on the bar with no edge. Read each one live (view only) and confirm which step clears it, with style-write stacks.
+  - **The theme-first answer:** a neutral control takes a theme shade that stands apart from the bar it sits on, or keeps a visible outline. On light themes a field or search box is lighter than its surroundings (G-16).
+  - **Build fixtures from the real markup** (Walmart's header search, Wells Fargo's header). Each must fail on S24b and pass with the fix.
+- **Elements the full pass never reaches on heavy pages** (Booking: 576 meaning candidates visited).
+  - This is the S23 "late passes" family. It needs a coverage fix, not another rule.
+  - Find why the walk stops or never reaches them: the walk cap (`WALK_SLICE`), a pass cancelled by mutations, steps that time out. Fix it without making the pass slower: no Aura time over S24b on the heavy pages.
+- **Also from Notes for S25, when part 1's main classes are done:**
+  - OneTrust's "Accept Cookies" label on Light Mode (2.8:1).
+  - Duolingo's white "I already have an account" face, a bright slab on dark themes.
+  - Toast's "Sign in for a faster ordering experience" tooltip. It disappears before a scripted read; reproduce it from the source if you can.
+- **Gate for part 1:**
+  - The shape detector at 0 Aura-caused flags, dark and light. Name every flag you judge not Aura-caused or a detector limit (S24b's example: a clear icon button inside a shadow-shaped pill), each with its reason.
+  - Fixtures fail on S24b and pass now.
+  - `npm run test:engine` passes.
+  - Fixture A/B vs `../Aura-s24b`, all fixtures, both presets and schemes: checks better or equal, layout Δ 0.
+  - Speed, S22's method: Aura off vs S24b vs new, 3 interleaved rounds, not worse than S24b.
+    - Pages: NFL, CNN, Amazon, Reddit, Toast, and the three Google snapshots.
+    - Also time a tab switch with S24b's two-chunk stream method.
+
+**Part 2: release prep (only if part 1 is at zero).**
+- Full A/B with the load, scroll and typing gates.
+- **Release minify:**
+  - A build phase that minifies `content.js` and `themeHeuristics.js` for Release only, like the "Stub auraDebug.js" phase; approved Dec 17, a pbxproj change.
+  - Prove the minified engine passes the same fixtures.
+  - Show the user the pbxproj diff before committing it.
+- Version and build number: ask the user whether a build was uploaded before.
+- **Release notes:** a short draft for the user.
+- **Privacy page:** compare the live page (`git show origin/gh-pages:privacy/index.html`) with `docs/privacy/index.html`. Updating the live page is a gh-pages push, which the user does.
+- **What stays with the user:** the archive, App Store Connect, screenshots and the upload. No Simulator builds.
+
+**Docs:**
+- RELEASE_PLAN: an S25 section with the detector's counts before and after, each cluster's cause and fix, rules bent, and what's left. Also the schedule row and the session log.
+- TEST_SITES: rows for the fixed classes and a "Phone check after Session 25" list:
+  - Walmart, Best Buy, Booking, Wells Fargo, Vimeo and Pinterest headers on Dark Mode and Light Mode, plus one colored preset;
+  - Burger Lounge's cart again;
+  - Google (one search, a tab switch);
+  - and, if part 2 ran, a 15-minute release pass.
+- Memory: only lessons that aren't obvious.
+- Cleanup: delete your own harness output.
+
+**Commit:**
+- Part 1 as "Session 25: …", never pbxproj, once its gate passes. If the detector isn't at zero, list what's left and leave the commit to the user.
+- The minify build phase as its own commit, after the user has seen the diff.
+
+**Safety (as in S24):**
+- Live capture is view only. Never sign in or up, and never submit forms.
+- Focusing a field is fine. Type only in search boxes. Never type in sign-in, sign-up, contact, checkout or payment fields on a live page.
+- Ask the user before adding anything to a cart.
+- Never accept or dismiss site popups, and never click ads.
+- Never change the user's Google settings, cookies or account.
+- No system settings, no App Store Connect, no Simulator builds, no browser downloads.
+- Leave project.pbxproj alone except for the approved minify phase.
+
+**Standing rules:**
+- Theme everything, but keep the site's necessary colors.
+- No control loses its shape.
+- No neutral fills left in the site's own colors.
+- No see-through layers, and no smudged text.
+- No layout change.
+- Google and Wikipedia must stay as they are now: run their fixtures in every A/B.
+- General fix first. When bending a rule, say which and why.
+
+**Final status for the user:**
+- The detector's counts before and after, and each cluster's cause and fix.
+- The gates.
+- Whether part 2 ran, and what's left for the upload.
+- The phone check.
 
 ### Plan after the Dec 24 phone check (S24 committed with these notes; Google first, then S25 as planned)
 **Dec 24, S24 build, partial phone check; screenshots ~/Downloads/IMG_1069–1072 and IMG_1074–1077.** Most sites look fine; the user will test more. Google is the most important site for Aura, and it has one problem the user wants fixed before anything else. There's also a smaller finding on a UC Davis article.
@@ -4596,6 +4706,7 @@ Ten high-traffic, high-risk pages, about 15 minutes in one dark preset: chatgpt.
 - **Session 24b (Dec 24, user around):** Google's phone markup captured in both of its own states from the user's device-toolbar tab (the user's Google setting changed for the capture on their word and put back). G-12: box-shadow rings are borders now; only a link's own chromatic ink is link text (visited through the sheet); gray secondary text reaches 4.5:1 with the muted token; subtle separators stay subtle. G-13: field shells are control faces, and same-color underlines follow the ink. UCD-1 (read live): thin fixed lines take the meaning fill. All general. New `fixture-google-light` and `fixture-progress-bar`; `fixture-google-dark` extended. They fail on S24, pass now. Shape detector 0 lost on Google; tests 447/447; A/B (21 fixtures, both schemes) better or equal, layout Δ 0. Speed even on the heavy Google fixtures, +1–2 % on real pages (noise), +14 ms on the small light fixture. Phone check list in TEST_SITES.
 - **S24b second round (Dec 24, after the user's phone check of the S24b build):** "looks the same now, but very slow to load" (Google's dark theme off), the AI Overview "Show more" band, Wikipedia's see-through banner-close tooltip. G-15: the screens below the first are decided right after it (text within 4 screens, borders and rings page-wide, scroll-ahead borders). G-14: Aura's own Show more rule was read as Google's paint (probe exemption). W-6: a clear popover painted by its child. New `fixture-google-showmore`, `fixture-wiki-donate`; real "aura" page snapshot (gitignored). Tests 448/448; A/B better or equal, layout Δ 0; speed about even.
 - **S24b third round (Dec 24, phone check: IMG_1092–1093):** "Big improvement", but switching Images → All on Blush left the AI Overview unthemed for seconds, and the search pill was darker than the page. G-17: added batches split once per scroll position (no per-frame layouts); the parse-end pass starts at `readystatechange`; the last chunk's surface steps are left to it; 50 ms first-screen slices; text on painted controls and near scrims decided early (source chips, the Overview fade). G-16: field shells lighter than their page stay lighter on light themes, with a soft shadow. Sweep: scoped passes no longer move Aura's sheet ("more results" frame 767 → ~475 ms at 4x). Tests 450/450; A/B 21 better / 0 worse per scheme, layout Δ 0; speed even (±1 %).
+- **Dec 25 phone check (S24b third-round build, `9c2fe2a`):** a quick pass over every site on the S24b and S24 lists, "not with too much depth": no issues seen. The Walmart search button still shows as plain text ("not that bad"). Decided: still fix that class in S25, because Burger Lounge (BL-3) showed how serious a control without its shape gets. Session 25 prompt written. No code changes.
 
 ## Root-cause details (Session 1 audit)
 Line numbers are from baseline commit `0d47537`. Paths are relative to `ios/TintExtension Extension/Resources/`. Confidence levels are stated per item. "Hypothesis" means the HUD (Session 2) must confirm it.

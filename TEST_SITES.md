@@ -907,6 +907,7 @@ The engine changes in this build are performance only (S21a). The sweep's themin
 5. **Still carried:** OASIS (OAS-1), Mastodon (CSP-1), and the Session 19 list.
 
 ## Phone check after Session 24b (one build of the S24b working tree; re-select Dark Mode first)
+- **Dec 25:** done quickly, all sites; no issues seen. Walmart's search button still has no shape ("not that bad"); the class goes to S25.
 **First, re-select Dark Mode** in the app: a saved theme keeps its old colors until it's tapped again. (In IMG_1069–1071 titles were a saturated blue, close to the old Dark Mode link #0A84FF; Dark Mode's link is now #99C3FF.)
 1. **Google with its own dark theme off (G-12, G-13).** google.com/search?q=agave; at the bottom of the results set "Dark theme: off" (the page sends its light CSS). On **Dark Mode**, then **High contrast dark**, then **one colored dark preset** (e.g. Purple):
    - Between results: faint gray lines, like IMG_1074, no bright white double lines. Same above and below the location row, and between "People also ask" rows.
