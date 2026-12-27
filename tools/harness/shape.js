@@ -3,8 +3,9 @@
 // paints the control.
 //
 // Each visible control on screen (a button, a link with a box, a
-// [role=button], a submit input, or a clickable rounded box with a fill)
-// is sampled in three rings: just inside its edges (`inner`, away from
+// [role=button], a submit input, or a clickable rounded box with a fill;
+// since Session 25 also each text field, select and textarea) is sampled
+// in three rings: just inside its edges (`inner`, away from
 // its label), on its edge (`edge`, a border) and just outside it
 // (`outer`, what it sits on). Each ring's color is the mode of its
 // samples. A control has a shape when its inner ring stands apart from
@@ -75,10 +76,25 @@ async function controlShapes(page, shot) {
             }
             return out;
         };
+        // The three rings of a box, and whether its fill or its edge (a
+        // border inside, a ring outside: box-shadow 0 0 0 1px) stands apart
+        // from what's around it. A wide box's surround and outside ring are
+        // read on its top and bottom.
+        const shapeOf = (r, rad) => {
+            const wide = r.width >= 2.5 * r.height ? 'tb' : '';
+            const inner = mode(ring(r, -3 - rad * 0.3, rad)), outer = mode(ring(r, 4, 0, wide)), edge = mode(ring(r, -0.4, rad));
+            const ringOut = mode(ring(r, 0.6, rad, wide));
+            if (!inner || !outer || !edge) return null;
+            const fillDE = dE(inner.c, outer.c);
+            const edged = (dE(edge.c, outer.c) >= P.EDGE_DE && edge.share >= 0.4) || (!!ringOut && ringOut.share >= 0.4 && dE(ringOut.c, outer.c) >= P.EDGE_DE);
+            return { inner, outer, edge, ringOut, fillDE, edged };
+        };
         const vw = innerWidth, vh = innerHeight;
         const seen = new Set();
         const cands = [];
-        const ctrlSel = 'button, a[href], [role="button"], input[type="submit"], input[type="button"], summary';
+        // Session 25: text fields too (Walmart's white search pill in its
+        // blue header, shaped by its fill alone).
+        const ctrlSel = 'button, a[href], [role="button"], input[type="submit"], input[type="button"], summary, textarea, select, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"], input[type="number"], input[type="password"], input[type="date"]';
         const walk = root => {
             root.querySelectorAll(ctrlSel).forEach(e => { if (!seen.has(e)) { seen.add(e); cands.push(e); } });
             // A clickable rounded box with a fill (no control markup).
@@ -119,21 +135,86 @@ async function controlShapes(page, shot) {
             let media = /url\(/.test(cs.backgroundImage);
             if (!media) for (const m of e.querySelectorAll('img, video, canvas, picture, svg')) { const mr = m.getBoundingClientRect(); if (mr.width * mr.height >= 0.3 * r.width * r.height) { media = true; break; } }
             if (media) { skip('media'); continue; }
-            const rad = parseFloat(cs.borderTopLeftRadius) || 0;
-            const inner = mode(ring(r, -3 - rad * 0.3, rad)), outer = mode(ring(r, 4, 0, r.width >= 2.5 * r.height ? 'tb' : '')), edge = mode(ring(r, -0.4, rad));
-            if (!inner || !outer || !edge) continue;
+            // A pill's radius is often 9999px: what shows is half its height.
+            const rad = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.height / 2);
+            const sh = shapeOf(r, rad);
+            if (!sh) continue;
+            const { inner, outer, edge, ringOut, fillDE, edged } = sh;
             // The surround must be one color (not a photo, not a crowd).
             if (outer.share < 0.5) { skip('busy'); continue; }
-            const fillDE = dE(inner.c, outer.c), edgeDE = dE(edge.c, outer.c);
+            // Session 25: a clear control inside a face that has the shape
+            // (an icon button at the end of a search shell, Best Buy's;
+            // Google's microphone in its pill; a link in a same-size
+            // rounded div, Wells Fargo's "Sign On") has the face's shape.
+            let inFace = false;
+            if (!(fillDE >= P.FILL_DE && inner.share >= 0.6) && !edged) {
+                for (let a = e.parentElement, d = 0; a && d < 4 && !inFace; a = a.parentElement, d++) {
+                    const ar = a.getBoundingClientRect();
+                    if (ar.left > r.left + 1 || ar.top > r.top + 1 || ar.right < r.right - 1 || ar.bottom < r.bottom - 1) continue;
+                    // About as tall as the control and not a bar across the
+                    // screen (a header around its buttons isn't their face).
+                    if (ar.height > r.height * 1.5 + 4 || ar.width >= vw - 4) break;
+                    // One control's face (a field and its button at most):
+                    // a floating tab bar of several (Coolmath's) is a
+                    // surface, the layer rule's.
+                    if (a.querySelectorAll('a[href], button, [role="button"], input, textarea').length > 2) break;
+                    // A face paints: a fill, a border or a shadow of its own.
+                    const acs = getComputedStyle(a);
+                    const am = String(acs.backgroundColor).match(/rgba?\(([^)]+)\)/);
+                    const aa = am ? (am[1].split(/[ ,/]+/).filter(Boolean).map(Number)[3] ?? 1) : 0;
+                    if (!(aa >= 0.5) && acs.boxShadow === 'none' && !(parseFloat(acs.borderTopWidth) >= 1 && acs.borderTopStyle !== 'none')) continue;
+                    const s2 = shapeOf(ar, Math.min(parseFloat(acs.borderTopLeftRadius) || 0, ar.height / 2));
+                    inFace = !!s2 && s2.outer.share >= 0.5 && ((s2.fillDE >= P.FILL_DE && s2.inner.share >= 0.6) || s2.edged);
+                }
+            }
+            // Session 25: whether the control paints a face of its own (its
+            // fill, a pseudo fill, a border or shadow, a child covering
+            // half of it, or a wrapper its size). A clear link on a bar
+            // (GameFAQs' tabs on its masthead) "stands apart" only from
+            // the bar's next stripe: that's the bar's, not a control face.
+            const paints = n => {
+                const ncs = n === e ? cs : getComputedStyle(n);
+                const m = String(ncs.backgroundColor).match(/rgba?\(([^)]+)\)/) || String(ncs.backgroundColor).match(/color\(\S+ ([^)]+)\)/);
+                const al = m ? (m[1].split(/[ ,/]+/).filter(Boolean).map(Number)[3] ?? 1) : 0;
+                return al >= 0.04 || ncs.backgroundImage !== 'none' || ncs.boxShadow !== 'none' || (parseFloat(ncs.borderTopWidth) >= 1 && ncs.borderTopStyle !== 'none');
+            };
+            let own = paints(e);
+            for (const p of ['::before', '::after']) {
+                if (own) break;
+                const ps = getComputedStyle(e, p);
+                if (ps.content !== 'none' && ps.content !== 'normal' && ps.position === 'absolute' && (ps.backgroundColor !== 'rgba(0, 0, 0, 0)' || ps.backgroundImage !== 'none')) own = true;
+            }
+            if (!own) for (const c of e.querySelectorAll(':scope > *, :scope > * > *')) {
+                const cr = c.getBoundingClientRect();
+                if (cr.width * cr.height >= 0.5 * r.width * r.height && paints(c)) { own = true; break; }
+            }
+            if (!own) for (let a = e.parentElement, d = 0; a && d < 3; a = a.parentElement, d++) {
+                const ar = a.getBoundingClientRect();
+                if (ar.height > r.height * 1.5 + 4 || ar.width >= vw - 4) break;
+                if (paints(a)) { own = true; break; }
+            }
             const base = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' "' + label(e) + '"';
             const k = keyCount.get(base) || 0;
             keyCount.set(base, k + 1);
             items.push({
                 key: base + '#' + k,
                 at: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
-                inner: inner.c, outer: outer.c, edge: edge.c,
+                inner: inner.c, outer: outer.c, edge: edge.c, ringOut: ringOut && [ringOut.c, Math.round(ringOut.share * 100) / 100],
                 fillApart: fillDE >= P.FILL_DE && inner.share >= 0.6,
-                shape: (fillDE >= P.FILL_DE && inner.share >= 0.6) || (edgeDE >= P.EDGE_DE && edge.share >= 0.4),
+                own,
+                shape: (fillDE >= P.FILL_DE && inner.share >= 0.6) || edged || inFace,
+                inFace,
+                // Session 25: for triage, a control with no shape carries
+                // its chain (fill, inline fill, Aura's marks).
+                chain: (fillDE >= P.FILL_DE && inner.share >= 0.6) || edged || inFace ? undefined : (() => {
+                    const out = [];
+                    for (let n = e, d = 0; n && n.nodeType === 1 && d < 5; n = n.parentElement, d++) {
+                        const ncs = getComputedStyle(n);
+                        const marks = Array.from(n.attributes).filter(x => /^data-aura/.test(x.name)).map(x => x.name.slice(10)).join(',');
+                        out.push(n.tagName.toLowerCase() + (typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/)[0].slice(0, 24) : '') + ' ' + ncs.backgroundColor + ' ' + ncs.position + (n.style.backgroundColor ? ' inline:' + n.style.backgroundColor.slice(0, 24) : '') + (marks ? ' [' + marks + ']' : ''));
+                    }
+                    return out;
+                })(),
                 chroma: Math.round(chroma(inner.c)),
             });
         }
@@ -154,6 +235,8 @@ function compareShapes(off, on) {
         const o = byKey.get(it.key);
         if (!o) continue;
         matched++;
+        // A control with no face of its own theming off had nothing to lose.
+        if (o.own === false) continue;
         if (!o.fillApart && o.shape && !it.shape) outline.push(it.key + ' edge ' + o.edge.join(',') + ' on ' + o.outer.join(',') + ' -> ' + it.edge.join(',') + ' on ' + it.outer.join(','));
         if (o.fillApart && !it.shape) lost.push(it.key + ' ' + o.inner.join(',') + ' on ' + o.outer.join(',') + ' -> ' + it.inner.join(',') + ' on ' + it.outer.join(','));
         if (o.fillApart && o.chroma >= CHROMA_MIN && it.chroma < NEUTRAL_MAX) neutralized.push([o.chroma - it.chroma, it.key + ' ' + o.inner.join(',') + ' -> ' + it.inner.join(',')]);

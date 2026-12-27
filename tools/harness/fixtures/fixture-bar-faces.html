@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bar faces fixture</title>
+<!--
+  Session 25: controls that lost their shape on a themed bar, from the
+  live pages read Dec 25 (iPhone 15 Pro, view only). Compact models of the
+  real markup: the classes, nesting depth and colors as read.
+    f1  Walmart's header search: span.bg-secondary (sticky, #0053e2) >
+        header > form > div > input.search-bar (type=search, white,
+        radius 9999px, no border, 52 px) and a round navy button
+        (#002e99) over its end. The field rule clears every field's fill:
+        the pill showed as bare "Search Walmart" on the themed bar.
+    f2  Best Buy's header search: div style="background-color:#0046be" and
+        13 levels of clear wrappers down to div.sugg-search-bar-container-
+        adjust (white, radius 8, 36 px) around a textarea and the search
+        button (#f1f8ff in a white icon container). The meaning step looked
+        8 levels up for what the shell sat on, found the white page and
+        cleared it.
+    f3  Vimeo's hero card: section (black, radius 16) on a #f6f8fa page,
+        its "Learn more" (#fafcfd) and "Join free" (#17d5ff) pills (40 px,
+        radius 12), and below the card a translucent pill (rgba(26, 54,
+        93, .08)) on the page. On the live page the walk reached the pills
+        4.5 s after load (2,000 elements); the translucent one was never
+        decided (fills under 50 % were skipped).
+    f4  Wells Fargo's fixed red header (#d71e28) with its white "Sign On"
+        pill link (S24: cleared by the top-bar pass).
+    f5  Pinterest's "Continue with email" (#e5e5e0, radius 24, 48 px) and
+    f6  Coinbase's round icon button (#eef0f3, 40 px) on white: light grays
+        that stood apart (ΔE 5-9) were "surfaces" of the page and took the
+        flat theme's page color.
+    f7  Perplexity's cookie banner (#15171b) and its "Allow all" button
+        (#202226, radius 8): on Light Mode the same, white on white.
+    f8  Tubi's "Register" (81 x 32): the fill is the link's ::before (white,
+        radius 999px) on its dark fixed nav (#160e24); under 40 px tall,
+        the pseudo step never looked at it.
+    f9  Vimeo's "Log in": rgba(26, 54, 93, .08) on #f6f8fa; translucent
+        fills were skipped by the button step.
+    f10 Pinterest's full-width "Continue with email" (#e5e5e0) and
+    f11 Gap's full-width black "Shop new arrivals", each on a white page
+        with no painted container: "a surface of the page".
+    f12 CNBC's QuickLinks chip: span.QuickLinks-quickLink (#edeff3,
+        radius 4) around its link, on white: the inline-highlight step
+        took it for a highlighted word and gave it the page color.
+    f13 LA Times' teal "CONTINUE" link (#046888) in its meter dialog,
+        inside an open shadow root (modality-custom-element): the sheet
+        copy stripped its fill and the meaning step never looked there;
+        rendered into the root at 2 s, after the passes (no pass came).
+    f14 Stanford's red CTA (#8c1515, radius 8) whose Tailwind sheet loads
+        after the markup: the authored read made before it (clear,
+        radius 0) was cached under the same class list and never redone.
+  Then ~3,000 filler elements, so the walk runs a while.
+  Checks (theming on): faces with no shape (their fill within ΔE 5 of
+  what's around them, no border or ring within ΔE 8; a clear control
+  takes the shape of the face it sits in), at 1.2 s and at 5 s. Theming
+  off passes both.
+-->
+<style>
+  html, body { margin: 0; font: 16px -apple-system, Helvetica, Arial, sans-serif; color: #2e2f32; }
+  body { background: #f6f8fa; }
+  .bg-secondary { display: block; position: sticky; top: 0; z-index: 10; background: #0053e2; }
+  .bg-secondary header { display: flex; align-items: center; height: 84px; padding: 0 16px; gap: 16px; }
+  .bg-secondary .menu, .bg-secondary .logo { width: 32px; height: 32px; color: #fff; background: transparent; border: 0; font-size: 20px; }
+  .bg-secondary form { display: flex; flex: auto; position: relative; }
+  .bg-secondary form > div { display: flex; flex: auto; position: relative; }
+  .search-bar { flex: auto; height: 52px; border: none; border-radius: 9999px; background: #fff; color: #2e2f32; font-size: 16px; padding-left: 1.5rem; padding-right: 2.5rem; }
+  .search-icon { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; border-radius: 100%; border: 0; background: #002e99; color: #fff; }
+  .bb { background-color: #0046be; padding: 12px 16px; }
+  .ql { background: #fff; padding: 12px 16px; }
+  .QuickLinks-quickLink { display: inline-block; background: #edeff3; border-radius: 4px; padding: 8px 10px; }
+  .QuickLinks-quickLink a { color: #005594; text-decoration: none; }
+  .bb div { display: block; }
+  .sugg-search-bar-container-adjust { display: flex !important; height: 36px; border-radius: 8px; background: #fff; overflow: hidden; }
+  .sugg-search-bar-container-adjust textarea { flex: auto; height: 36px; border: 0; resize: none; background: #fff; border-radius: 8px; padding: 8px 12px; box-sizing: border-box; font: 15px -apple-system, Helvetica, sans-serif; color: #1d252c; }
+  #autocomplete-icon-container { display: block; background: #fff; }
+  .sugg-magnifier-container { display: block; background: #f1f8ff; }
+  #autocomplete-search-button { width: 36px; height: 36px; border: none; border-radius: 6px; background: #f1f8ff; color: #0046be; padding: 0; }
+  .vm { padding: 16px; }
+  .vm section { position: relative; background: #000; border-radius: 16px; padding: 24px 16px; color: #fafcfd; }
+  .vm section h2 { margin: 0 0 16px; font-size: 26px; }
+  .vm .row { display: flex; gap: 12px; height: 40px; }
+  .vm a.pill { display: flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 12px; text-decoration: none; font-weight: 600; }
+  #f3a { background: #fafcfd; color: #141a20; }
+  #f3b { background: #17d5ff; color: #0a0e12; }
+  #f3c { background: rgba(26, 54, 93, 0.08); color: #141a20; margin-top: 16px; width: fit-content; }
+  .wf { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; background: #d71e28; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; z-index: 20; }
+  .wf .brand { color: #fff; font: 700 20px Georgia, serif; }
+  .ps-sign-on-text { display: inline-block; background: #fff; color: #141414; border-radius: 24px; padding: 8px 18px; text-decoration: none; font-weight: 600; }
+  .lg { background: #fff; padding: 16px; display: flex; gap: 12px; align-items: center; }
+  #f5 { height: 48px; padding: 0 20px; border-radius: 24px; border: 0; background: #e5e5e0; color: #111; font-weight: 600; font-size: 16px; }
+  #f6 { width: 40px; height: 40px; border-radius: 50%; border: 0; background: #eef0f3; color: #0a0b0d; font-size: 18px; }
+  .px { background: #15171b; color: #e8e8e6; padding: 16px; margin: 16px; border-radius: 12px; }
+  #f7 { height: 40px; padding: 0 16px; border-radius: 8px; border: 0; background: #202226; color: #e8e8e6; font-size: 15px; }
+  .tb { background: #160e24; padding: 12px 16px; }
+  .tb-btn { position: relative; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; color: #0b0019; text-decoration: none; font-weight: 600; z-index: 0; }
+  .tb-btn::before { content: ""; position: absolute; inset: 0; background: #fff; border-radius: 999px; z-index: -1; }
+  .vl { background: #f6f8fa; padding: 12px 16px; }
+  #f9 { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: rgba(26, 54, 93, 0.08); color: #141a20; font-weight: 600; }
+  .full { padding: 12px 16px; }
+  .full button { display: block; width: 100%; height: 48px; border: 0; border-radius: 24px; margin: 8px 0; font-size: 16px; font-weight: 600; }
+  #f10 { background: #e5e5e0; color: #111; }
+  #f11 { background: #000; color: #fff; border-radius: 4px; }
+  .filler { padding: 8px 16px 80px; }
+  .filler .card { margin: 8px 0; padding: 8px; background: #fff; border-radius: 8px; }
+  .filler .card span { display: inline-block; margin-right: 4px; }
+</style>
+</head>
+<body>
+<span class="bg-secondary w-100"><header class="flex items-center">
+  <button class="menu" aria-label="Menu">☰</button><a class="logo gold h3" href="#home" aria-label="Walmart Homepage">✱</a>
+  <form class="flex flex-auto" role="search"><div class="flex flex-auto">
+    <input id="f1" aria-label="Search" role="combobox" class="flex-auto lh-solid sans-serif search-bar br-pill f5 b--none" name="q" placeholder="Search Walmart" type="search">
+    <button id="f1b" aria-label="Search" class="absolute bn br-100 search-icon" style="cursor: pointer;">⌕</button>
+  </div></form>
+</header></span>
+<div class="bb" style="background-color:#0046be"><div class="shop-header"><div id="mobile-header"><header id="header-block"><div id="small-header-backfill"><div class="small-header"><div class="header-main-navigation" style="position: relative; z-index: 98"><div class="new-layout"><div class="new-layout-search w-full"><div class="relative w-full" style="position: relative"><div class="sugg-autocomplete-container sugg-sv"><div class="sugg-search-with-close"><div id="autocomplete-search-bar-container" class="sugg-search-bar-listener">
+  <div class="sugg-search-bar-container-adjust" id="f2">
+    <textarea id="f2t" class="sugg-search-bar-input-adjust-sv" placeholder="What can we help you find?" rows="1"></textarea>
+    <div id="autocomplete-icon-container" class="sugg-autocomplete-icon-container"><div class="sugg-magnifier-container"><button id="autocomplete-search-button" class="relative border-solid sugg-magnifier" aria-label="Submit search" type="button">⌕</button></div></div>
+  </div>
+</div></div></div></div></div></div></div></div></div></header></div></div></div>
+<div class="vm"><div class="flex flex-col"><div class="mt-4 w-full"><section class="@container relative">
+  <h2>Video for every moment</h2>
+  <div class="relative flex"><div class="flex h-10 row">
+    <a class="pill flex h-10" id="f3a" href="#learn">Learn more</a><a class="pill flex h-10" id="f3b" href="#join">Join free</a>
+  </div></div>
+</section></div>
+<div class="mt-6 min-w-0"><div class="flex w-full"><a class="pill flex h-10" id="f3c" href="#premieres">SP Premieres</a></div></div></div></div>
+<div class="wf"><span class="brand">WELLS FARGO</span><a class="ps-sign-on-text" id="f4" href="#signon">Sign On</a></div>
+<div class="lg"><button id="f5" class="button_l pointer_s">Continue with email</button> <button id="f6" class="flex-ff5rfy6" aria-label="Search">⌕</button></div>
+<div class="px"><p>We use cookies to improve your experience.</p><button id="f7" class="reset interactable">Allow all</button></div>
+<div class="tb"><a id="f8" class="tb-btn tertiary" href="#signup"><span>Register</span></a></div>
+<div class="vl"><button id="f9" class="chakra-button">Log in</button></div>
+<div class="full"><div><div><button id="f10" class="button_l">Continue with email</button></div></div><div><div><button id="f11" class="solid-dark">Shop new arrivals</button></div></div></div>
+<div class="ql"><span class="QuickLinks-quickLink" id="f12"><a href="#ukraine">Ukraine war</a></span></div>
+<modality-custom-element id="mh"></modality-custom-element>
+<div class="st"><a id="f14" class="group-cta bg-knockout-brand rounded-sm" href="#ai">Artificial Intelligence</a></div>
+<div class="filler" id="filler"></div>
+<script>
+(function () {
+  var mh = document.getElementById('mh').attachShadow({ mode: 'open' });
+  // Rendered after the first passes, as the meter appears (2 s).
+  var mhHtml = '<style>.reg-dialog { background: #fff; padding: 16px; margin: 12px 16px; } .met-button { display: flex; justify-content: center; align-items: center; width: 200px; height: 50px; background: #046888; color: #fff; text-decoration: none; font-weight: 700; }</style>'
+    + '<div class="reg-dialog meter-modal"><div class="reg-content"><div class="met-container"><p>You have 1 free article left.</p><div class="content"><a id="f13" class="met-button met-non-sub-link" href="#continue">CONTINUE</a></div></div></div></div>';
+  mh.innerHTML = '<style>.reg-dialog { background: #fff; }</style>';
+  setTimeout(function () { mh.innerHTML = mhHtml; }, 2000);
+  // f14's sheet: a stylesheet link that loads after the first passes.
+  setTimeout(function () {
+    var l = document.createElement('link'); l.rel = 'stylesheet';
+    l.href = 'data:text/css,' + encodeURIComponent('.st { background: #7a0000; padding: 12px 16px; } .bg-knockout-brand { display: inline-block; background-color: #8c1515; color: #fff; padding: 6px 8px; text-decoration: none; } .rounded-sm { border-radius: 8px; }');
+    document.head.appendChild(l);
+  }, 1500);
+  var byId = function (id) { return document.getElementById(id) || mh.getElementById(id); };
+  var f = document.getElementById('filler'), html = '';
+  for (var i = 0; i < 300; i++) {
+    html += '<div class="card"><h3>Item ' + i + '</h3><p>';
+    for (var k = 0; k < 7; k++) html += '<span>word' + k + '</span>';
+    html += '</p></div>';
+  }
+  f.innerHTML = html;
+
+  var lin = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  var rgb = function (s) { var m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; var p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  var lab = function (c) {
+    var R = lin(c[0]), G = lin(c[1]), B = lin(c[2]);
+    var X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+    var g = function (t) { return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116; };
+    return [116 * g(Y) - 16, 500 * (g(X) - g(Y)), 200 * (g(Y) - g(Z))];
+  };
+  var dE = function (a, b) { var x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  var over = function (c, u) { var a = c[3] == null ? 1 : c[3]; return [0, 1, 2].map(function (k) { return c[k] * a + u[k] * (1 - a); }); };
+  // What shows behind an element: the nearest fill above it, composited.
+  var shownFill = function (el) {
+    var stack = [];
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var c = rgb(getComputedStyle(n).backgroundColor);
+      if (c && c[3] > 0.02) { stack.push(c); if (c[3] >= 0.9) break; }
+    }
+    var base = stack.length && stack[stack.length - 1][3] >= 0.9 ? stack.pop() : (rgb(getComputedStyle(document.documentElement).backgroundColor) || [255, 255, 255, 1]);
+    base = base.slice(0, 3);
+    while (stack.length) base = over(stack.pop(), base);
+    return base;
+  };
+  var ownFill = function (el) {
+    var c = rgb(getComputedStyle(el).backgroundColor);
+    if (!(c && c[3] > 0.02)) {
+      var p = getComputedStyle(el, '::before');
+      if (p.content !== 'none' && p.position === 'absolute') c = rgb(p.backgroundColor);
+    }
+    return c && c[3] > 0.02 ? over(c, shownFill(el.parentElement)) : null;
+  };
+  var edge = function (el) {
+    var cs = getComputedStyle(el);
+    var ring = /(rgba?\([^)]+\))\s+0px\s+0px\s+0px\s+([\d.]+)px/.exec(cs.boxShadow || '');
+    if (ring && parseFloat(ring[2]) >= 1) { var sc = rgb(ring[1]); if (sc) return sc; }
+    var w = parseFloat(cs.borderTopWidth) || 0, c = rgb(cs.borderTopColor);
+    return w >= 1 && cs.borderTopStyle !== 'none' && c && c[3] >= 0.05 ? c : null;
+  };
+  var shaped = function (el) {
+    var a = shownFill(el.parentElement), fl = ownFill(el), e = edge(el);
+    if (fl && dE(fl, a) >= 5) return true;
+    if (e && dE(over(e, fl || a), a) >= 8) return true;
+    return false;
+  };
+  // A clear control takes the shape of the face it sits in (its height).
+  var hasShape = function (el) {
+    if (shaped(el)) return true;
+    if (ownFill(el) && dE(ownFill(el), shownFill(el.parentElement)) >= 1) return false;
+    var r = el.getBoundingClientRect();
+    for (var n = el.parentElement, d = 0; n && d < 4; n = n.parentElement, d++) {
+      var nr = n.getBoundingClientRect();
+      if (nr.height > r.height * 1.5 + 4 || nr.width >= innerWidth - 4) break;
+      if (ownFill(n) || edge(n)) return shaped(n);
+    }
+    return false;
+  };
+  var IDS = ['f1', 'f1b', 'f2', 'f2t', 'autocomplete-search-button', 'f3a', 'f3b', 'f3c', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9', 'f10', 'f11', 'f12', 'f13', 'f14'];
+  var shapeless = function () { return IDS.filter(function (id) { var el = byId(id); return !el || !hasShape(el); }); };
+  window.__bf = { early: null, shapeless: shapeless, detail: function () { return IDS.map(function (id) { var el = byId(id); if (!el) return id + ' missing'; return id + ' ' + getComputedStyle(el).backgroundColor + ' on ' + shownFill(el.parentElement).map(Math.round).join(',') + ' ' + hasShape(el); }).join('; '); } };
+  setTimeout(function () { window.__bf.early = shapeless().filter(function (id) { return id !== 'f14' && id !== 'f13'; }); }, 1200);
+})();
+</script>
+</body>
+</html>

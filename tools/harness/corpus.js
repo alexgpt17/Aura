@@ -607,6 +607,9 @@ function popupsInPage() {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SWEEP = !!process.env.AURA_SWEEP;
+// Session 25: the phone's scheme (AURA_SCHEME=light: a phone in light
+// mode, the sites' light CSS).
+const SCHEME = process.env.AURA_SCHEME === 'light' ? 'light' : 'dark';
 
 async function firstVisible(page, sels) {
     for (const sel of sels) {
@@ -624,7 +627,10 @@ async function firstVisible(page, sels) {
 
 // Layout Δ (Aura's sheets on vs off) is a whole-page read: at load and
 // with the menu open only.
+const shotTags = new WeakMap(); // page -> { prefix, n }
 async function detect(page, R, withLayout, noSee) {
+    const st = shotTags.get(page);
+    const tag = st ? st.prefix + '-' + (st.n++) : '';
     const out = {};
     const t0 = Date.now();
     out.read = await page.evaluate(R.lowContrastInPage).catch(e => ({ error: String(e.message).slice(0, 120) }));
@@ -636,6 +642,8 @@ async function detect(page, R, withLayout, noSee) {
     // One screenshot for both pixel detectors (a heavy page's screenshot
     // takes seconds: CNN 5 s).
     const shot = noSee ? null : await page.screenshot({ scale: 'css', type: 'png' }).then(b => b.toString('base64')).catch(() => null);
+    // Session 25: AURA_SHOT_DIR keeps each state's frame, to judge flags.
+    if (shot && tag && process.env.AURA_SHOT_DIR) { try { fs.writeFileSync(path.join(process.env.AURA_SHOT_DIR, tag + '.png'), Buffer.from(shot, 'base64')); } catch (e) {} }
     if (!noSee) out.siteColor = await siteColorFills(page, shot).catch(e => ({ error: String(e.message).slice(0, 120) }));
     // Session 24 (BL-3): each control's shape, from pixels; compared with
     // theming off by state in the table.
@@ -657,8 +665,8 @@ async function detect(page, R, withLayout, noSee) {
 
 async function runSite(browser, site, mode, R, blockerAll) {
     let blocker = blockerAll;
-    const res = { site: site.id, cat: site.cat, mode: mode.label, theme: mode.theme, states: {}, notes: [] };
-    const ctx = await browser.newContext({ ...pw.devices['iPhone 15 Pro'], colorScheme: 'dark' });
+    const res = { site: site.id, cat: site.cat, mode: mode.label, theme: mode.theme, scheme: SCHEME, states: {}, notes: [] };
+    const ctx = await browser.newContext({ ...pw.devices['iPhone 15 Pro'], colorScheme: SCHEME });
     try {
         const themed = mode.theme !== 'none';
         await ctx.addInitScript({ content: 'window.__AH_CONFIG = ' + JSON.stringify({ themed, themeData: themed ? R.themeData(R.THEMES[mode.theme]) : null }) + ';' });
@@ -677,10 +685,11 @@ async function runSite(browser, site, mode, R, blockerAll) {
         });
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
+        if (process.env.AURA_SHOT_DIR) shotTags.set(page, { prefix: site.id + '-' + (themed ? res.theme || 'on' : 'off'), n: 0 });
         let cdp = null;
         try {
             cdp = await ctx.newCDPSession(page);
-            await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'color-gamut', value: 'p3' }, { name: 'prefers-color-scheme', value: 'dark' }] });
+            await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'color-gamut', value: 'p3' }, { name: 'prefers-color-scheme', value: SCHEME }] });
         } catch (e) {}
         const errors = [];
         page.on('pageerror', e => errors.push(String(e.message).slice(0, 120)));

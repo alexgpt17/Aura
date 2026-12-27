@@ -2407,8 +2407,11 @@
     function themedRingShadow(boxShadow, themeLight, themeBg, token, fill) {
         if (!boxShadow || boxShadow === 'none') return null;
         var hit = false;
+        // An inset ring is an inner border (Session 25: Slack's outline
+        // "Request a demo", `#fff 0 0 0 2px inset`, white on Light Mode's
+        // white); a wide inset one is a fill (parseInsetFills), kept by
+        // the spread limit below.
         var layers = splitShadowLayers(String(boxShadow)).map(function (layer) {
-            if (/\binset\b/.test(layer)) return layer;
             var m = layer.match(SHADOW_COLOR_RE);
             if (!m) return layer;
             var lens = layer.replace(m[0], '').match(/-?[\d.]+px/g) || [];
@@ -3004,7 +3007,13 @@
         // A neutral button that blended into its authored container (a
         // white arrow button on a white row) blends into the themed one, at
         // any width; with the container unknown (the page), only a strip.
-        if (!stop && (apart === false || (apart === null && info.widthFrac >= 0.8)) && isNeutralFill(fill) && fillAgainstTheme(fill, info.themeBg)) {
+        // Session 25: "blended" means the eye can't tell them apart (under
+        // NEUTRAL_SAME_L): a light gray button on white (Pinterest's
+        // #e5e5e0 "Continue with email", Coinbase's #eef0f3 icon buttons)
+        // stood apart, and as a surface it took the flat theme's page color
+        // and lost its shape. It takes a theme shade instead (theme first).
+        var blended = apart === false && Math.abs(lightnessStar(fill) - lightnessStar(info.container)) < NEUTRAL_SAME_L;
+        if (!stop && (blended || (apart === null && info.widthFrac >= 0.8)) && isNeutralFill(fill) && fillAgainstTheme(fill, info.themeBg)) {
             return { mode: 'surface', color: info.themeText };
         }
         if (apart === true && info.themedContainer && info.distinctFill
@@ -3161,7 +3170,17 @@
     // is decided as a meaning box whatever its width.
     var CONTROL_FACE_MIN_HEIGHT = 20;
     var CONTROL_FACE_MAX_HEIGHT = 72;
-    var CONTROL_FACE_MIN_RADIUS = 4;
+    // 2, not 4 (Session 25): Weather Underground's blue "Full Forecast"
+    // (350 x 39, radius 3) is as much a button as a pill.
+    var CONTROL_FACE_MIN_RADIUS = 2;
+    // Session 25: a link's card, taller than a button (BuzzFeed's pale blue
+    // "Newsletters" entry in its menu, 353 x 91, radius 8): decided only
+    // for a colored fill, so gray cards stay the theme's flat surface.
+    var CONTROL_CARD_MAX_HEIGHT = 120;
+    function isControlCardRect(width, height, vw) {
+        if (!(width >= MEANING_MIN_SIDE) || !(height > CONTROL_FACE_MAX_HEIGHT) || height > CONTROL_CARD_MAX_HEIGHT) return false;
+        return !(vw > 0) || width <= vw + 1;
+    }
     function isControlFaceRect(width, height, vw) {
         if (!(width >= MEANING_MIN_SIDE) || !(height >= CONTROL_FACE_MIN_HEIGHT) || height > CONTROL_FACE_MAX_HEIGHT) return false;
         return !(vw > 0) || width <= vw + 1;
@@ -3234,7 +3253,7 @@
         if (info.split) return { mode: 'keep' };
         // A control's fill is measured from what it sat on (info.under, the
         // nearest authored fill above it), not the page.
-        var shade = neutralStateShade({ fill: info.fill, under: info.under || info.pageFill, themedUnder: themeBg, themeText: themeText });
+        var shade = neutralStateShade({ fill: info.fill, under: info.under || info.pageFill, themedUnder: themeBg, themeText: themeText, inks: info.inks || null });
         // A neutral that sat on the page's own color (Wordle's typed tile,
         // #121213 on #121213) shows the theme as the page did (S18, WD-3).
         if (!shade) return { mode: 'page' };
@@ -3251,7 +3270,7 @@
      * null: the fill sat on its surface's own color (under
      * NEUTRAL_SAME_L L*): it shows the themed surface (Wordle's #121212
      * header boxes, a vote button the pill's own gray).
-     * @param {{ fill, under?: rgb|null (null: white), themedUnder: rgb, themeText: rgb }} info
+     * @param {{ fill, under?: rgb|null (null: white), themedUnder: rgb, themeText: rgb, inks?: rgba[] }} info
      */
     var NEUTRAL_SAME_L = 3;
     var NEUTRAL_SHADE_MIN_MIX = MEANING_REMAP_MIN_MIX;
@@ -3286,6 +3305,25 @@
             t -= 0.01;
             bg = mixRgb(info.themedUnder, info.themeText, t);
         }
+        // Session 25: a control's face also holds the theme's other inks
+        // (a link label, a field's placeholder: muted at its opacity),
+        // which read at 4.5:1 too (Walmart's white search pill on its blue
+        // bar mixed to #646464 on Dark Mode, its placeholder 2.7:1).
+        var inks = info.inks || [];
+        var inkFails = function (c) {
+            for (var k = 0; k < inks.length; k++) {
+                var ink = inks[k];
+                if (!ink) continue;
+                var a = ink.a == null ? 1 : ink.a;
+                var shown = { r: ink.r * a + c.r * (1 - a), g: ink.g * a + c.g * (1 - a), b: ink.b * a + c.b * (1 - a) };
+                if (contrastRatio(relativeLuminance(shown.r, shown.g, shown.b), relativeLuminance(c.r, c.g, c.b)) < NEUTRAL_SHADE_TEXT_MIN) return true;
+            }
+            return false;
+        };
+        while (inks.length && inkFails(bg) && t > NEUTRAL_SHADE_MIN_MIX) {
+            t -= 0.01;
+            bg = mixRgb(info.themedUnder, info.themeText, t);
+        }
         return bg;
     }
     /**
@@ -3310,12 +3348,20 @@
      * at 25 %), which also shapes it on a white theme. Null on dark themes.
      */
     var FIELD_LIFT_MIX = 0.7;
+    // Session 25: on a theme already white (Light Mode) the lift is the
+    // page's own color, and a soft shadow alone barely shows a box on a
+    // themed bar (Best Buy's search shell, Walmart's pill): it gets a thin
+    // ring in the theme's text too, as a field's outline.
+    var FIELD_LIFT_RING_ALPHA = 0.18;
     function fieldShellLift(themeBg, themeText) {
         var bg = parseHexColor(themeBg), text = parseHexColor(themeText);
         if (!bg || !text || relativeLuminance(bg.r, bg.g, bg.b) < 0.5) return null;
+        var lifted = mixRgb(bg, { r: 255, g: 255, b: 255 }, FIELD_LIFT_MIX);
+        var rgb = text.r + ', ' + text.g + ', ' + text.b;
+        var ring = Math.abs(lightnessStar(lifted) - lightnessStar(bg)) < NEUTRAL_SAME_L ? '0 0 0 1px rgba(' + rgb + ', ' + FIELD_LIFT_RING_ALPHA + '), ' : '';
         return {
-            bg: mixRgb(bg, { r: 255, g: 255, b: 255 }, FIELD_LIFT_MIX),
-            shadow: '0 2px 8px rgba(' + text.r + ', ' + text.g + ', ' + text.b + ', 0.25)',
+            bg: lifted,
+            shadow: ring + '0 2px 8px rgba(' + rgb + ', 0.25)',
         };
     }
     /**
@@ -3811,6 +3857,7 @@
         isChromaticFill: isChromaticFill,
         isMeaningSizedRect: isMeaningSizedRect,
         isControlFaceRect: isControlFaceRect,
+        isControlCardRect: isControlCardRect,
         CONTROL_FACE_MIN_RADIUS: CONTROL_FACE_MIN_RADIUS,
         shownText: shownText,
         mutedTextLift: mutedTextLift,

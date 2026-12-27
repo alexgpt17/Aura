@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face shapes fixture</title>
+<!--
+  FS-1 (Session 25), from live reads of the detector's deep-page flags:
+  control faces that lost their shape (or their fill's meaning) because
+  of what they sit on or how the site draws them.
+    s1  Slack's hero "Get started": a white face on a purple gradient
+        section (the under-fill was read by its color alone: white on
+        the page, no face on a flat theme).
+    s2  Slack's outline "Request a demo": `#fff 0 0 0 2px inset` ring on
+        the same gradient (inset rings were never themed: white on Light).
+    s3  Slack's header "Get started": in an absolute nav over the hero
+        (not its ancestor), white; at 2 s <body> takes is-down-scroll and
+        the button turns purple on a white nav row (stale reads kept the
+        overlay color over it).
+    n1  NPR's play circle: a white <b> filling the LISTEN button on a
+        #07459c audio card (inline boxes weren't faces).
+    p1  Prime Video's search shell: a #33373d <form> around the field on
+        its #191e24 panel (FORM wasn't a meaning tag).
+    z1  Zoom's footer chip: an <a> at rgba(255,255,255,.1) on its navy
+        gradient footer, white text (kept see-through: white on white).
+    z2  Zoom's footer dropdown: a <button> at the same 10 % white.
+    t1  NPS's gov banner button: rgba(255,255,255,.12) on a top banner
+        whose black is an inline style (top-chrome writes covered it and
+        the probe read the sheet's white: composited white on white).
+    t2  NPS's menu toggle: white, in the same black top bar; at 2.5 s it
+        opens (aria-expanded="true"), the open rule's fill a variable
+        (mirrored as a state rule the probe read as the site's own).
+    b1  BuzzFeed's app pill: a clickable rounded <div> (#e40c78, cursor
+        pointer), the only fill in a fixed bottom bar (the layer rule
+        painted it the page color: its hue gone).
+    m1  LA Times' meter: a host added at 1.5 s with its shadow root built
+        and filled at once (a fixed frame and a white card): frames with
+        the card see-through are counted (in-frame scan skipped shadow
+        roots: 2.7 s at 4x CPU).
+-->
+<style>
+  html, body { margin: 0; background: #fff; color: #1d1c1d; font: 15px -apple-system, system-ui, sans-serif; }
+  .hero { position: relative; padding: 72px 16px 24px; background-image: linear-gradient(#481a54 20%, #730394 48%, #8b04b4); color: #fff; }
+  .hero h1 { margin: 0 0 16px; font-size: 28px; }
+  .cta { display: block; margin: 12px 32px; padding: 14px; text-align: center; border-radius: 4px; font-weight: 700; text-decoration: none; }
+  #s1 { background: #fff; color: #730394; }
+  #s2 { background: transparent; color: #fff; box-shadow: #fff 0 0 0 2px inset; }
+  .nav { position: absolute; top: 0; left: 0; right: 0; }
+  .nav .row { display: flex; justify-content: flex-end; padding: 8px 16px; }
+  #s3 { background: #fff; color: #730394; padding: 8px 12px; border-radius: 4px; text-decoration: none; font-weight: 700; }
+  .is-down-scroll .nav { position: fixed; }
+  .is-down-scroll .nav .row { background: #fff; }
+  .is-down-scroll #s3 { background: #730394; color: #fff; }
+  .audio { margin: 16px; padding: 15px; background: #07459c; color: #f2f2f2; display: flex; align-items: center; gap: 12px; }
+  .listen { background: transparent; border: 0; padding: 0; width: 35px; height: 35px; }
+  .listen b { display: block; width: 35px; height: 35px; border-radius: 50%; background: #fff; color: #0a61db; line-height: 35px; text-align: center; }
+  .panel { margin: 16px; padding: 8px; background: #191e24; border-radius: 8px; }
+  #p1 { display: flex; align-items: center; height: 50px; border-radius: 8px; background: #33373d; padding: 0 12px; }
+  #p1 input { flex: 1; background: transparent; border: 0; color: #fff; font: inherit; }
+  .foot { margin-top: 16px; padding: 24px 16px; background-color: #00053d; background-image: linear-gradient(346deg, #00053d 40%, #0b5cff); color: #fff; }
+  #z1 { display: block; padding: 12px 16px; border-radius: 8px; background: rgba(255, 255, 255, .1); color: #fff; text-decoration: none; font-weight: 700; margin-bottom: 8px; }
+  #z2 { display: block; width: 160px; padding: 12px 16px; border-radius: 8px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; font: inherit; text-align: left; }
+  :root { --w: #fff; }
+  .top { position: sticky; top: 0; z-index: 5; }
+  .top .bn { display: flex; align-items: center; height: 44px; padding: 0 12px; color: #fff; font-size: 12px; }
+  #t1 { border: 0; border-radius: 9999px; padding: 6px 12px; background: rgba(255, 255, 255, .12); color: #fff; font: inherit; }
+  .top .row2 { display: flex; justify-content: flex-end; padding: 6px 12px; background: #000; }
+  #t2 { border: 0; border-radius: 4px; padding: 8px 14px; background: #fff; color: #446443; font: 700 15px sans-serif; }
+  .top #t2[aria-expanded="true"] { background-color: var(--w); }
+  .promo { position: fixed; left: 0; right: 0; bottom: 12px; z-index: 6; }
+  .promo .wrap { display: flex; justify-content: center; }
+  #b1 { width: 260px; padding: 12px 16px; border-radius: 50px; background: #e40c78; color: #fff; font-weight: 700; text-align: center; cursor: pointer; }
+  .filler p { margin: 12px 16px; }
+</style>
+</head>
+<body>
+<div class="top"><div class="bn" style="background-color: #000"><span>An official website</span>&nbsp;<button id="t1">Here's how</button></div><div class="row2"><button id="t2" aria-expanded="false">Menu</button></div></div>
+<section class="hero">
+  <div class="nav"><div class="row"><a id="s3" href="#get">Get started</a></div></div>
+  <h1>Bring AI to every employee</h1>
+  <div class="ctas"><a id="s1" class="cta" href="#get">Get Started</a><a id="s2" class="cta" href="#demo">Request a Demo</a></div>
+</section>
+<div class="audio"><button class="listen" aria-label="Listen"><b id="n1">▶</b></button><span>LISTEN · 4:19</span></div>
+<div class="panel"><form id="p1" role="search"><input value="new" aria-label="Search"></form></div>
+<div class="filler" id="filler"></div>
+<footer class="foot"><a id="z1" href="#about">About</a><button id="z2">English</button></footer>
+<section class="promo"><div class="wrap"><div id="b1">7,500+ recipes, 1 free app</div></div></section>
+<div id="mhost"></div>
+<script>
+(function () {
+  var f = document.getElementById('filler'), html = '';
+  for (var i = 0; i < 40; i++) html += '<p>Paragraph ' + i + ' with some words to read on the page.</p>';
+  f.innerHTML = html;
+  setTimeout(function () { document.body.classList.add('is-down-scroll'); }, 2000);
+  setTimeout(function () { var t = document.getElementById('t2'); t.setAttribute('aria-expanded', 'true'); t.textContent = 'Close'; }, 2500);
+  // m1: the host and its whole root in one task, after the first passes.
+  window.__fs = { m1Frames: -1 };
+  setTimeout(function () {
+    var host = document.createElement('meter-host');
+    var sr = host.attachShadow({ mode: 'open' });
+    sr.innerHTML = '<style>.frame { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 99; } .card { background: #fff; color: #222; padding: 24px; width: 300px; } .go { display: block; margin-top: 12px; padding: 12px; background: #046888; color: #fff; text-align: center; text-decoration: none; }</style>'
+      + '<div class="frame"><div class="card" id="m1"><p>By continuing, you agree to our terms.</p><a class="go" href="#c">CONTINUE</a></div></div>';
+    document.getElementById('mhost').appendChild(host);
+    var card = sr.getElementById('m1'), n = 0, clear = 0;
+    var tick = function () {
+      var c = rgb(getComputedStyle(card).backgroundColor);
+      if (!c || c[3] < 0.5) clear++;
+      if (++n < 30) requestAnimationFrame(tick); else window.__fs.m1Frames = clear;
+    };
+    // Registered one microtask after the insert, after Aura's observer, so
+    // each sample follows Aura's frame callback (the frame paints after).
+    queueMicrotask(function () { requestAnimationFrame(tick); });
+    // Closed after it's counted: the checks below read the page under it.
+    setTimeout(function () { host.remove(); }, 1500);
+  }, 1500);
+
+  var lin = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  var rgb = function (s) { var m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; var p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
+  var lum = function (c) { return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]); };
+  var cr = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  var lab = function (c) {
+    var R = lin(c[0]), G = lin(c[1]), B = lin(c[2]);
+    var X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+    var g = function (t) { return t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116; };
+    return [116 * g(Y) - 16, 500 * (g(X) - g(Y)), 200 * (g(Y) - g(Z))];
+  };
+  var dE = function (a, b) { var x = lab(a), y = lab(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+  var over = function (c, u) { var a = c[3] == null ? 1 : c[3]; return [0, 1, 2].map(function (k) { return c[k] * a + u[k] * (1 - a); }); };
+  // An element's own paint: its color, or a gradient's first stop.
+  var paintOf = function (n) {
+    var cs = getComputedStyle(n);
+    var g = /gradient/.test(cs.backgroundImage) && rgb(cs.backgroundImage);
+    if (g && g[3] >= 0.9) return g;
+    return rgb(cs.backgroundColor);
+  };
+  // What shows behind an element: the nearest fills above it, composited;
+  // when none is opaque, the box it floats over (a hit test).
+  var shownFill = function (el, depth) {
+    var stack = [];
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      if (n === document.body || n === document.documentElement) break;
+      var c = paintOf(n);
+      if (c && c[3] > 0.02) { stack.push(c); if (c[3] >= 0.9) break; }
+    }
+    var base;
+    if (stack.length && stack[stack.length - 1][3] >= 0.9) base = stack.pop().slice(0, 3);
+    else {
+      base = null;
+      if (!depth) {
+        var r = el.getBoundingClientRect();
+        var hits = document.elementsFromPoint(r.left + 2, r.top + Math.min(r.height / 2, 4));
+        for (var i = 0; i < hits.length && !base; i++) {
+          var h = hits[i];
+          if (h === el || el.contains(h) || h.contains(el) || h === document.body || h === document.documentElement) continue;
+          base = shownFill(h, 1);
+        }
+      }
+      if (!base) base = (rgb(getComputedStyle(document.body).backgroundColor) || [0, 0, 0, 0])[3] > 0.5 ? rgb(getComputedStyle(document.body).backgroundColor).slice(0, 3) : (rgb(getComputedStyle(document.documentElement).backgroundColor) || [255, 255, 255]).slice(0, 3);
+    }
+    while (stack.length) base = over(stack.pop(), base);
+    return base;
+  };
+  var ownFill = function (el) {
+    var c = rgb(getComputedStyle(el).backgroundColor);
+    return c && c[3] > 0.02 ? over(c, shownFill(el.parentElement)) : null;
+  };
+  var edge = function (el) {
+    var cs = getComputedStyle(el);
+    var ring = /(rgba?\([^)]+\))\s+0px\s+0px\s+0px\s+([\d.]+)px/.exec(cs.boxShadow || '');
+    if (ring && parseFloat(ring[2]) >= 1) { var sc = rgb(ring[1]); if (sc) return sc; }
+    var w = parseFloat(cs.borderTopWidth) || 0, c = rgb(cs.borderTopColor);
+    return w >= 1 && cs.borderTopStyle !== 'none' && c && c[3] >= 0.05 ? c : null;
+  };
+  var shaped = function (el) {
+    var a = shownFill(el.parentElement), fl = ownFill(el), e = edge(el);
+    if (fl && dE(fl, a) >= 5) return true;
+    if (e && dE(over(e, fl || a), a) >= 8) return true;
+    return false;
+  };
+  // The label reads on what the face shows (4.5:1).
+  var reads = function (el) {
+    var c = rgb(getComputedStyle(el).color);
+    return !!c && cr(c, ownFill(el) || shownFill(el.parentElement)) >= 4.5;
+  };
+  var IDS = ['s1', 's2', 's3', 'n1', 'p1', 'z1', 'z2', 't1', 't2'];
+  // b1 keeps its hue: the pill's fill stays a pink (chromatic) on every theme.
+  var hueKept = function () { var c = rgb(getComputedStyle(document.getElementById('b1')).backgroundColor); return !!c && c[3] >= 0.5 && Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 60; };
+  window.__fs.hueLost = function () { return hueKept() ? 0 : 1; };
+  var shapeless = function () { return IDS.filter(function (id) { var el = document.getElementById(id); return !el || !shaped(el); }); };
+  var unread = function () { return ['s1', 's3', 'z1', 'z2'].filter(function (id) { return !reads(document.getElementById(id)); }); };
+  window.__fs.shapeless = shapeless;
+  window.__fs.unread = unread;
+  window.__fs.detail = function () { return IDS.map(function (id) { var el = document.getElementById(id); return id + ' ' + getComputedStyle(el).backgroundColor + ' / ' + (getComputedStyle(el).boxShadow || '').slice(0, 40) + ' on ' + shownFill(el.parentElement).map(Math.round).join(',') + ' ' + shaped(el); }).join('; '); };
+  setTimeout(function () { window.__fs.early = shapeless().filter(function (id) { return id !== 's3'; }); }, 1200);
+})();
+</script>
+</body>
+</html>

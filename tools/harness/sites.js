@@ -216,7 +216,10 @@ const SITES = [
             { eval: 'scrollTo(0, 0); window.showCv()' }, { wait: 900 },
             { check: { label: 'GM-1 back button still a light image button', js: "/url\\(/.test(getComputedStyle(document.querySelector('.bk')).borderImageSource) ? 1 : 0" } },
             { click: '.dt' }, { wait: 900 },
-            { check: { label: 'GM-3 To: value not the Date: value color', js: "getComputedStyle(document.querySelector('.ruizcc')).color === getComputedStyle(document.querySelectorAll('.EqQvKe')[1]).color ? 0 : 1" } },
+            // Session 25: the chip keeps its face now (a theme shade) and
+            // Gmail's own label on it, so the To: value is read for contrast
+            // on the fill it shows over, not matched to the Date: color.
+            { check: { label: 'GM-3 To: value under 4.5:1 on its fill', js: "(() => { const p = s => (s.match(/[\\d.]+/g) || []).map(Number); const L = c => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }; const t = document.querySelector('.ruizcc'); let bg = null; for (let e = t; e && !bg; e = e.parentElement) { const c = p(getComputedStyle(e).backgroundColor); if (c.length >= 3 && (c[3] === undefined || c[3] >= 0.5)) bg = c; } bg = bg || [255, 255, 255]; const a = L(p(getComputedStyle(t).color)), b = L(bg); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5 ? 0 : 1; })()" } },
             { shot: 'details', contrast: true }],
     },
     {
@@ -531,6 +534,30 @@ const SITES = [
             { check: { label: 'BL-3 controls with no shape (of 11)', js: 'window.__bc.shapeless().length' } },
             { check: { label: 'detail', js: 'JSON.stringify([window.__bc.lostHue(), window.__bc.unreadable(), window.__bc.shapeless()])' } },
             { shot: 'drawer', contrast: true }],
+    },
+    // Session 25: neutral pills and fields on themed bars (Walmart, Best
+    // Buy, Vimeo, Wells Fargo), early (1.2 s) and settled (5 s).
+    {
+        id: 'fixture-bar-faces', rows: ['BF-1'], fixture: true, origin: 'https://www.walmart.com',
+        actions: [{ wait: 5000 },
+            { check: { label: 'BF-1 controls with no shape at 1.2 s (of 17)', js: '(window.__bf.early || []).length' } },
+            { check: { label: 'BF-1 controls with no shape at 5 s (of 19)', js: 'window.__bf.shapeless().length' } },
+            { check: { label: 'detail', js: 'JSON.stringify([window.__bf.early, window.__bf.shapeless()]) + " " + window.__bf.detail()' } },
+            { shot: 'bars', contrast: true }],
+    },
+    // Session 25 (FS-1): faces on gradients, floating over a hero, inset
+    // rings, inline faces, form shells, see-through chips, and a shadow
+    // root built at once (the detector's deep-page flags).
+    {
+        id: 'fixture-face-shapes', rows: ['FS-1'], fixture: true, origin: 'https://slack.com',
+        actions: [{ wait: 5000 },
+            { check: { label: 'FS-1 controls with no shape at 1.2 s (of 8)', js: '(window.__fs.early || []).length' } },
+            { check: { label: 'FS-1 controls with no shape at 5 s (of 9)', js: 'window.__fs.shapeless().length' } },
+            { check: { label: 'FS-1 labels under 4.5:1 on their face (of 4)', js: 'window.__fs.unread().length' } },
+            { check: { label: 'FS-1 brand pill in a fixed bar lost its hue (of 1)', js: 'window.__fs.hueLost()' } },
+            { check: { label: 'FS-1 frames with the shadow-root card see-through (of 30)', js: 'window.__fs.m1Frames < 0 ? 99 : window.__fs.m1Frames' } },
+            { check: { label: 'detail', js: 'JSON.stringify([window.__fs.early, window.__fs.shapeless(), window.__fs.unread(), window.__fs.m1Frames]) + " " + window.__fs.detail()' } },
+            { shot: 'faces', contrast: true }],
     },
     // Session 24b (G-12, G-13): Google with its own dark theme off (light
     // CSS) and on (dark CSS, fixture-google-dark): the same checks.

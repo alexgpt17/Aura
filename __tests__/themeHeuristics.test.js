@@ -3012,7 +3012,7 @@ describe('meaning fills (Session 17, WD-1)', () => {
   test('engine wiring: the strip skips kept fills; buttons fall back to the page fill', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
     expect(src).toMatch(/:is\(\$\{layoutTags\}\)\$\{overlayNot\}\$\{probeNot\}\$\{stateNot\}\$\{keepNot\}/);
-    expect(src).toMatch(/if \(page && H\.fillStandsApart\(shownFill, page\)\) container = page;/);
+    expect(src).toMatch(/if \(page && \(H\.fillStandsApart\(shownFill, page\) \|\| \(shownFill\.a >= 0\.5 && H\.lightnessStar/);
     expect(src).toMatch(/safePass\(\(\) => settleMeaningChanges\(mutationsList\)\)/);
   });
 });
@@ -3367,7 +3367,7 @@ describe('Session 17 corpus', () => {
     const src = require('fs').readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
     expect(src).toMatch(/visitSiteColorElement\(el, siteColorCandidates\);/);
     expect(src).toMatch(/\(\) => settleSiteColors\(shadowSiteColors\)/);
-    expect(src).toMatch(/if \(kind === 'chromatic' && isSitePageFamily\(fill, siteColorPageFill\(\)\)\) continue;/);
+    expect(src).toMatch(/if \(kind === 'chromatic' && isSitePageFamily\(fill, siteColorPageFill\(\)\)\) \{\n\s+if \(!control\) continue;/);
     expect(H.lightnessStar({ r: 32, g: 10, b: 11 })).toBeLessThan(6);
     // gate: undecided dark neutrals take the neutral state shade on dark themes; on the light preset only pale tints (whites and pale grays stay)
     expect(src).toMatch(/if \(chroma < SITE_TINT_MIN_CHROMA \|\| L < SITE_TINT_MIN_L\) return null;\s*\} else if \(L > SITE_NEUTRAL_DARK_MAX_L\) return null;/);
@@ -3418,7 +3418,7 @@ describe('Session 17 corpus', () => {
     // the site-color step leaves a control's face and a meaning decision alone
     expect(src).toMatch(/if \(!pseudo && \(meaningPaints\.has\(el\) \|\| isControlFaceElement\(el\)\)\) return null;/);
     // a fill that wraps its link is a face too (Amazon's span.a-button), and a control's label on a brand fill reads at 4.5:1
-    expect(src).toMatch(/return meaningControlOf\(el, box\) \|\| \(controlInsideFace\(el, box\) \|\| fieldInsideFace\(el, box\) \? el : null\);/);
+    expect(src).toMatch(/return meaningControlOf\(el, box\) \|\| \(controlInsideFace\(el, box\) \|\| isFieldFace\(el, box\) \? el : null\);/);
     expect(src).toMatch(/const minRead = controlLabelOnBrand\(el, bgParsed\) \? 4\.5 : 3\.0;/);
     // a sheet's forced text fill is rewritten with the color
     expect(src).toMatch(/picked !== fillColor && inSheetTextScope\(el\)\)\) contrastFillForced\.add\(el\);/);
@@ -3440,6 +3440,8 @@ describe('Session 24b (G-12, G-13, UCD-1)', () => {
     // a drop shadow, an inset fill and a wide halo are not rings
     expect(H.themedRingShadow('rgba(60, 64, 67, 0.25) 0px 2px 8px 0px', false, dark, 'T', white)).toBe(null);
     expect(H.themedRingShadow('rgb(255, 255, 255) 0px 0px 0px 30px inset', false, dark, 'T', white)).toBe(null);
+    // an inset ring is an inner border (Session 25, Slack's outline button)
+    expect(H.themedRingShadow('rgb(255, 255, 255) 0px 0px 0px 2px inset', true, white, 'T', rgb(115, 3, 148))).toBe('T 0px 0px 0px 2px inset');
     expect(H.themedRingShadow('rgb(235, 237, 239) 0px 0px 0px 8px', false, dark, 'T', white)).toBe(null);
     expect(H.themedRingShadow('none', false, dark, 'T', white)).toBe(null);
   });
@@ -3489,6 +3491,122 @@ describe('Session 24b (G-12, G-13, UCD-1)', () => {
     expect(H.fieldShellLift('#FFFFFF', '#1F1F1F').bg).toEqual({ r: 255, g: 255, b: 255, a: 1 });
     // dark themes keep the neutral shade (already lighter)
     expect(H.fieldShellLift('#1F1F1F', '#E3E3E3')).toBeNull();
+  });
+
+  test('a lifted field on a white theme also gets a thin ring, as its outline (Session 25)', () => {
+    expect(H.fieldShellLift('#FFFFFF', '#1F1F1F').shadow).toBe('0 0 0 1px rgba(31, 31, 31, 0.18), 0 2px 8px rgba(31, 31, 31, 0.25)');
+    // a tinted light theme lifts the fill itself: no ring
+    expect(H.fieldShellLift('#FCEEF0', '#3A1820').shadow.indexOf('0 0 0 1px')).toBe(-1);
+  });
+
+  test('a neutral shade also reads for the inks a face holds: link and placeholder (Session 25)', () => {
+    const rgb = (r, g, b, a) => ({ r, g, b, a: a == null ? 1 : a });
+    const bg = rgb(31, 31, 31), text = rgb(227, 227, 227);
+    const ratio = (ink, c) => {
+      const a = ink.a == null ? 1 : ink.a;
+      const s = { r: ink.r * a + c.r * (1 - a), g: ink.g * a + c.g * (1 - a), b: ink.b * a + c.b * (1 - a) };
+      const l1 = H.relativeLuminance(s.r, s.g, s.b), l2 = H.relativeLuminance(c.r, c.g, c.b);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    // Walmart's white pill on its blue bar, Dark Mode
+    const info = { fill: rgb(255, 255, 255), under: rgb(0, 65, 200), themedUnder: bg, themeText: text };
+    const plain = H.neutralStateShade(info);
+    const inks = [rgb(153, 195, 255), rgb(196, 199, 197, 0.75)];
+    const shade = H.neutralStateShade(Object.assign({}, info, { inks }));
+    expect(ratio(inks[1], plain)).toBeLessThan(4.5);
+    inks.forEach(ink => expect(ratio(ink, shade)).toBeGreaterThanOrEqual(4.5));
+    // still a face: apart from the themed bar
+    expect(H.fillStandsApart(shade, bg)).toBe(true);
+    // meaningFillPaint passes them for a control only
+    const ctl = H.meaningFillPaint({ fill: rgb(255, 255, 255), kind: 'control', themeBg: '#1F1F1F', themeText: '#E3E3E3', under: rgb(0, 65, 200), inks });
+    expect(ctl.bg).toEqual(shade);
+  });
+
+  test('content.js: control faces on themed bars keep their shape (Session 25)', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    // a field shaped by its fill alone is its own face, and the probe reads its fill
+    expect(src).toMatch(/if \(!MEANING_TAGS\[el\.tagName\] && !inlineFace && !\(FIELD_FACE_TAGS\[el\.tagName\] && fieldFillCleared\(el\) && isFillShapedField\(el\)\)\) return false;/);
+    // a field still showing its own fill (CSP-1) is left as it is
+    expect(src).toMatch(/return !c \|\| c\.a < 0\.04;/);
+    // a white face in a layer keeps the layer's first-frame fill; a chromatic one is the meaning step's
+    expect(src).toMatch(/return !!fill && fill\.a >= 0\.5 && !H\.isNeutralFill\(fill\) && isLayerControlFace\(el\);/);
+    // faces hold the theme's link and placeholder inks
+    expect(src).toMatch(/inks: control \? faceInks\(\) : null/);
+    // a control face's decision is keyed on what it sits on, and a 'distinct' one is measured from it too
+    expect(src).toMatch(/const under = kind === 'control' \|\| \(kind === 'distinct' && control\) \? underNow : null;/);
+    // late stylesheets start a new read epoch
+    expect(src).toMatch(/if \(c && c\.epoch === sheetEpoch && c\.key === probeKey\(els\[i\]\)\) out\[i\] = c\.paint;/);
+    // faces over media keep their fill; floating icon controls get a ring
+    expect(src).toMatch(/if \(decision\.mode === 'page' && control && !underOf\(i\) && faceOverMedia\(el\)\) decision = mediaFaceDecision\(fill, themeBg, themeText\);/);
+    expect(src).toMatch(/const ringed = source === 'icon' && wanted\.has\(root\) && wanted\.get\(root\)\[1\];/);
+    // field shells in a layer and focused shells stay faces
+    expect(src).toMatch(/if \(i > 0 && isLayerFieldFace\(nodes\[i\]\)\) \{ fieldFaces\.push\(nodes\[i\]\); continue; \}/);
+    expect(src).toMatch(/const shell = kind === 'field' && !isField \? focusedShellFill\(el\) : null;/);
+    // a site's own inline fill survives an Aura write for authored reads and theme off
+    expect(src).toMatch(/const site = siteInlineBg\.get\(el\);\n\s+if \(site\) el\.style\.setProperty\('background-color', site\[0\], site\[1\]\);/);
+    // a body gradient is the page's fill
+    expect(src).toMatch(/const g = H\.firstGradientStop && H\.firstGradientStop\(cs\.backgroundImage\);/);
+    // a button's ::before face is decided; one on the page's own color is cleared
+    expect(src).toMatch(/if \(keepPseudoControlFace\(el, matched\) \|\| isButton\) return;/);
+    expect(src).toMatch(/const css = clear \? 'transparent' :/);
+    // content rendered into a shadow root is settled before the first full pass
+    expect(src).toMatch(/safePass\(\(\) => settleRevealedFixedLayers\(records, true\)\);/);
+    expect(src).toMatch(/themedUnder: themeBg, themeText, inks: faceInks\(\) \}\)/);
+    // a span that is one link's face is shaded by the inline step, not cleared by the bright step
+    expect(src).toMatch(/if \(el\.tagName === 'SPAN' && H\.isNeutralFill\(parsed\) && isLinkFaceSpan\(el\)\) \{\s*queueLinkFaceSpan\(el\);\s*return;/);
+    // Slack: a root class flip makes reads stale; a header control painted
+    // under an older epoch is read again, a brand fill goes to the meaning
+    // step, a neutral face takes a face's shade, gradients count as fills.
+    expect(src).toMatch(/rec\.attributeName === 'class' && \(rec\.target === document\.body \|\| rec\.target === document\.documentElement\)\) \{ sheetEpoch\+\+; break; \}/);
+    expect(src).toMatch(/if \(chromeAuthoredEpoch\.get\(el\) !== sheetEpoch\) recheck\.push\(el\);/);
+    expect(src).toMatch(/if \(isChromaticControlPaint\(el, paints\[i\]\)\) \{ faces\.push\(el\); continue; \}/);
+    expect(src).toMatch(/const shade = fill && fill\.a >= 0\.5 \? neutralFaceShade\(el, fill\) : null;/);
+    expect(src).toMatch(/if \(inlineFace\) return \(H\.isMeaningSizedRect\(box\[0\], box\[1\], vw\) \|\| \(!!H\.isControlFaceRect && H\.isControlFaceRect\(box\[0\], box\[1\], vw\)\)\) && !!meaningFaceControl\(el, box\);/);
+    // NPS: Aura's mirrored state rules aren't read as the site's paint, and
+    // the site's inline fill under the top-chrome and stacked-bar writes is
+    // kept for the probe
+    expect(src).toMatch(/:not\(#aura-sf-c\):where\(:not\(\[data-aura-probe\]\)\)' \+ \(m \? '::' \+ m\[3\] : ''\);/);
+    expect(src).toMatch(/noteSiteInlineBg\(inner\);\s*inner\.style\.setProperty\('background-color', 'transparent', 'important'\);/);
+    expect(src).toMatch(/noteSiteInlineBg\(fills\[j\]\);\s*st\.setProperty\('background-color', 'var\(--aura-bg\)', 'important'\);/);
+    expect(src).toMatch(/\|\| stackedBarPaints\.has\(el\) \|\|/);
+    // Amazon's search field is decided as a fill-shaped field, no site rule
+    expect(src).not.toMatch(/#nav-search-keywords, input\.nav-input/);
+    // own records after the link-face batch are dropped; a late sheet
+    // starts a pass only after parsing and between passes
+    expect(src).toMatch(/q\.forEach\(e => safeVisit\(visitInlineHighlightElement, e\)\);[\s\S]{0,600}discardOwnMutationRecords\(\);/);
+    expect(src).toMatch(/if \(fullPassCollected && document\.readyState !== 'loading' && !parseEndListening\) \{\s*if \(ignoreMutations\) sheetPassDue = true;\s*else scheduleSafetyPasses\(\);/);
+    expect(src).toMatch(/if \(sheetPassDue\) \{ sheetPassDue = false; scheduleSafetyPasses\(\); return; \}/);
+    // a control's brand face in a layer goes to the meaning step
+    expect(src).toMatch(/if \(!isControlEl\(el\) && !isClickableFace\(el, paints\[i\]\)\) continue;\s*wanted\.delete\(el\);\s*layerFaces\.push\(el\);/);
+    // controls first in the meaning step's change queue
+    expect(src).toMatch(/if \(isActionableMarkup\(el\)\) \{ if \(meaningStartsFirst\.length < MEANING_FAST_MAX\) meaningStartsFirst\.push\(el\); \}/);
+    expect(src).toMatch(/const starts = meaningStartsFirst\.concat\(meaningStarts\);/);
+    // a face released by the meaning step goes back to the bright pass
+    expect(src).toMatch(/if \(brightModified\.delete\(el\)\) rec\.bright = true;/);
+    expect(src).toMatch(/if \(rec\.bright\) brightModified\.add\(el\);/);
+    expect(src).toMatch(/const sr = el\.shadowRoot;\s*if \(sr\) for \(let k = 0; k < sr\.children\.length; k\+\+\) next\.push\(sr\.children\[k\]\);/);
+    expect(src).toMatch(/function paintedFill\(paint\) \{[\s\S]{0,200}H\.firstGradientStop\(paint\.img\)/);
+    expect(src).toMatch(/const c = paintedFill\(paints\[index\.get\(chain\[j\]\)\]\);/);
+    expect(src).toMatch(/\[role="tooltip"\]\$\{probeNot\} \{\s*box-shadow: 0 0 0 1px color-mix\(in srgb, var\(--aura-text\) 35%, transparent\) !important;/);
+    expect(src).toMatch(/if \(chains\.size\) readAuthoredPaint\(Array\.from\(chains\)\);\s*q\.forEach\(e => safeVisit\(visitInlineHighlightElement, e\)\);/);
+    expect(src).toMatch(/if \(!face && !H\.isLikelyInlineHighlightSpanInfo\(info\)\) \{/);
+    expect(src).toMatch(/const shade = face \? linkFaceSpanShade\(el, backgroundColor\) : null;/);
+    // control faces inside a shadow root are decided too
+    expect(src).toMatch(/\(\) => \{ if \(shadowFaces\.length\) settleMeaningFills\(shadowFaces\); \},/);
+    expect(src).toMatch(/textarea\$\{probeNot\},/);
+    // what a face sat on is found deep in a header's markup
+    expect(src).toMatch(/const MEANING_UNDER_DEPTH = 24;/);
+    // a translucent face is the color it showed
+    expect(src).toMatch(/if \(fill && fill\.a < 0\.5 && fill\.a >= FACE_MIN_ALPHA && controls\[i\]\)/);
+    // faces are decided with the first screen and the screens below, and the walk skips them
+    expect(src).toMatch(/steps\.push\(\(\) => faceSteps\(onScreen\.concat\(onScreenEmpty\)\)\);/);
+    expect(src).toMatch(/steps\.push\(\(\) => faceSteps\(near\)\);/);
+    expect(src).toMatch(/const open = meaningCandidates\.filter\(el => faceDecidedGen\.get\(el\) !== gen\);/);
+    // buttons on a painted face are decided again, and a surface of a face goes clear
+    expect(src).toMatch(/if \(onFace\.length\) \{/);
+    expect(src).toMatch(/if \(host && meaningPaints\.has\(host\) && themedParsed\) \{/);
   });
 
   test('content.js: added batches are split once per scroll position; the parse-end pass owns the last chunk (G-15)', () => {

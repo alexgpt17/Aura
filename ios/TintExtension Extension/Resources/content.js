@@ -100,6 +100,7 @@
     // rule strips, exposing the loader underneath.
     const loaderBgModified = new Set();
     let ignoreMutations = false;
+    let sheetPassDue = false; // a stylesheet loaded during a pass: one more pass when it ends
     let ignoreMutationsTimer = null;
     let scrollListenerAttached = false;
     let scrollPassTimer = null;
@@ -737,20 +738,6 @@
             `
         },
         {
-            match: ['amazon.com'],
-            css: `
-                /* Search field renders solid white; inputs aren't covered by
-                   the universal transparency rule, so theme it explicitly. */
-                /* Text fields only (Session 10, AM-2): .nav-input is also the
-                   transparent submit <input> laid over the magnifier sprite,
-                   and the surface fill covered the icon. */
-                #nav-search-keywords, input.nav-input:not([type="submit"]):not([type="button"]):not([type="image"]) {
-                    background-color: var(--aura-surface) !important;
-                    color: var(--aura-text) !important;
-                }
-            `
-        },
-        {
             // Nexstar local-news (fox5sandiego): sticky pass historically
             // re-opaqued OneSignal / OneTrust / video-float / adhesion shells
             // into a theme-colored curtain. Heuristics now skip those; this
@@ -963,6 +950,23 @@
     // Secondary text; absent, the theme's text at 65 %.
     function themeMutedColor(theme) {
         return theme.muted && H && H.parseHexColor && H.parseHexColor(theme.muted) ? theme.muted : null;
+    }
+
+    // The theme's other inks a control's face holds (Session 25): its
+    // link color and a field's placeholder (muted at the placeholder
+    // rule's 0.75; no muted token: the text at 65 %). Per theme object.
+    let faceInksCache = null;
+    function faceInks() {
+        const theme = currentTheme;
+        if (!theme || !H || !H.parseHexColor) return null;
+        if (faceInksCache && faceInksCache.theme === theme) return faceInksCache.inks;
+        const link = H.parseHexColor(themeLinkColor(theme));
+        const muted = H.parseHexColor(themeMutedColor(theme) || '');
+        const text = H.parseHexColor(theme.text || '#e0e0e0');
+        const hint = muted ? { r: muted.r, g: muted.g, b: muted.b, a: 0.75 } : text ? { r: text.r, g: text.g, b: text.b, a: 0.65 * 0.75 } : null;
+        const inks = [link, hint].filter(Boolean);
+        faceInksCache = { theme, inks };
+        return inks;
     }
 
     // 2. CORE THEME GENERATOR
@@ -1252,14 +1256,23 @@
             [data-aura-sheet] a {
                 color: var(--aura-link) !important;
             }
+            /* A tooltip has no scrim: on a flat theme its bubble took the
+               page's color and no edge (Toast's "Sign in for a faster
+               ordering experience", #222 in the sticky nav), so it keeps
+               the thin ring a layer's popover gets (Session 25). */
+            [role="tooltip"]${probeNot} {
+                box-shadow: 0 0 0 1px color-mix(in srgb, var(--aura-text) 35%, transparent) !important;
+            }
 
             /* Color only — do NOT paint --aura-surface. A fill here shows up as a
                highlight inside Google's search / AI "Ask anything" fields (those
                were already seamless via inherited transparency). White leftover
-               inputs are cleared by the light-surface pass where safe. */
-            input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]),
-            textarea,
-            select {
+               inputs are cleared by the light-surface pass where safe.
+               probeNot: the meaning step reads a field's own fill (Walmart's
+               white search pill, Session 25). */
+            input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"])${probeNot},
+            textarea${probeNot},
+            select${probeNot} {
                 background-color: transparent !important;
                 color: var(--aura-text) !important;
                 caret-color: var(--aura-text) !important;
@@ -1671,6 +1684,13 @@
         }
 
         if (!isLight(parsed)) return;
+        // A link's face (a chip) takes the inline step's shade, in this task:
+        // left to that step, cards added while scrolling (Amazon's white "See
+        // options") showed for 6+ frames (Session 25).
+        if (el.tagName === 'SPAN' && H.isNeutralFill(parsed) && isLinkFaceSpan(el)) {
+            queueLinkFaceSpan(el);
+            return;
+        }
 
         // Light themes (Sepia, Paper, Light Mode): Google Images viewer cards
         // are beige/white stacked layers. Clearing them makes Visit/Share/Save
@@ -1679,7 +1699,12 @@
             return;
         }
 
+        // Session 25: a small control over a photo (Costco's white promo
+        // arrows on the carousel image) keeps its face: cleared, its dark
+        // arrow sat bare on the photo.
+        if (rect.height <= SLAB_WRAPPER_MAX_HEIGHT && rect.width <= SLAB_WRAPPER_MAX_HEIGHT * 2 && isButtonLikeElement(el) && faceOverMedia(el)) return;
         if (el.style.getPropertyValue('background-color') !== 'transparent') snapNextWrite(el);
+        noteSiteInlineBg(el);
         el.style.setProperty('background-color', 'transparent', 'important');
         // C12 (Session 13, AM-4): a small control box cleared to the dark
         // theme takes its CSS icons with it in the same step (Amazon's
@@ -1694,6 +1719,7 @@
     // Full-viewport and covering-sheet scrims are left transparent (Maps /
     // cookie-curtain guard); their inner card is painted instead.
     function paintOverlaySheet(el) {
+        noteSiteInlineBg(el);
         el.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
         el.style.setProperty('mix-blend-mode', 'normal', 'important');
         // Icon-font glyphs (Font Awesome et al.) render via inherited `color`
@@ -1706,6 +1732,56 @@
         // freshly dark-painted background).
         el.style.setProperty('color', 'var(--aura-text)', 'important');
         overlayModified.add(el);
+        queueLayerFaces(el);
+    }
+    // A sheet the overlay pass paints holds control faces too (BuzzFeed's
+    // "Newsletters" card in its menu, NPS's "Close"): decided at the end of
+    // the task that painted it, all sheets of the task together.
+    let layerFacesQueue = null;
+    function queueLayerFaces(el) {
+        if (!layerFacesQueue) {
+            layerFacesQueue = new Set();
+            queueMicrotask(() => safePass(() => {
+                const q = layerFacesQueue;
+                layerFacesQueue = null;
+                // Every layer of the task in one face step: one probe, one
+                // style recalc (Reddit decides its header layer 10-14 times
+                // a load; each alone cost a page-wide recalc, ~10 ms at 4x).
+                const els = [];
+                q.forEach(r => { if (r.isConnected) safePass(() => collectLayerFaces(r, els)); });
+                if (els.length) {
+                    const steps = faceSteps(els);
+                    for (let i = 0; i < steps.length; i++) steps[i]();
+                }
+                // Ours, at the end of Aura's own task (as the link faces').
+                discardOwnMutationRecords();
+            }));
+        }
+        layerFacesQueue.add(el);
+    }
+
+    // The link faces a task's bright pass met, shaded together at its end:
+    // their ancestor chains are read in one probe, not one probe (a style
+    // recalc) per span.
+    let linkFaceQueue = null;
+    function queueLinkFaceSpan(el) {
+        if (!linkFaceQueue) {
+            linkFaceQueue = new Set();
+            queueMicrotask(() => safePass(() => {
+                const q = Array.from(linkFaceQueue).filter(e => e.isConnected);
+                linkFaceQueue = null;
+                const chains = new Set();
+                q.forEach(e => { let n = e.parentElement; for (let d = 0; n && n.nodeType === 1 && d < 8; d++, n = n.parentElement) chains.add(n); });
+                if (chains.size) readAuthoredPaint(Array.from(chains));
+                q.forEach(e => safeVisit(visitInlineHighlightElement, e));
+                // At the end of Aura's own task (no site code between): the
+                // probe's marks and these writes are ours. Delivered, they
+                // read as site changes and started full passes (Session 25:
+                // NFL ran 4-6 where S24b ran 2, its Aura time +50 %).
+                discardOwnMutationRecords();
+            }));
+        }
+        linkFaceQueue.add(el);
     }
 
     function isOverlayCoveringSheet(rect, vh, vw) {
@@ -1731,7 +1807,13 @@
     // Results are cached per element, keyed by className. A class or style
     // mutation inside a tracked root marks the root dirty (markDirtyLayerRoots),
     // which forces a fresh read for its whole subtree on the next evaluation.
-    const authoredPaintCache = new WeakMap(); // el -> { key, paint }
+    const authoredPaintCache = new WeakMap(); // el -> { key, paint, epoch }
+    // Session 25: a read made before the site's stylesheet loaded (a
+    // Tailwind sheet after the markup: Stanford's red CTAs read clear and
+    // radius 0) stays wrong under the same class list. Every stylesheet
+    // that finishes loading starts a new epoch.
+    let sheetEpoch = 0;
+    try { document.addEventListener('load', e => { const t = e.target; if (t && t.tagName === 'LINK') sheetEpoch++; }, true); } catch (e) {}
     // The site's own inline background/color, saved before the engine's
     // first write on an element so a release (or a probe) can restore it.
     const siteInlinePaint = new WeakMap();
@@ -1761,12 +1843,24 @@
 
     // Other passes' inline background writes (all !important) hide the
     // authored value from a probe too, so they're lifted for the read.
+    // Session 25: the site's own inline fill, kept when an Aura step first
+    // writes over it (Best Buy's header is <div style="background-color:
+    // #0046be">: the top-chrome pass wrote var(--aura-bg) over it, the
+    // probe lifted that and read the header as clear, and the white search
+    // shell under it was measured from the page and lost its face).
+    const siteInlineBg = new Map(); // el -> [value, priority]
+    const stackedBarPaints = new Set(); // settleStackedTopBars (declared here: read by auraWroteInlineBg)
+    function noteSiteInlineBg(el) {
+        if (siteInlineBg.has(el) || auraWroteInlineBg(el)) return;
+        const v = el.style.getPropertyValue('background-color');
+        if (v && v.indexOf('--aura') < 0) siteInlineBg.set(el, [v, el.style.getPropertyPriority('background-color')]);
+    }
     function auraWroteInlineBg(el) {
         return overlayModified.has(el) || brightModified.has(el) || shellModified.has(el)
             || chromeModified.has(el) || chromeAuthoredModified.has(el)
             || askAnythingModified.has(el) || googleAiChatModified.has(el)
             || inlineHighlightModified.has(el) || maskPaints.has(el) || buttonFillKept.has(el)
-            || fadePaints.has(el) || (meaningPaints.has(el) && meaningPaints.get(el).mode !== 'keep');
+            || fadePaints.has(el) || stackedBarPaints.has(el) || (meaningPaints.has(el) && !!meaningPaints.get(el).wroteBg);
     }
 
     // The write about to happen on el lands at once instead of animating
@@ -1839,7 +1933,7 @@
         const todo = [];
         for (let i = 0; i < els.length; i++) {
             const c = force ? null : authoredPaintCache.get(els[i]);
-            if (c && c.key === probeKey(els[i])) out[i] = c.paint;
+            if (c && c.epoch === sheetEpoch && c.key === probeKey(els[i])) out[i] = c.paint;
             else todo.push(i);
         }
         if (!todo.length) return out;
@@ -1854,6 +1948,8 @@
                 const saved = LAYER_INLINE_PROPS.slice(0, 2).map(p => [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]);
                 lifted.push([el, saved]);
                 saved.forEach(([p]) => el.style.removeProperty(p));
+                const site = siteInlineBg.get(el);
+                if (site) el.style.setProperty('background-color', site[0], site[1]);
             }
             // A drawer's themed tokens are ours too (markDrawerSheet).
             const marks = drawerSheetMarks.get(el);
@@ -1879,7 +1975,7 @@
             } catch (e) {}
             if (paint) fadeEndPaint(el, paint);
             out[todo[t]] = paint;
-            authoredPaintCache.set(el, { key: probeKey(el), paint });
+            authoredPaintCache.set(el, { key: probeKey(el), paint, epoch: sheetEpoch });
         }
         for (let t = 0; t < todo.length; t++) {
             const el = els[todo[t]];
@@ -1994,9 +2090,27 @@
         if (rec.img) rec.img = el.style.getPropertyValue('background-image');
     }
 
+    const layerRings = new WeakMap(); // el -> [site box-shadow, priority]
+    const LAYER_RING = '0 0 0 1px color-mix(in srgb, var(--aura-text) 35%, transparent)';
+    function setLayerRing(el) {
+        const st = el.style;
+        if (!layerRings.has(el)) layerRings.set(el, [st.getPropertyValue('box-shadow'), st.getPropertyPriority('box-shadow')]);
+        const site = layerRings.get(el)[0];
+        let authored = site;
+        if (!authored) { try { authored = getComputedStyle(el).boxShadow; } catch (e) {} }
+        const v = LAYER_RING + (authored && authored !== 'none' && authored.indexOf('color-mix') < 0 ? ', ' + authored : '');
+        if (st.getPropertyValue('box-shadow') !== v) st.setProperty('box-shadow', v, 'important');
+    }
+    function clearLayerRing(el) {
+        const saved = layerRings.get(el);
+        layerRings.delete(el);
+        if (saved && saved[0]) el.style.setProperty('box-shadow', saved[0], saved[1]);
+        else el.style.removeProperty('box-shadow');
+    }
     function releaseLayerPaint(el) {
         const rec = layerPaints.get(el);
         if (!rec) return;
+        if (layerRings.has(el)) clearLayerRing(el);
         try { restoreSiteInline(el); } catch (e) {}
         const entry = rec.root && layerRoots.get(rec.root);
         if (entry) entry.painted.delete(el);
@@ -2089,6 +2203,20 @@
     // card, plus a dark translucent backdrop keeps its authored scrim
     // color. An authored-transparent wrapper is left alone and descended
     // through. Evaluated at most once per pass per root.
+    // A control (or a control's face) in a layer: short, and narrower than
+    // a bar or rounded (Slack's full-width purple "GET STARTED" pill in its
+    // menu sheet was painted the sheet's overlay color).
+    function isLayerControlFace(el) {
+        if (!(el.tagName === 'A' ? el.hasAttribute('href') : isButtonLikeElement(el))) return isChromeControlFace(el);
+        const w = el.offsetWidth, h = el.offsetHeight;
+        if (!(h >= 16 && h <= 72 && w > 0)) return false;
+        if (w < (passViewport().vw || 1) * 0.85) return true;
+        try { return parseFloat(getComputedStyle(el).borderTopLeftRadius) >= (H.CONTROL_FACE_MIN_RADIUS || 4); } catch (e) { return false; }
+    }
+    function layerControlKeeps(el, paint) {
+        const fill = paint && paint.bg && H.parseCssRgb(paint.bg);
+        return !!fill && fill.a >= 0.5 && !H.isNeutralFill(fill) && isLayerControlFace(el);
+    }
     function evaluateAuthoredLayer(root, mode, source) {
         if (!root || root.nodeType !== 1 || !H || !H.classifyAuthoredPaint) return;
         let entry = layerRoots.get(root);
@@ -2118,12 +2246,24 @@
         const token = mode === 'overlay' ? 'var(--aura-overlay)' : 'var(--aura-bg)';
         const covered = new Array(nodes.length);
         const wanted = new Map();
+        const fieldFaces = [];
         let anyOpaque = false;
         for (let i = 0; i < nodes.length; i++) {
             if (parent[i] >= 0 && covered[parent[i]]) { covered[i] = true; continue; }
             // A selectable control's fill layer is decided with the control
             // (settleControlSlabs), so selected and not stay apart.
             if (isSlabControlLayer(nodes[i])) continue;
+            // Session 25: a fixed or sticky control is a control, not a
+            // surface: Weather Underground's orange "Feedback" tab and
+            // Outlook's navy one took the page color here and lost their
+            // shape. The meaning and button steps decide them. Only a
+            // chromatic face: a white one (Amazon's "More like this" pill
+            // over a photo) still takes the layer's fill in its first frame.
+            if (layerControlKeeps(nodes[i], paints[i])) continue;
+            // A field's shell is its face, not the layer's surface (Best
+            // Buy's search shell inside its open autocomplete layer took
+            // the overlay color): the meaning step decides it below.
+            if (i > 0 && isLayerFieldFace(nodes[i])) { fieldFaces.push(nodes[i]); continue; }
             const verdict = H.classifyAuthoredPaint(paints[i], mode, i === 0 && rootCovering);
             // A gradient the site painted (with or without a color under
             // it) is repainted in the theme color, so a white band or edge
@@ -2180,13 +2320,79 @@
             wanted.set(root, [token, true]);
         }
         if (mode === 'overlay' && anyOpaque) addOverlayNubs(nodes, paints, wanted, token);
+        // Session 25: a control's brand face in the layer is the meaning
+        // step's, not a surface: BuzzFeed's pink app pill (a clickable
+        // rounded <div>, the only fill in its fixed bottom bar) was painted
+        // the theme's page color, its hue gone.
+        const layerFaces = [];
+        for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            if (el === root || !wanted.has(el) || !wanted.get(el)[1]) continue;
+            const c = paints[i] && H.parseCssRgb(paints[i].bg);
+            if (!c || c.a < 0.5 || H.isNeutralFill(c)) continue;
+            if (!isControlEl(el) && !isClickableFace(el, paints[i])) continue;
+            wanted.delete(el);
+            layerFaces.push(el);
+        }
         Array.from(entry.painted).forEach(el => { if (!wanted.has(el)) releaseLayerPaint(el); });
         wanted.forEach(([bg, opaque, img], el) => writeLayerPaint(el, entry, root, bg, opaque, img));
+        if (layerFaces.length) {
+            const faces = layerFaces.filter(meaningCandidate);
+            if (faces.length) settleMeaningFills(faces);
+        }
+        // Session 25: a floating icon control painted the theme's surface
+        // (Costco's white carousel arrows, half over a photo, half over the
+        // page) merges with the page and a dark photo: a thin ring in the
+        // theme's text keeps its outline.
+        const ringed = source === 'icon' && wanted.has(root) && wanted.get(root)[1];
+        if (ringed) setLayerRing(root);
+        else if (layerRings.has(root)) clearLayerRing(root);
         // Small-surface roots (icon controls, popovers) are re-found by
         // every pass's walk, so one that painted nothing isn't tracked for
         // scroll re-checks.
         if (SMALL_SURFACE_SOURCES[source] && !entry.painted.size) layerRoots.delete(root);
+        if (fieldFaces.length) safePass(() => settleMeaningFills(fieldFaces));
+        queueLayerFaces(root);
     }
+    function isLayerFieldFace(el) {
+        const box = meaningBox(el);
+        return !!box && box[1] >= (H.CONTROL_FACE_MIN_HEIGHT || 20) && box[1] <= 72 && isFieldFace(el, box);
+    }
+    // Session 25: the control faces in a layer (a menu's link chips, a
+    // tooltip's button, a dialog's CTA: BuzzFeed's "Newsletters", Al
+    // Jazeera's account tooltip, LA Times' "CONTINUE") are decided with
+    // the layer, in its task: the layer's walk skips anything narrower
+    // than a panel, and the pass's meaning step reached late layers late
+    // or never, so the strip left them shapeless. Once per walk.
+    const LAYER_FACES_MAX = 40;
+    const LAYER_FACE_SELECTOR = 'a[href], button, [role="button"]';
+    function collectLayerFaces(root, els) {
+        if (!root || root === document.body || root === document.documentElement) return;
+        let found = [];
+        try { found = root.querySelectorAll(LAYER_FACE_SELECTOR); } catch (e) { return; }
+        if (!found.length) return;
+        const gen = walkGeneration;
+        const start = els.length;
+        for (let i = 0; i < found.length && els.length - start < LAYER_FACES_MAX * 3; i++) {
+            const c = found[i];
+            if (faceDecidedGen.get(c) === gen || layerFaceTried.get(c) === gen) continue;
+            els.push(c);
+            const k = c.firstElementChild;
+            if (k) { els.push(k); if (k.firstElementChild) els.push(k.firstElementChild); }
+        }
+        // faceSteps marks the faces it settles; the others stay the pass's
+        // (Amtrak's navy tab, not yet a candidate when its sticky nav was
+        // decided, was skipped by the pass's meaning step all generation).
+        // A shown control looked at once per walk; a hidden one (a closed
+        // menu's) again when its layer is next decided. Reddit's layers,
+        // decided 10-14 times a load, re-read every control each time.
+        // A class flip that makes one a face later is the change path's.
+        for (let i = 0; i < found.length && i < LAYER_FACES_MAX * 3; i++) {
+            const c = found[i];
+            if (c.offsetWidth > 0) layerFaceTried.set(c, gen);
+        }
+    }
+    const layerFaceTried = new WeakMap(); // control -> walk generation it was looked at, shown
 
     const SMALL_SURFACE_SOURCES = { icon: 1, popover: 1 };
 
@@ -3910,6 +4116,8 @@
             el.style.removeProperty('background-color');
             el.style.removeProperty('background-image');
             el.style.removeProperty('color');
+            const site = siteInlineBg.get(el);
+            if (site) { el.style.setProperty('background-color', site[0], site[1]); siteInlineBg.delete(el); }
         } catch (e) {}
         chromeOuterModified.delete(el);
         chromeModified.delete(el);
@@ -4009,6 +4217,7 @@
                 return;
             }
             painted.add(el);
+            noteSiteInlineBg(el);
             el.style.setProperty('background-color', 'var(--aura-bg)', 'important');
             el.style.setProperty('background-image', 'none', 'important');
             el.style.setProperty('color', 'var(--aura-text)', 'important');
@@ -4087,6 +4296,7 @@
                         // control pass already paint this class of surface,
                         // so a pill's icon children and its own wrapper
                         // don't show a visible color seam between them.
+                        noteSiteInlineBg(inner);
                         inner.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
                         inner.style.setProperty('background-image', 'none', 'important');
                         chromeModified.add(inner);
@@ -4094,6 +4304,11 @@
                     }
                     continue;
                 }
+                // Session 25: the site's inline fill under it is kept for
+                // the probe (NPS's banner, <div style="background-color:
+                // #000">: read as the sheet's white, its 12 % white button
+                // composited to white on white and went clear).
+                noteSiteInlineBg(inner);
                 inner.style.setProperty('background-color', 'transparent', 'important');
                 chromeModified.add(inner);
                 let img = '';
@@ -4560,9 +4775,13 @@
         // !important` passes the text filter with a transparent color. The
         // probe (one batch) says what the site actually paints.
         const accepted = [];
+        const recheck = [];
         for (let ci = 0; ci < candidates.length && accepted.length <= 200; ci++) {
             const el = candidates[ci];
-            if (chromeAuthoredModified.has(el)) continue;
+            if (chromeAuthoredModified.has(el)) {
+                if (chromeAuthoredEpoch.get(el) !== sheetEpoch) recheck.push(el);
+                continue;
+            }
             if (isAdThemingSkipped(el) || isChromePaintHostSkipped(el)) continue;
             if (H.isAmpOverlayChrome && H.isAmpOverlayChrome(el)) continue;
             let style;
@@ -4576,15 +4795,62 @@
                 accepted.push(el);
             }
         }
-        if (!accepted.length) return;
-        const paints = readAuthoredPaint(accepted);
-        for (let i = 0; i < accepted.length; i++) {
-            if (H.classifyAuthoredPaint(paints[i], 'layer') !== 'opaque') continue;
-            const el = accepted[i];
-            el.style.setProperty('background-color', 'var(--aura-overlay)', 'important');
-            el.style.setProperty('background-image', 'none', 'important');
-            chromeAuthoredModified.add(el);
+        // Session 25: one painted under an older sheet or root class is read
+        // again; a control that now shows a brand fill is the meaning step's
+        // (Slack's header "Get started" turns from white to purple when the
+        // page scrolls: <body> takes is-down-scroll).
+        const faces = [];
+        if (recheck.length) {
+            const again = readAuthoredPaint(recheck);
+            for (let i = 0; i < recheck.length; i++) {
+                const el = recheck[i];
+                chromeAuthoredEpoch.set(el, sheetEpoch);
+                if (!isChromaticControlPaint(el, again[i])) continue;
+                el.style.removeProperty('background-color');
+                el.style.removeProperty('background-image');
+                chromeAuthoredModified.delete(el);
+                faces.push(el);
+            }
         }
+        if (accepted.length) {
+            const paints = readAuthoredPaint(accepted);
+            for (let i = 0; i < accepted.length; i++) {
+                if (H.classifyAuthoredPaint(paints[i], 'layer') !== 'opaque') continue;
+                const el = accepted[i];
+                if (isChromaticControlPaint(el, paints[i])) { faces.push(el); continue; }
+                // A neutral control's face (Slack's white "Get Started" on
+                // its purple hero) takes a face's shade: the overlay color
+                // is the page's on a flat theme, and it lost its shape.
+                const fill = isControlEl(el) && H.parseCssRgb(paints[i].bg);
+                const shade = fill && fill.a >= 0.5 ? neutralFaceShade(el, fill) : null;
+                el.style.setProperty('background-color', shade ? 'rgb(' + shade.r + ', ' + shade.g + ', ' + shade.b + ')' : 'var(--aura-overlay)', 'important');
+                el.style.setProperty('background-image', 'none', 'important');
+                chromeAuthoredModified.add(el);
+                chromeAuthoredEpoch.set(el, sheetEpoch);
+            }
+        }
+        const meaning = faces.filter(meaningCandidate);
+        if (meaning.length) settleMeaningFills(meaning);
+    }
+    const chromeAuthoredEpoch = new WeakMap();
+    // What an authored paint shows as a fill: its color, or a gradient's
+    // first stop (Slack's hero is a purple gradient on a clear section:
+    // read by its color alone, the white button on it sat on the page).
+    function paintedFill(paint) {
+        if (!paint) return null;
+        const g = paint.img && paint.img !== 'none' ? H.firstGradientStop(paint.img) : null;
+        if (g && g.a >= 0.5) return g;
+        return H.parseCssRgb(paint.bg);
+    }
+    // A link or button whose authored fill is a brand hue: a control's
+    // face, not a surface to flatten.
+    function isChromaticControlPaint(el, paint) {
+        const c = paint && H.parseCssRgb(paint.bg);
+        if (!c || c.a < 0.5 || H.isNeutralFill(c)) return false;
+        return isControlEl(el);
+    }
+    function isControlEl(el) {
+        try { return el.matches('a[href], button, [role="button"]'); } catch (e) { return false; }
     }
 
     // 3d. TEXT CONTRAST SAFETY NET — pick black/white against the visible stack.
@@ -4744,6 +5010,12 @@
                     items: onScreen,
                     visit(el) { visitSiteColorElement(el, siteColors, true); visitBorderElement(el, borders); },
                 }, () => { if (siteColors.length) settleSiteColors(siteColors); }, () => { if (borders.length) settleBorders(borders); }]);
+                // Session 25: control faces too (a pill's fill, a search
+                // shell, a field shaped by its fill), after the buttons and
+                // site colors they defer to. The walk's meaning step comes
+                // seconds later on a busy page (Vimeo's pills at 4.5 s of a
+                // 2,000-element page), and until then the static sheet
+                // has stripped them: bare labels, no shape.
                 return steps;
             },
             () => { if (parsed) firstScreenReadable = true; },
@@ -4773,6 +5045,12 @@
                     const chunk = text.slice(i, i + NEAR_TEXT_CHUNK);
                     steps.push(() => { fastContrast(chunk); });
                 }
+                // The faces below after their text and scrims (each face's
+                // own label is decided on its fill by the meaning step):
+                // before them, they held Google's AI Overview text ~0.6 s
+                // longer after a tab switch at 4x CPU (Session 25).
+                steps.push(() => faceSteps(onScreen.concat(onScreenEmpty)));
+                steps.push(() => faceSteps(near));
                 // Borders and rings are cheap to decide: the whole page below,
                 // in chunks so each list stays under the per-list budget.
                 for (let i = 0; i < below.length; i += NEAR_BORDER_CHUNK) {
@@ -4782,6 +5060,37 @@
                 return steps;
             },
         ];
+    }
+
+    // Control faces among `els` (the first screen's, the screens below),
+    // decided by the meaning step in chunks. The walk's meaning step skips
+    // what this pass decided here (faceDecidedGen).
+    const FACE_STEP_MAX = 240;
+    const SCROLL_FACES_MAX = 40;
+    const faceDecidedGen = new WeakMap();
+    function faceSteps(els) {
+        const gen = walkGeneration;
+        const faces = [];
+        for (let i = 0; i < els.length && faces.length < FACE_STEP_MAX; i++) {
+            const el = els[i];
+            if (faceDecidedGen.get(el) === gen) continue;
+            if (!MEANING_TAGS[el.tagName] && !FIELD_FACE_TAGS[el.tagName]) continue;
+            safeVisit(e => {
+                if (!meaningCandidate(e)) return;
+                const box = meaningBox(e);
+                if (box && meaningFaceControl(e, box)) faces.push(e);
+            }, el);
+        }
+        const steps = [];
+        for (let i = 0; i < faces.length; i += MEANING_STEP_CHUNK) {
+            const part = faces.slice(i, i + MEANING_STEP_CHUNK);
+            steps.push(() => {
+                if (gen !== walkGeneration) return;
+                part.forEach(el => faceDecidedGen.set(el, gen));
+                settleMeaningFills(part);
+            });
+        }
+        return steps;
     }
 
     // The pass's contrast step decides first and writes in batches
@@ -5289,20 +5598,35 @@
         // G-12 (Session 24b): each new block's borders and rings too (the
         // sticky header Google reveals on scroll kept its white ring and
         // rows until the pass ended).
-        const borders = [];
+        // Session 25: and its control faces (pills, shells, fields shaped
+        // by their fill), which the walk may not reach on a heavy page.
+        const borders = [], faces = [];
+        const gen = walkGeneration;
+        const face = el => {
+            if (faces.length >= SCROLL_FACES_MAX || faceDecidedGen.get(el) === gen || meaningPaints.has(el)) return;
+            if (!MEANING_TAGS[el.tagName] && !FIELD_FACE_TAGS[el.tagName]) return;
+            if (!meaningCandidate(el)) return;
+            const box = meaningBox(el);
+            if (box && meaningFaceControl(el, box)) faces.push(el);
+        };
         for (const block of blocks) {
             if (scrollAheadBlocks.has(block)) continue;
             scrollAheadBlocks.add(block);
             const all = block.getElementsByTagName('*');
             visitBorderElement(block, borders);
+            safeVisit(face, block);
             let i = 0;
-            for (; i < all.length && text.length < 1500; i++) { take(all[i]); visitBorderElement(all[i], borders); }
+            for (; i < all.length && text.length < 1500; i++) { take(all[i]); visitBorderElement(all[i], borders); safeVisit(face, all[i]); }
             if (i === all.length) {
                 scrollAheadKnown.push(block);
                 if (scrollAheadKnown.length > SCROLL_KNOWN_MAX) scrollAheadKnown.shift();
             }
         }
         if (borders.length) settleBorders(borders);
+        if (faces.length) {
+            faces.forEach(el => faceDecidedGen.set(el, gen));
+            settleMeaningFills(faces);
+        }
         // On-screen text first; the rest of a card (below the fold) after.
         const onScreen = [], below = [];
         for (const el of text) { const r = el.getBoundingClientRect(); (r.bottom > 0 && r.top < vh ? onScreen : below).push(el); }
@@ -5503,8 +5827,11 @@
             safePass(() => { decideFoundLayer(el); discardOwnMutationRecords(); });
         }));
     }
-    function settleRevealedFixedLayers(records) {
-        if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
+    // early: a shadow root's own content (Session 25: LA Times' meter
+    // dialog renders into its component before the first full pass on a
+    // heavy page is collected, and stayed see-through until it was).
+    function settleRevealedFixedLayers(records, early) {
+        if ((!fullPassCollected && !early) || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
         for (let r = 0; r < records.length && fixedRevealStarts.length < FAST_FIXED_STARTS_MAX; r++) {
             const rec = records[r];
             if (rec.type === 'attributes') {
@@ -5600,7 +5927,16 @@
                         else if (r && r.height < POPOVER_MIN_HEIGHT) recheckAfterAnimations(el);
                     }
                 }
-                if (depth < 2) for (let k = 0; k < el.children.length; k++) next.push(el.children[k]);
+                if (depth < 2) {
+                    for (let k = 0; k < el.children.length; k++) next.push(el.children[k]);
+                    // Session 25: and into an open shadow root. LA Times'
+                    // modality-custom-element is added with its root built
+                    // and filled at once: the fixed frame and its dialog
+                    // inside showed see-through for 2.7 s (4x CPU) until
+                    // a pass's sticky step reached them.
+                    const sr = el.shadowRoot;
+                    if (sr) for (let k = 0; k < sr.children.length; k++) next.push(sr.children[k]);
+                }
             }
             level = next;
         }
@@ -6683,7 +7019,9 @@
             // A clear fill of ours (Session 18: a button that matched its
             // pill) hides the site's: its container is probed too.
             const ownClear = buttonPaints.has(b) && buttonPaints.get(b).bg === 'transparent';
-            if ((!f || f.a < 0.5) && !ownClear) continue;
+            // Session 25: a translucent face (Perplexity's 6 % wash, Vimeo's
+            // 8 % "Log in") is measured over what it sat on, so that's probed.
+            if ((!f || f.a < FACE_MIN_ALPHA) && !ownClear) continue;
             // A distinct fill of ours stays on while the button is
             // re-decided, so the computed fill is ours, not the site's: its
             // container is probed whatever that fill looks like (Session 8d:
@@ -6758,7 +7096,7 @@
             // Aura re-themed (Session 11, CG-1b): its container is read too.
             const tonal = !!(H.isTonalStepFill && H.isTonalStepFill(fill, currentTheme.background || '#121212'));
             const keptApart = !stripped && !surfaceShape && !tonal && !!fill && H.fillStandsApart(fill, themeBgParsed);
-            if (fill && fill.a >= 0.5 && (!keptApart || H.isNeutralFill(fill))) {
+            if (fill && fill.a >= FACE_MIN_ALPHA && (!keptApart || H.isNeutralFill(fill))) {
                 for (let n = maskParentOf(b), d = 0; n && d < BUTTON_CONTAINER_DEPTH
                     && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) {
                     chain.push(n);
@@ -6792,9 +7130,14 @@
             // No ancestor in reach painted: the button sat on the page's
             // own fill (Session 17, WD-1: Wordle's #3a3a3c "absent" keys
             // on its #121212 page, the gray preset's background exactly).
+            // Session 25: or one it barely stood apart from (Pinterest's
+            // #e5e5e0 full-width button on its white page): "no container"
+            // made a wide button a surface of the page, the page color.
             if (!container && chain.length && shownFill) {
-                const page = authoredPageFill();
-                if (page && H.fillStandsApart(shownFill, page)) container = page;
+                // authoredPageFill() is null for a white page.
+                const page = authoredPageFill() || { r: 255, g: 255, b: 255, a: 1 };
+                if (page && (H.fillStandsApart(shownFill, page) || (shownFill.a >= 0.5 && H.lightnessStar
+                    && Math.abs(H.lightnessStar(shownFill) - H.lightnessStar(page)) >= 3))) container = page;
             }
             let distinctFill = container && shownFill && themedParsed && textParsed
                 ? distinctButtonFill(themedParsed, textParsed, H.fillContrast(shownFill, container)) : null;
@@ -6856,18 +7199,23 @@
             if ((d.mode === 'none' || d.mode === 'text') && !repainted && !slabImg && textParsed && !isActiveSplitTheme(currentTheme)) {
                 let own = H.parseCssRgb(paints[i] && paints[i].bg);
                 const ownImg = paints[i] && paints[i].img;
-                if (own && own.a >= 0.5 && (!ownImg || ownImg === 'none') && H.isNeutralFill(own)) {
-                    let under = null;
+                // A translucent tint is judged by the color it showed (Vimeo's
+                // rgba(26, 54, 93, .08) "Log in" is a light gray on its page).
+                let under = null;
+                let seeThrough = false;
+                if (own && own.a >= FACE_MIN_ALPHA) {
                     for (let j = 0; j < fullChain.length && !under; j++) {
-                        const p = chainPaints[probeIndex.get(fullChain[j])];
-                        const c = H.parseCssRgb(p && p.bg);
+                        const c = paintedFill(chainPaints[probeIndex.get(fullChain[j])]);
                         if (c && c.a >= 0.5) under = c;
                     }
                     if (!under) under = authoredPageFill();
                     if (own.a < 0.99) {
+                        seeThrough = true;
                         const u = under || { r: 255, g: 255, b: 255 };
                         own = { r: own.r * own.a + u.r * (1 - own.a), g: own.g * own.a + u.g * (1 - own.a), b: own.b * own.a + u.b * (1 - own.a), a: 1 };
                     }
+                }
+                if (own && own.a >= FACE_MIN_ALPHA && (!ownImg || ownImg === 'none') && H.isNeutralFill(own)) {
                     const themedUnder = themedParsed || themeBgParsed;
                     const shade = H.neutralStateShade({ fill: own, under, themedUnder, themeText: textParsed });
                     distinctFill = shade || themedUnder;
@@ -6884,6 +7232,27 @@
                     // title), so it takes that fill instead, never see-through.
                     const lifted = style.position === 'absolute' || style.position === 'fixed' || style.position === 'sticky';
                     d = { mode: 'distinct', color: keepText || H.pickReadableAgainstSurface(distinctFill, themeText, 4.5), bgOverride: shade || lifted ? '' : 'transparent' };
+                } else if (seeThrough && (!ownImg || ownImg === 'none') && H.fillContrast(own, themedParsed || themeBgParsed) >= 1.2) {
+                    // A see-through tint that showed a hue (Zoom's 10 % white
+                    // dropdowns on its navy footer showed #1a1e50) keeps
+                    // that color, written: left as authored it was a white
+                    // wash on the themed footer, its shape gone (Session 25).
+                    distinctFill = { r: Math.round(own.r), g: Math.round(own.g), b: Math.round(own.b), a: 1 };
+                    d = { mode: 'distinct', color: H.pickReadableAgainstSurface(distinctFill, themeText, 4.5) };
+                }
+            }
+            // A surface of a control's face the meaning step painted (Best
+            // Buy's search button, #f1f8ff on its white shell): it shows the
+            // face's shade, not the theme's page surface (Session 25).
+            if (d.mode === 'surface' && textParsed && fullChain.length) {
+                let host = null;
+                for (let j = 0; j < fullChain.length && !host; j++) {
+                    const c = H.parseCssRgb(getComputedStyle(fullChain[j]).backgroundColor);
+                    if (c && c.a >= 0.5) host = fullChain[j];
+                }
+                if (host && meaningPaints.has(host) && themedParsed) {
+                    distinctFill = themedParsed;
+                    d = { mode: 'distinct', color: H.pickReadableAgainstSurface(themedParsed, themeText, 4.5), bgOverride: 'transparent' };
                 }
             }
             if (d.mode === 'none') {
@@ -7461,7 +7830,19 @@
     // re-decided against that fill. Decided in the pass and, for state
     // flips and inserts, in the next animation frame (the flip's own
     // frame: Wordle sets data-state at the flip's midpoint).
-    const MEANING_TAGS = { DIV: 1, LI: 1, TD: 1, TH: 1, A: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1, FIGURE: 1, FIGCAPTION: 1, UL: 1, OL: 1, TR: 1 };
+    // FORM (Session 25): a search field's shell is often the form around
+    // it (Prime Video's #33373d pill on its search panel, lost on Light).
+    const MEANING_TAGS = { DIV: 1, LI: 1, TD: 1, TH: 1, A: 1, SECTION: 1, ARTICLE: 1, ASIDE: 1, FIGURE: 1, FIGCAPTION: 1, UL: 1, OL: 1, TR: 1, FORM: 1 };
+    // Session 25: an inline box inside a control can be its face (NPR's
+    // white play circle is a <b> in the LISTEN button on a blue card): the
+    // static sheet keeps its fill, so on a light theme it sat white on the
+    // themed card. Decided as a face when it fills its control.
+    const INLINE_FACE_TAGS = { SPAN: 1, B: 1, I: 1 };
+    function isInlineControlFace(el) {
+        if (!INLINE_FACE_TAGS[el.tagName] || inlineHighlightModified.has(el) || linkFaceSpans.has(el)) return false;
+        const p = el.parentElement;
+        try { return !!(p && p.closest('button, a[href], [role="button"]')); } catch (e) { return false; }
+    }
     const MEANING_PASS_MAX = 600;
     const MEANING_FAST_MAX = 120;
     const MEANING_PEERS_MAX = 12;
@@ -7472,13 +7853,15 @@
     // el -> { mode, prev: [site's inline bg value, priority] | null, text }
     const meaningPaints = new Map();
     function isMeaningOwnedElsewhere(el) {
-        return layerPaints.has(el) || layerRoots.has(el) || overlayModified.has(el) || shellModified.has(el)
+        return layerPaints.has(el) || (layerRoots.has(el) && !isLayerControlFace(el)) || overlayModified.has(el) || shellModified.has(el)
             || chromeModified.has(el) || chromeAuthoredModified.has(el) || buttonPaints.has(el)
             || stateControlModified.has(el) || maskPaints.has(el) || fadePaints.has(el)
             || isStateControlElement(el) || isOwnNode(el);
     }
     function meaningCandidate(el) {
-        if (!el || el.nodeType !== 1 || !MEANING_TAGS[el.tagName] || !el.isConnected) return false;
+        if (!el || el.nodeType !== 1 || !el.isConnected) return false;
+        const inlineFace = isInlineControlFace(el);
+        if (!MEANING_TAGS[el.tagName] && !inlineFace && !(FIELD_FACE_TAGS[el.tagName] && fieldFillCleared(el) && isFillShapedField(el))) return false;
         // A step that paints the box itself (a layer's card, a button)
         // owns it, even one the meaning step decided first.
         if (isMeaningOwnedElsewhere(el)) { if (meaningPaints.has(el)) releaseMeaningPaint(el); return false; }
@@ -7486,8 +7869,10 @@
         const box = meaningBox(el);
         if (!box) return false;
         const vw = passViewport().vw;
+        if (inlineFace) return (H.isMeaningSizedRect(box[0], box[1], vw) || (!!H.isControlFaceRect && H.isControlFaceRect(box[0], box[1], vw))) && !!meaningFaceControl(el, box);
         return H.isMeaningSizedRect(box[0], box[1], vw)
-            || (!!H.isControlFaceRect && H.isControlFaceRect(box[0], box[1], vw) && !!meaningFaceControl(el, box));
+            || (!!H.isControlFaceRect && H.isControlFaceRect(box[0], box[1], vw) && !!meaningFaceControl(el, box))
+            || (!!H.isControlCardRect && H.isControlCardRect(box[0], box[1], vw) && !!meaningControlOf(el, box));
     }
     // Session 24 (BL-3): the control an element is the face of: itself (a
     // link with an href, a button) or a control up to two levels above
@@ -7507,7 +7892,39 @@
     // The control a face belongs to: around it, or inside it (a fill that
     // wraps its link).
     function meaningFaceControl(el, box) {
-        return meaningControlOf(el, box) || (controlInsideFace(el, box) || fieldInsideFace(el, box) ? el : null);
+        return meaningControlOf(el, box) || (controlInsideFace(el, box) || isFieldFace(el, box) ? el : null);
+    }
+    // Session 25 (Walmart): a text field can be its own face. Walmart's
+    // header search is input.search-bar (white, radius 9999, no border) on
+    // the blue bar: the field rule clears every field's fill, so it showed
+    // as bare placeholder text on the themed bar. A field with a border
+    // keeps its shape by the border; one shaped by its fill alone is
+    // decided as a control's face.
+    const FIELD_FACE_TAGS = { INPUT: 1, TEXTAREA: 1 };
+    const FIELD_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+    function isFillShapedField(el) {
+        try { if (!el.matches(FIELD_INSIDE_SELECTOR)) return false; } catch (e) { return false; }
+        let cs;
+        try { cs = getComputedStyle(el); } catch (e) { return false; }
+        for (let i = 0; i < FIELD_SIDES.length; i++) {
+            const side = FIELD_SIDES[i];
+            if (!(parseFloat(cs['border' + side + 'Width']) >= 1) || cs['border' + side + 'Style'] === 'none') continue;
+            const c = H.parseCssRgb(cs['border' + side + 'Color']);
+            if (c && c.a >= 0.3) return false;
+        }
+        return true;
+    }
+    // Only a face the field rule took away is given back: a field still
+    // showing its own fill (the sheet blocked by the page's CSP, CSP-1)
+    // keeps its shape and its own placeholder pairing.
+    function fieldFillCleared(el) {
+        if (meaningPaints.has(el)) return true;
+        let c = null;
+        try { c = H.parseCssRgb(getComputedStyle(el).backgroundColor); } catch (e) { return false; }
+        return !c || c.a < 0.04;
+    }
+    function isFieldFace(el, box) {
+        return FIELD_FACE_TAGS[el.tagName] ? isFillShapedField(el) : fieldInsideFace(el, box);
     }
     // G-13 (Session 24b): a text field's shell is its face too. Google's
     // search pill under its dark CSS is div.zGVn2e (#4d5156, radius 25)
@@ -7520,14 +7937,17 @@
         return s !== 'none' && /\d+px \d+px \d*[1-9]\d*px/.test(s.replace(/inset[^,]*/g, ''));
     }
     const FIELD_INSIDE_SELECTOR = 'textarea, input[type="text"], input[type="search"], input:not([type]), [role="combobox"], [role="searchbox"], [role="textbox"]';
+    const FIELD_SHELL_DEPTH = 9;
     function fieldInsideFace(el, box) {
         if (!(parseFloat(getComputedStyle(el).borderTopLeftRadius) >= (H.CONTROL_FACE_MIN_RADIUS || 4))) return false;
         let f = null;
         try { f = el.querySelector(FIELD_INSIDE_SELECTOR); } catch (e) { return false; }
         if (!f) return false;
+        // Booking's destination field is 7 levels in its shell
+        // (SearchBoxFrameItem_root > ... > label > ... > input), Session 25.
         let depth = 0;
-        for (let n = f.parentElement; n && n !== el && depth < 5; n = n.parentElement) depth++;
-        if (depth >= 5) return false;
+        for (let n = f.parentElement; n && n !== el && depth < FIELD_SHELL_DEPTH; n = n.parentElement) depth++;
+        if (depth >= FIELD_SHELL_DEPTH) return false;
         const h = f.offsetHeight, w = f.offsetWidth;
         return h >= box[1] * 0.4 && w >= box[0] * 0.3;
     }
@@ -7537,7 +7957,12 @@
         if (H.isMeaningSizedRect(box[0], box[1], vw)) return true;
         return parseFloat(paint && paint.radius) >= (H.CONTROL_FACE_MIN_RADIUS || 4);
     }
-    const MEANING_UNDER_DEPTH = 8;
+    // Deep enough for a face in a site's header markup: Best Buy's white
+    // search shell is 13 levels under its blue bar (#0046be). At 8 the walk
+    // found no fill, measured the shell from the white page, and cleared it
+    // ("sat on the page's own color") on the themed bar (Session 25).
+    const MEANING_UNDER_DEPTH = 24;
+    const FACE_MIN_ALPHA = 0.04;
     function isClickableFace(el, paint) {
         if (!(parseFloat(paint && paint.radius) > 0)) return false;
         try { return getComputedStyle(el).cursor === 'pointer'; } catch (e) { return false; }
@@ -7633,9 +8058,10 @@
             el.removeAttribute('data-aura-keep');
             // Only what is still ours is undone: a step that painted the
             // box since (a layer's card) keeps its writes.
-            if (rec.mode !== 'keep' && el.style.getPropertyValue('background-color') === rec.wroteBg) {
+            if (rec.wroteBg && el.style.getPropertyValue('background-color') === rec.wroteBg) {
                 el.style.removeProperty('background-color');
                 if (rec.prev) el.style.setProperty('background-color', rec.prev[0], rec.prev[1]);
+                if (rec.bright) brightModified.add(el);
             }
             if (rec.wroteShadow && el.style.getPropertyValue('box-shadow') === rec.wroteShadow) {
                 el.style.removeProperty('box-shadow');
@@ -7667,6 +8093,55 @@
     }
     // Decides `els` (candidates by meaningCandidate) in one probe batch
     // with their peers. Returns the elements it painted.
+    // Whether what shows behind a face (below it in the hit-test, not its
+    // own ancestors or children) is an image, a video or an image fill.
+    const FACE_MEDIA_TAGS = { IMG: 1, VIDEO: 1, PICTURE: 1, CANVAS: 1, IFRAME: 1 };
+    const faceOverMediaMemo = new WeakMap(); // el -> { key, v, behind }
+    function faceOverMedia(el) {
+        return faceBehindRead(el).v;
+    }
+    // Session 25: and the first box behind it that is not its own (Slack's
+    // header "Get started" floats in a nav over the purple hero: the hero
+    // is not its ancestor, so the face read as white on the white page).
+    function faceBehind(el) {
+        return faceBehindRead(el).behind;
+    }
+    function faceBehindRead(el) {
+        const key = typeof el.className === 'string' ? el.className : '';
+        const m = faceOverMediaMemo.get(el);
+        if (m && m.key === key) return m;
+        const v = { key, v: false, behind: null };
+        faceOverMediaScan(el, v);
+        faceOverMediaMemo.set(el, v);
+        return v;
+    }
+    function faceOverMediaScan(el, out) {
+        let r, stack;
+        try { r = el.getBoundingClientRect(); } catch (e) { return; }
+        if (!(r.width > 8 && r.height > 8)) return;
+        try { stack = document.elementsFromPoint(r.left + 4, r.top + r.height / 2); } catch (e) { return; }
+        let seen = 0;
+        for (let i = 0; i < stack.length && seen < 4; i++) {
+            const n = stack[i];
+            if (n === el || el.contains(n) || n.contains(el)) continue;
+            seen++;
+            if (!out.behind && n !== document.body && n !== document.documentElement) out.behind = n;
+            if (FACE_MEDIA_TAGS[n.tagName]) { out.v = true; return; }
+            let img = 'none';
+            try { img = getComputedStyle(n).backgroundImage; } catch (e) {}
+            if (img && img.indexOf('url(') >= 0) { out.v = true; return; }
+        }
+    }
+    // On a light theme the media's scrim is themed to the page color, so a
+    // face as light as the page keeps its fill with a thin ring in the
+    // theme's text (Vimeo's "Watch" on Light Mode), as a lifted field does.
+    function mediaFaceDecision(fill, themeBg, themeText) {
+        const bg = H.parseHexColor(themeBg), t = H.parseHexColor(themeText);
+        if (bg && t && H.isThemeBackgroundLight(themeBg) && Math.abs(H.lightnessStar(fill) - H.lightnessStar(bg)) < 6) {
+            return { mode: 'remap', bg: { r: fill.r, g: fill.g, b: fill.b, a: 1 }, shadow: '0 0 0 1px rgba(' + t.r + ', ' + t.g + ', ' + t.b + ', 0.18)' };
+        }
+        return { mode: 'keep' };
+    }
     function settleMeaningFills(els) {
         if (!els.length || !currentTheme || !H || !H.meaningFillKind) return [];
         // Collected in the pass's visitor; a layer step may have painted
@@ -7709,17 +8184,36 @@
         const pageFill = authoredPageFill();
         const vwNow = passViewport().vw;
         const painted = [];
+        // The nearest authored fill above a face (what it sat on).
+        const underOf = i => {
+            const chain = unders[i] || [];
+            for (let j = 0; j < chain.length; j++) {
+                const c = paintedFill(paints[index.get(chain[j])]);
+                if (c && c.a >= 0.5) return c;
+            }
+            return null;
+        };
         for (let i = 0; i < els.length; i++) {
             const el = els[i];
             const paint = paints[i];
             if (!paint || (paint.img && paint.img !== 'none')) continue;
             // A hidden hover panel isn't showing anything yet.
             if (paint.opacity === '0') continue;
-            const fill = H.parseCssRgb(paint.bg);
+            let fill = H.parseCssRgb(paint.bg);
+            let key = meaningFillKey(paint);
+            let composited = false;
+            // A control's translucent face (Vimeo's "SP Premieres",
+            // rgba(26, 54, 93, .08) on #f6f8fa) is the color it showed
+            // over what it sat on (Session 25).
+            if (fill && fill.a < 0.5 && fill.a >= FACE_MIN_ALPHA && controls[i]) {
+                const base = underOf(i) || pageFill || { r: 255, g: 255, b: 255, a: 1 };
+                fill = { r: Math.round(base.r + (fill.r - base.r) * fill.a), g: Math.round(base.g + (fill.g - base.g) * fill.a), b: Math.round(base.b + (fill.b - base.b) * fill.a), a: 1 };
+                key = fill.r + ',' + fill.g + ',' + fill.b + '|t';
+                composited = true;
+            }
             if (!fill || fill.a < 0.5) continue;
             const box = meaningBox(el);
             if (!box) continue;
-            const key = meaningFillKey(paint);
             const sig = meaningSignature(el);
             // Same component, same state, same authored fill: the same
             // paint every time, whichever peers happen to be around
@@ -7728,31 +8222,39 @@
             // A clickable rounded box with no control markup (Lichess's
             // pool tiles, `div.lpool`) is a control too (Session 24 gate).
             const control = !!controls[i] || isClickableFace(el, paint);
-            const stateKey = el.tagName + '|' + meaningBaseClasses(el) + '|' + sig + '|' + key + (control ? '|c' : '');
+            // A control's face is measured from what it sits on, so that is
+            // part of its key (Session 25: Fox News' white nav pill, decided
+            // "the page" in its hidden desktop nav on white, was reused on
+            // the navy bar it moves to).
+            const underNow = control ? underOf(i) : null;
+            const stateKey = el.tagName + '|' + meaningBaseClasses(el) + '|' + sig + '|' + key + (control ? '|c' + (underNow ? '|' + underNow.r + ',' + underNow.g + ',' + underNow.b : '') : '');
             let decision = meaningStateDecisions.get(stateKey);
             if (!decision) {
                 const peerDistinct = peerLists[i].some(p => index.has(p) && meaningFillKey(paints[index.get(p)]) !== key && meaningSignature(p) !== sig);
                 const sized = control ? isMeaningControlFace(box, vwNow, paint) : H.isMeaningSizedRect(box[0], box[1], vwNow);
-                const kind = H.meaningFillKind({ fill, sized, peerDistinct, control });
+                let kind = H.meaningFillKind({ fill, sized, peerDistinct, control });
                 if (!kind) continue;
+                if (kind !== 'chromatic' && H.isControlCardRect && H.isControlCardRect(box[0], box[1], vwNow)) continue;
                 // A tint of the page's own family (Reddit's community
                 // #200a0b on #0e1113, RD-2) is the page, not a meaning hue.
-                if (kind === 'chromatic' && isSitePageFamily(fill, siteColorPageFill())) continue;
-                let under = null;
-                if (kind === 'control') {
-                    const chain = unders[i] || [];
-                    for (let j = 0; j < chain.length && !under; j++) {
-                        const c = H.parseCssRgb(paints[index.get(chain[j])] && paints[index.get(chain[j])].bg);
-                        if (c && c.a >= 0.5) under = c;
-                    }
+                // A control's face in it still has its shape (Session 25:
+                // Coolmath's #131b29 category chips on its #060d19 page): a
+                // neutral face shade.
+                if (kind === 'chromatic' && isSitePageFamily(fill, siteColorPageFill())) {
+                    if (!control) continue;
+                    kind = 'control';
                 }
-                decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, under, split });
+                // A control's face is measured from what it sat on, also
+                // when its peers made it 'distinct' (Fox News' white topic
+                // pills beside the red current one, on the navy bar).
+                const under = kind === 'control' || (kind === 'distinct' && control) ? underNow : null;
+                decision = H.meaningFillPaint({ fill, kind, themeBg, themeText, pageFill, under, split, inks: control ? faceInks() : null });
                 if (!decision) continue;
                 // G-13 (Session 24b): a field shell whose shape was its
                 // drop shadow keeps one on a dark theme, where the shadow
                 // doesn't show.
                 if (decision.mode === 'page' && kind === 'control' && H.fieldShellShade && !H.isThemeBackgroundLight(themeBg)
-                    && fieldInsideFace(el, box) && hasDropShadow(el)) {
+                    && isFieldFace(el, box) && hasDropShadow(el)) {
                     const bg = H.fieldShellShade(themeBg, themeText);
                     if (bg) decision = { mode: 'remap', bg };
                 }
@@ -7762,7 +8264,7 @@
                 // Its light CSS (a white pill shaped by its shadow on a
                 // white page) lifts the same, its own shadow kept.
                 if (decision.mode !== 'keep' && kind === 'control' && H.fieldShellLift && H.lightnessStar
-                    && fieldInsideFace(el, box)) {
+                    && isFieldFace(el, box)) {
                     const base = under || pageFill;
                     const shadowed = decision.mode === 'page' && hasDropShadow(el);
                     const lift = shadowed || (decision.mode === 'remap' && base && base.a >= 0.5 && H.lightnessStar(fill) > H.lightnessStar(base) + 3)
@@ -7771,15 +8273,31 @@
                 }
                 if (meaningStateDecisions.size < MEANING_STATE_KEYS_MAX) meaningStateDecisions.set(stateKey, decision);
             }
+            // Session 25: a control face with no fill above it that lies
+            // over media (Vimeo's white "Watch" pill on a card's poster and
+            // gradient scrim, siblings behind it) didn't sit on the page:
+            // it keeps its own fill, as a pill over a photo.
+            if (decision.mode === 'page' && control && !underOf(i) && faceOverMedia(el)) decision = mediaFaceDecision(fill, themeBg, themeText);
+            else if (decision.mode === 'page' && control && !underOf(i) && faceBehind(el)) {
+                // What it floats over, as authored, is what it sat on.
+                const over = paintedFill(readAuthoredPaint([faceBehind(el)])[0]);
+                if (over && over.a >= 0.5) {
+                    const d = H.meaningFillPaint({ fill, kind: 'control', themeBg, themeText, pageFill, under: over, split, inks: faceInks() });
+                    if (d) decision = d;
+                }
+            }
             // Sat on the page's own color: the theme shows, as the page did.
             if (decision.mode === 'page') continue;
             const rec = { mode: decision.mode, prev: null, text: false, control };
             el.setAttribute('data-aura-keep', '');
             let bg = fill;
-            if (decision.mode !== 'keep') {
+            // A kept translucent face shows the color it showed, written:
+            // left as authored, Zoom's 10 % white footer chips sat on the
+            // themed footer, white text on white (Session 25).
+            if (decision.mode !== 'keep' || composited) {
                 const v = el.style.getPropertyValue('background-color');
                 if (v) rec.prev = [v, el.style.getPropertyPriority('background-color')];
-                bg = decision.bg;
+                bg = decision.mode === 'keep' ? fill : decision.bg;
                 if (!lifted.has(el)) snapNextWrite(el);
                 el.style.setProperty('background-color', 'rgb(' + bg.r + ', ' + bg.g + ', ' + bg.b + ')', 'important');
                 rec.wroteBg = el.style.getPropertyValue('background-color');
@@ -7791,7 +8309,11 @@
                 }
             }
             meaningPaints.set(el, rec);
-            brightModified.delete(el);
+            // The bright pass's write it covers comes back on release, and
+            // is the bright pass's again: left unowned, the probe read the
+            // clear face as authored and the next decision dropped it
+            // (Session 25: NPR's white play circle after a body class flip).
+            if (brightModified.delete(el)) rec.bright = true;
             painted.push([el, bg, decision.mode]);
         }
         // The text on each fill, read after every fill is written. A
@@ -7830,6 +8352,21 @@
             for (let i = 0; i < painted.length && n < MEANING_TEXT_NODES_MAX * 4; i++) {
                 const inner = painted[i][0].getElementsByTagName('*');
                 for (let k = 0; k < inner.length && k < MEANING_TEXT_NODES_MAX; k++, n++) safeVisit(e => visitContrastElement(e, cache), inner[k]);
+            }
+            // Buttons on a face decided before it was painted measured
+            // themselves from the bare bar (Best Buy's search button on its
+            // shell took the page color): decided again on the face.
+            const onFace = [];
+            for (let i = 0; i < painted.length && onFace.length < MEANING_TEXT_NODES_MAX; i++) {
+                if (!painted[i][0].firstElementChild) continue;
+                let list;
+                try { list = painted[i][0].querySelectorAll(NESTED_BUTTON_SELECTOR); } catch (e) { continue; }
+                for (let k = 0; k < list.length && k < 4; k++) if (buttonPaints.has(list[k])) onFace.push(list[k]);
+            }
+            if (onFace.length) {
+                // The faces' new fills, not this pass's memo of them clear.
+                themedPaintMemo = new WeakMap();
+                settleButtons(onFace);
             }
         }
         return painted.map(p => p[0]);
@@ -7884,6 +8421,7 @@
     // work is a bounded probe of a few small boxes.
     const MEANING_ATTRS = { class: 1, 'data-state': 1, 'aria-checked': 1, 'aria-selected': 1, 'aria-current': 1, 'aria-pressed': 1, hidden: 1 };
     let meaningStarts = [];
+    let meaningStartsFirst = [];
     let meaningFrame = 0;
     function settleMeaningChanges(records) {
         // Until the first screen's text is decided (AMZ-7: on Amazon's
@@ -7893,24 +8431,34 @@
         // (settleMeaningOnScroll). Holding these records instead cost
         // Amazon's results 2 s of meaning frames (Session 18 A/B).
         if (!fullPassCollected || !firstScreenReadable || !currentTheme || !H || !H.meaningFillKind) return;
-        for (let r = 0; r < records.length && meaningStarts.length < MEANING_FAST_MAX * 4; r++) {
+        // Controls first, in a queue of their own (Session 25): a
+        // hydration flips classes on hundreds of elements in one batch, and
+        // a control past the caps waited for the next full pass (Amtrak's
+        // navy "Auto Train" tab, its class set at 5 s: stripped on Light
+        // Mode until ~20 s on some loads).
+        const take = el => {
+            if (isActionableMarkup(el)) { if (meaningStartsFirst.length < MEANING_FAST_MAX) meaningStartsFirst.push(el); }
+            else if (meaningStarts.length < MEANING_FAST_MAX * 4) meaningStarts.push(el);
+        };
+        for (let r = 0; r < records.length; r++) {
             const rec = records[r];
             if (rec.type === 'attributes') {
-                if (MEANING_ATTRS[rec.attributeName] && rec.target.nodeType === 1 && !isOwnNode(rec.target)) meaningStarts.push(rec.target);
+                if (MEANING_ATTRS[rec.attributeName] && rec.target.nodeType === 1 && !isOwnNode(rec.target)) take(rec.target);
                 continue;
             }
             if (rec.type !== 'childList') continue;
             for (let n = 0; n < rec.addedNodes.length; n++) {
                 const node = rec.addedNodes[n];
-                if (node.nodeType === 1 && !isOwnNode(node)) meaningStarts.push(node);
+                if (node.nodeType === 1 && !isOwnNode(node)) take(node);
             }
         }
-        if (meaningStarts.length && !meaningFrame) meaningFrame = requestAnimationFrame(() => safePass(decideMeaningChanges));
+        if ((meaningStarts.length || meaningStartsFirst.length) && !meaningFrame) meaningFrame = requestAnimationFrame(() => safePass(decideMeaningChanges));
     }
     function decideMeaningChanges() {
         meaningFrame = 0;
-        const starts = meaningStarts;
+        const starts = meaningStartsFirst.concat(meaningStarts);
         meaningStarts = [];
+        meaningStartsFirst = [];
         if (!currentTheme) return;
         const seen = new Set();
         const found = [];
@@ -8312,7 +8860,7 @@
             const el = els[i];
             let fill = null;
             for (let j = 0; j < chains[i].length && !fill; j++) {
-                const c = H.parseCssRgb(paints[k + j] && paints[k + j].bg);
+                const c = paintedFill(paints[k + j]);
                 if (c && c.a >= 0.5) fill = c;
             }
             const css = H.themedRingShadow(shadows[i], themeLight, borderThemeBg(), 'var(--aura-border)', fill || { r: 255, g: 255, b: 255, a: 1 });
@@ -8376,7 +8924,7 @@
             const el = els[i];
             let fill = null;
             for (let j = 0; j < chains[i].length && !fill; j++) {
-                const c = H.parseCssRgb(paints[k + j] && paints[k + j].bg);
+                const c = paintedFill(paints[k + j]);
                 if (c && c.a >= 0.5) fill = c;
             }
             const kind = H.themedBorderKind ? H.themedBorderKind(borders[i], themeLight, borderThemeBg()) : null;
@@ -8448,6 +8996,16 @@
         if (!saved[prop]) saved[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
         if (el.style.getPropertyValue(prop) !== value || el.style.getPropertyPriority(prop) !== 'important') el.style.setProperty(prop, value, 'important');
     }
+    function focusedShellFill(el) {
+        const box = meaningBox(el);
+        if (!box || !(box[1] <= (H.CONTROL_FACE_MAX_HEIGHT || 72)) || !isFieldFace(el, box)) return null;
+        const theme = currentTheme;
+        if (!theme || !H.fieldShellShade) return null;
+        const c = H.isThemeBackgroundLight(theme.background || '#121212')
+            ? (H.fieldShellLift && (H.fieldShellLift(theme.background, theme.text || '#1F1F1F') || {}).bg)
+            : H.fieldShellShade(theme.background || '#121212', theme.text || '#FFFFFF');
+        return c ? `rgb(${c.r}, ${c.g}, ${c.b})` : null;
+    }
     function stateShadeCss(fill) {
         const bg = H.parseCssRgb(currentTheme && currentTheme.background || '');
         const shade = bg && H.neutralStateShade ? H.neutralStateShade({ fill, under: null, themedUnder: bg, themeText: stateFillThemeText() }) : null;
@@ -8495,7 +9053,11 @@
         const bg = H.parseCssRgb(cs.backgroundColor);
         if (bg && unreadable(bg)) {
             const layer = cs.position === 'fixed' || cs.position === 'absolute' || cs.position === 'sticky';
-            writeStateFill(el, 'background-color', kind === 'control' ? stateShadeCss(bg) : layer ? 'var(--aura-overlay)' : 'transparent');
+            // Session 25: a focused field's shell is still its face (Best
+            // Buy's white :focus-within shell went the overlay color and
+            // the field sat bare on the bar): the field-shell shade.
+            const shell = kind === 'field' && !isField ? focusedShellFill(el) : null;
+            writeStateFill(el, 'background-color', shell || (kind === 'control' ? stateShadeCss(bg) : layer ? 'var(--aura-overlay)' : 'transparent'));
         } else if (bg && bg.a >= 0.5) ownFill = true;
         const img = cs.backgroundImage;
         if (img && img !== 'none' && img.indexOf('url(') < 0 && H.firstGradientStop) {
@@ -8833,7 +9395,11 @@
             const base = m ? m[1] : s;
             if (!base || base.indexOf('::') >= 0) return '';
             try { stateFillFrag.querySelector(base); } catch (e) { return ''; }
-            return ':is(' + base + '):not(#aura-sf-a):not(#aura-sf-b):not(#aura-sf-c)' + (m ? '::' + m[3] : '');
+            // Not under the authored-paint probe, as Aura's other sheets
+            // (Session 25: NPS's opened menu toggle, `var(--bs-white)`
+            // mirrored as transparent, read as the site's own and its
+            // face dropped by the button step).
+            return ':is(' + base + '):not(#aura-sf-a):not(#aura-sf-b):not(#aura-sf-c):where(:not([data-aura-probe]))' + (m ? '::' + m[3] : '');
         }).filter(Boolean);
         if (!parts.length) return '';
         let css = parts.join(', ') + ' { ' + decls.join('; ') + '; }';
@@ -9229,8 +9795,13 @@
                 props.forEach(p => r.style.removeProperty(p));
             });
             for (let i = 0; i < roots.length && !fill; i++) {
-                const c = H.parseCssRgb(getComputedStyle(roots[i]).backgroundColor);
-                if (c && c.a >= 0.5) fill = c;
+                const cs = getComputedStyle(roots[i]);
+                const c = H.parseCssRgb(cs.backgroundColor);
+                if (c && c.a >= 0.5) { fill = c; break; }
+                // Session 25: a page painted by a gradient on its body
+                // (Coolmath's #060d19 over html's #131b29) is that color.
+                const g = H.firstGradientStop && H.firstGradientStop(cs.backgroundImage);
+                if (g && g.a >= 0.5) fill = g;
             }
         } catch (e) {}
         roots.forEach((r, i) => {
@@ -10008,7 +10579,6 @@
     // the menu showed through the header while scrolling. The bar's fill
     // (its own, or a child covering it) stays opaque in the theme color.
     // Only an opaque authored fill: a header laid over a hero stays clear.
-    const stackedBarPaints = new Set();
     const STACKED_BAR_MAX_TOP_VH = 0.15;
     const STACKED_BAR_MAX_VH = 0.25;
     const STACKED_BAR_MIN_HEIGHT = 24;
@@ -10051,6 +10621,7 @@
                 const c = p && H.parseCssRgb(p.bg);
                 if (!c || c.a < 0.9 || (p.img && p.img !== 'none')) continue;
                 const st = fills[j].style;
+                noteSiteInlineBg(fills[j]);
                 st.setProperty('background-color', 'var(--aura-bg)', 'important');
                 stackedBarPaints.add(fills[j]);
                 stackedBarPaints.add(fills[0]);
@@ -10069,10 +10640,19 @@
     function visitPseudoBgElement(el, vh, vw) {
         if (!el || el.nodeType !== 1 || !H) return;
         if (pseudoBgCleared.has(el)) return;
-        if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName]) return;
+        // Session 25: a button's face can be its ::before too (Duolingo's
+        // white "I already have an account"): decided as a control's face
+        // only, below.
+        const isButton = el.tagName === 'BUTTON';
+        if (H.BRIGHT_SKIP_TAGS && H.BRIGHT_SKIP_TAGS[el.tagName] && !isButton) return;
         let rect;
         try { rect = el.getBoundingClientRect(); } catch (e) { return; }
-        if (rect.width < PSEUDO_BG_MIN_WIDTH || rect.height < PSEUDO_BG_MIN_HEIGHT) return;
+        // A control's pseudo face can be small (Tubi's 81 x 32 "Register"
+        // pill is its link's ::before, Session 25).
+        if (rect.width < PSEUDO_BG_MIN_WIDTH || rect.height < PSEUDO_BG_MIN_HEIGHT) {
+            if (rect.width < 24 || rect.height < 16) return;
+            if (!(el.tagName === 'A' ? el.hasAttribute('href') : isButtonLikeElement(el))) return;
+        }
 
         let matched = null;
         for (let i = 0; i < 2; i++) {
@@ -10098,7 +10678,9 @@
         // control's face, not a stale card layer: Duolingo's green "GET
         // STARTED" is a link whose ::before (z-index -1) is the green pill.
         // A chromatic face keeps its fill; the label reads on it.
-        if (keepPseudoControlFace(el, matched)) return;
+        if (keepPseudoControlFace(el, matched) || isButton) return;
+        // A small control's other pseudo fills stay as they were.
+        if (rect.width < PSEUDO_BG_MIN_WIDTH || rect.height < PSEUDO_BG_MIN_HEIGHT) return;
 
         let token = el.getAttribute('data-aura-pbg');
         if (!token) {
@@ -10153,15 +10735,74 @@
     function keepPseudoControlFace(el, pseudo) {
         const isControl = el.tagName === 'A' ? el.hasAttribute('href') : isButtonLikeElement(el);
         if (!isControl && !isControlFaceElement(el)) return false;
-        let fill = null;
-        try { fill = H.parseCssRgb(getComputedStyle(el, pseudo).backgroundColor); } catch (e) {}
-        if (!fill || fill.a < 0.9 || !H.isChromaticFill(fill)) return false;
+        let fill = null, ps = null;
+        // A face we shaded is read without our rule (the token lifted for
+        // the read) when its state changed.
+        const token = pseudoFaceShadeKeys.has(el) ? el.getAttribute('data-aura-pbg') : null;
+        if (token && pseudoFaceShadeKeys.get(el) === pseudo + '|' + (typeof el.className === 'string' ? el.className : '')) return shadePseudoControlFace(el, pseudo, null, null);
+        if (token) el.removeAttribute('data-aura-pbg');
+        try { ps = getComputedStyle(el, pseudo); fill = H.parseCssRgb(ps.backgroundColor); ps = { opacity: ps.opacity }; } catch (e) {}
+        if (token) el.setAttribute('data-aura-pbg', token);
+        if (!fill) return false;
+        if (fill.a < 0.9 || !H.isChromaticFill(fill)) return shadePseudoControlFace(el, pseudo, fill, ps);
         if (pseudoBgRulesByToken.has(el.getAttribute('data-aura-pbg'))) {
             pseudoBgRulesByToken.delete(el.getAttribute('data-aura-pbg'));
             pseudoBgDirty = true;
         }
         if (!pseudoControlFaces.has(el)) pseudoFaceText.push(el);
         pseudoControlFaces.set(el, fill);
+        el.setAttribute('data-aura-pface', '');
+        pseudoBgDirty = true;
+        return true;
+    }
+    // Session 25: a neutral or translucent pseudo face (Tubi's white
+    // "Register" pill is the link's ::before; Duolingo's white "I already
+    // have an account"; Booking's selected "Stays", a white ::before at low
+    // opacity on its blue bar) takes the theme shade, as an element face
+    // does: measured from what the control sat on as authored. Cleared, it
+    // left a bare label on the bar; kept, a bright slab.
+    const pseudoFaceShadeKeys = new WeakMap(); // host -> class list it was shaded with
+    function shadePseudoControlFace(el, pseudo, fill, ps) {
+        // Our rule shows now: the shade stands until the control's classes
+        // change (a computed read would see our own fill).
+        const key = pseudo + '|' + (typeof el.className === 'string' ? el.className : '');
+        if (pseudoControlFaces.has(el) && pseudoFaceShadeKeys.get(el) === key && pseudoBgRulesByToken.has(el.getAttribute('data-aura-pbg'))) return true;
+        if (!fill) return false;
+        const alpha = fill.a * (parseFloat(ps && ps.opacity) || (ps && ps.opacity === '0' ? 0 : 1));
+        if (!(alpha >= FACE_MIN_ALPHA) || !H.neutralStateShade || !currentTheme) return false;
+        const chain = [];
+        for (let n = maskParentOf(el), d = 0; n && d < MEANING_UNDER_DEPTH && n !== document.body && n !== document.documentElement; n = maskParentOf(n), d++) chain.push(n);
+        const paints = chain.length ? readAuthoredPaint(chain) : [];
+        let under = null;
+        for (let i = 0; i < paints.length && !under; i++) {
+            const c = H.parseCssRgb(paints[i] && paints[i].bg);
+            if (c && c.a >= 0.5) under = c;
+        }
+        if (!under) under = authoredPageFill() || { r: 255, g: 255, b: 255, a: 1 };
+        const own = { r: under.r + (fill.r - under.r) * alpha, g: under.g + (fill.g - under.g) * alpha, b: under.b + (fill.b - under.b) * alpha, a: 1 };
+        // A tint that is still colored over its bar is a brand fill: kept
+        // or cleared as before.
+        if (H.isChromaticFill(own) && alpha >= 0.9) return false;
+        const themeBg = H.parseHexColor(currentTheme.background || '#121212');
+        const themeText = H.parseHexColor(currentTheme.text || '#FFFFFF');
+        let shade = themeBg && themeText ? H.neutralStateShade({ fill: own, under, themedUnder: themeBg, themeText, inks: faceInks() }) : null;
+        // Sat on the page's own color (Duolingo's white face on its white
+        // page, shaped by its border): the theme shows, as the page did.
+        // Pseudo fills aren't stripped, so it is cleared here, not left a
+        // bright slab on a dark theme.
+        const clear = !shade && themeBg;
+        if (clear) shade = themeBg;
+        if (!shade) return false;
+        let token = el.getAttribute('data-aura-pbg');
+        if (!token) {
+            token = String(++pseudoBgCounter);
+            el.setAttribute('data-aura-pbg', token);
+        }
+        const css = clear ? 'transparent' : 'rgb(' + shade.r + ', ' + shade.g + ', ' + shade.b + ')';
+        pseudoBgRulesByToken.set(token, `[data-aura-pbg="${token}"]${pseudo} { background-color: ${css} !important; background-image: none !important;${clear ? '' : ' opacity: 1 !important;'} }`);
+        if (!pseudoControlFaces.has(el)) pseudoFaceText.push(el);
+        pseudoControlFaces.set(el, shade);
+        pseudoFaceShadeKeys.set(el, key);
         el.setAttribute('data-aura-pface', '');
         pseudoBgDirty = true;
         return true;
@@ -10511,6 +11152,7 @@
             el.style.removeProperty('-webkit-text-fill-color');
         } catch (e) {}
         inlineHighlightModified.delete(el);
+        linkFaceSpans.delete(el);
     }
 
     // className + text at the time each span was painted. An unchanged span
@@ -10523,12 +11165,48 @@
         return el.className + '|' + text;
     }
 
+    function isLinkFaceSpan(el, ownText) {
+        if (el.childElementCount > 3 || !el.firstElementChild) return false;
+        if (ownText == null) {
+            try { ownText = String(el.textContent || '').replace(/\s+/g, ' ').trim(); } catch (e) { return false; }
+        }
+        if (!ownText) return false;
+        let link = null;
+        try { link = el.querySelector('a[href]'); } catch (e) { return false; }
+        if (!link) return false;
+        let linkText = '';
+        try { linkText = String(link.textContent || '').replace(/\s+/g, ' ').trim(); } catch (e) {}
+        return linkText === ownText;
+    }
+    // What the span sat on, as authored (the probe's read of the chain),
+    // and the shade a neutral face there takes.
+    const linkFaceSpans = new WeakSet();
+    function linkFaceSpanShade(el, fill) {
+        const shade = neutralFaceShade(el, fill);
+        if (shade) linkFaceSpans.add(el);
+        return shade;
+    }
+    function neutralFaceShade(el, fill) {
+        const themeBg = H.parseHexColor(currentTheme && currentTheme.background || '#121212');
+        const themeText = H.parseHexColor(currentTheme && currentTheme.text || '#FFFFFF');
+        if (!themeBg || !themeText || !H.neutralStateShade) return null;
+        const chain = [];
+        for (let n = el.parentElement; n && n.nodeType === 1 && chain.length < 8; n = n.parentElement) chain.push(n);
+        let under = null;
+        const paints = chain.length ? readAuthoredPaint(chain) : [];
+        for (let i = 0; i < paints.length && !under; i++) {
+            const c = paintedFill(paints[i]);
+            if (c && c.a >= 0.5) under = c;
+        }
+        if (!under) under = authoredPageFill() || { r: 255, g: 255, b: 255, a: 1 };
+        return H.neutralStateShade({ fill, under, themedUnder: themeBg, themeText, inks: faceInks() });
+    }
     function visitInlineHighlightElement(el) {
         if (!el || el.nodeType !== 1 || el.tagName !== 'SPAN' || !H || !H.isLikelyInlineHighlightSpanInfo) return;
         if (layerPaints.has(el)) return;
         if (inlineHighlightModified.has(el)) {
             if (inlineHighlightKeyAtPaint.get(el) === inlineHighlightKey(el)
-                && el.style.getPropertyValue('background-color') === 'var(--aura-elevated)') return;
+                && (el.style.getPropertyValue('background-color') === 'var(--aura-elevated)' || linkFaceSpans.has(el))) return;
             el.style.removeProperty('background-color');
             el.style.removeProperty('background-image');
             el.style.removeProperty('color');
@@ -10550,6 +11228,11 @@
         }
         let ownText = '';
         try { ownText = String(el.textContent || '').replace(/\s+/g, ' ').trim(); } catch (e) {}
+        // Session 25: a span that is one link's face (CNBC's QuickLinks
+        // chips, #edeff3 radius 4 around the link, on white) is a control's
+        // face, not a highlighted word: a neutral one takes the theme shade
+        // a face would, so it keeps its shape on the flat theme.
+        const face = H.isNeutralFill(backgroundColor) && isLinkFaceSpan(el, ownText);
         const info = {
             tag: el.tagName,
             backgroundColor,
@@ -10559,11 +11242,12 @@
             inButtonControl: !!(el.closest && el.closest('button, [role="button"]')),
             parentHasSiblingText: computeParentHasSiblingText(el),
         };
-        if (!H.isLikelyInlineHighlightSpanInfo(info)) {
+        if (!face && !H.isLikelyInlineHighlightSpanInfo(info)) {
             if (inlineHighlightModified.has(el)) revertInlineHighlightElement(el);
             return;
         }
-        el.style.setProperty('background-color', 'var(--aura-elevated)', 'important');
+        const shade = face ? linkFaceSpanShade(el, backgroundColor) : null;
+        el.style.setProperty('background-color', shade ? 'rgb(' + shade.r + ', ' + shade.g + ', ' + shade.b + ')' : 'var(--aura-elevated)', 'important');
         el.style.setProperty('background-image', 'none', 'important');
         el.style.setProperty('color', 'var(--aura-text)', 'important');
         el.style.setProperty('-webkit-text-fill-color', 'var(--aura-text)', 'important');
@@ -10868,6 +11552,7 @@
             ignoreMutationsTimer = setTimeout(() => {
                 ignoreMutations = false;
                 ignoreMutationsTimer = null;
+                if (sheetPassDue) { sheetPassDue = false; scheduleSafetyPasses(); return; }
                 // Mutations (including synthetic ones pushed by the
                 // 'change'/'transitionend'/'toggle' listeners) that arrived
                 // while this pass was running were queued, not dropped —
@@ -10981,10 +11666,11 @@
             // state and fill (meaningStateDecisions) and each chunk brings
             // its elements' peers, so chunks decide alike.
             () => {
-                const chosen = nearestScreenFirst(meaningCandidates, MEANING_PASS_MAX);
-                if (chosen.length < meaningCandidates.length) {
+                const open = meaningCandidates.filter(el => faceDecidedGen.get(el) !== gen);
+                const chosen = nearestScreenFirst(open, MEANING_PASS_MAX);
+                if (chosen.length < open.length) {
                     const taken = new Set(chosen);
-                    meaningCandidates.forEach(el => { if (!taken.has(el) && meaningLeft.size < MEANING_COLLECT_MAX) meaningLeft.add(el); });
+                    open.forEach(el => { if (!taken.has(el) && meaningLeft.size < MEANING_COLLECT_MAX) meaningLeft.add(el); });
                 }
                 const chunks = [];
                 for (let i = 0; i < chosen.length; i += MEANING_STEP_CHUNK) {
@@ -11452,6 +12138,9 @@
         revertFadePaints();
         revertBackgroundImages();
         revertBlendedMedia();
+        // The site's own inline fills an Aura step wrote over come back.
+        siteInlineBg.forEach(([v, prio], el) => { try { if (el.isConnected && !el.style.getPropertyValue('background-color')) el.style.setProperty('background-color', v, prio); } catch (e) {} });
+        siteInlineBg.clear();
         if (!keepSheetCopies) removeSheetCopies();
     }
 
@@ -11497,6 +12186,7 @@
         }
     }
 
+    const SHADOW_INERT_TAGS = { STYLE: 1, SCRIPT: 1, LINK: 1, TEMPLATE: 1, SLOT: 1 };
     function watchShadowCopy(host, shadow) {
         if (shadowCopyWatchers.has(shadow)) return;
         // SPAs drop shadow hosts all the time; don't keep them alive.
@@ -11529,10 +12219,21 @@
                         }
                     }
                 }
+                // Session 25: content the component renders into its root
+                // (LA Times' meter dialog in modality-custom-element: the
+                // sheet copy stripped its white card, and no pass came, so
+                // its text sat over the article) is decided by a pass
+                // scoped to the host, coalesced like the document's.
+                let rendered = false;
+                for (let i = 0; i < records.length && !rendered; i++) {
+                    const add = records[i].type === 'childList' ? records[i].addedNodes : null;
+                    for (let k = 0; add && k < add.length && !rendered; k++) rendered = add[k].nodeType === 1 && !SHADOW_INERT_TAGS[add[k].tagName];
+                }
+                if (rendered) { pendingMutationRecords.push({ target: host, addedNodes: [], removedNodes: [] }); scheduleSafetyPassDispatch(); }
                 // A layer the component opens (Session 22, Archive.org's ☰
                 // menu: a class change in its shadow root) is decided in
                 // the frame, as in the document; the pass never came.
-                safePass(() => settleRevealedFixedLayers(records));
+                safePass(() => settleRevealedFixedLayers(records, true));
                 if (shadow.querySelector(':scope > style[data-aura-shadow]')) return;
                 const style = document.createElement('style');
                 style.setAttribute('data-aura-shadow', 'true');
@@ -11684,6 +12385,7 @@
     let nestedButtons = [];
     const NESTED_BUTTON_CHUNK = 64;
 
+    const SHADOW_FACES_MAX = 60;
     function shadowRootSteps(host, nested) {
         const shadow = host.shadowRoot;
         if (!shadow) return null;
@@ -11759,6 +12461,10 @@
         const shadowMasks = [];
         const shadowFades = [];
         const shadowSiteColors = [];
+        // Session 25: control faces (LA Times' teal "CONTINUE" link in its
+        // meter dialog, inside modality-custom-element's shadow root): the
+        // sheet copy strips the link's fill here as in the page.
+        const shadowFaces = [];
         // Components nested in this root carry their own shadow roots.
         const nestedHosts = [];
         for (let i = 0; i < shadowElements.length; i++) {
@@ -11787,10 +12493,12 @@
                     safeVisit(e => visitFadeElement(e, shadowFades), shadowEl);
                     safeVisit(visitBlendElement, shadowEl);
                     safeVisit(e => visitSiteColorElement(e, shadowSiteColors), shadowEl);
+                    if (shadowFaces.length < SHADOW_FACES_MAX && MEANING_TAGS[shadowEl.tagName]) safeVisit(e => { if (meaningCandidate(e)) shadowFaces.push(e); }, shadowEl);
                 },
             },
             ...smallSurfaceSteps(shadowIcons, shadowPopovers),
             () => settleButtons(shadowButtons),
+            () => { if (shadowFaces.length) settleMeaningFills(shadowFaces); },
             () => settleStateControls(shadowStates),
             () => settleMasks(shadowMasks),
             () => settleFieldFills(shadow.querySelectorAll(FIELD_FILL_SELECTOR)),
@@ -12211,6 +12919,14 @@
                     safePass(() => settleRevealedFixedLayers(mutationsList));
                     safePass(() => settleFieldTypingPopups(mutationsList));
                     safePass(() => settleMeaningChanges(mutationsList));
+                    // Session 25: a class on <html> or <body> restyles the
+                    // page (a scroll state, an open menu): reads before it
+                    // are stale, as after a new sheet (the meaning step
+                    // reads in the next frame).
+                    for (let i = 0; i < mutationsList.length; i++) {
+                        const rec = mutationsList[i];
+                        if (rec.type === 'attributes' && rec.attributeName === 'class' && (rec.target === document.body || rec.target === document.documentElement)) { sheetEpoch++; break; }
+                    }
                     if (mutationsList.some(r => r.type === 'childList' && r.addedNodes.length)) scheduleBackstop();
                     // SM-1: a <style> the site adds (parsed on insert) is
                     // read in the frame that first paints with it.
@@ -12218,7 +12934,7 @@
                         const add = mutationsList[i].addedNodes;
                         let sheetAdded = false;
                         for (let k = 0; add && k < add.length && !sheetAdded; k++) sheetAdded = add[k].localName === 'style';
-                        if (sheetAdded) { scheduleHiddenInk(); scheduleStateFills(); break; }
+                        if (sheetAdded) { sheetEpoch++; scheduleHiddenInk(); scheduleStateFills(); break; }
                     }
                     for (let i = 0; i < mutationsList.length; i++) {
                         pendingMutationRecords.push(mutationsList[i]);
@@ -12256,7 +12972,21 @@
                 // capture phase still reaches here).
                 document.addEventListener('load', e => {
                     const t = e.target;
-                    if (currentTheme && t && t.localName === 'link') { scheduleHiddenInk(); scheduleStateFills(); }
+                    if (currentTheme && t && t.localName === 'link') {
+                        scheduleHiddenInk(); scheduleStateFills();
+                        // Session 25: faces read before this sheet (their
+                        // reads are stale now, sheetEpoch) are decided again.
+                        // Not while parsing (the parse-end pass reads every
+                        // sheet so far): NFL's sheets, loading as it parsed,
+                        // started a full pass each (Aura time +50 %). One
+                        // that lands while a pass runs starts one pass when
+                        // it ends: its face steps read before the sheet
+                        // (Vimeo's "Watch" pill waited ~1 s more).
+                        if (fullPassCollected && document.readyState !== 'loading' && !parseEndListening) {
+                            if (ignoreMutations) sheetPassDue = true;
+                            else scheduleSafetyPasses();
+                        }
+                    }
                 }, true);
                 // A site script that rewrites its theme-color meta after
                 // Aura synced it (a color-mode script resolving "auto")
