@@ -3655,6 +3655,13 @@ describe('Session 24b (G-12, G-13, UCD-1)', () => {
     expect(src).toMatch(/try \{ void getComputedStyle\(els\[todo\[t\]\]\)\.backgroundColor; \} catch \(e\) \{\}\n\s+\}\n\s+if \(!notransRaf\) notransRaf = requestAnimationFrame\(clearNotrans\);\n\s+return out;/);
   });
 
+  test('content.js: a site\'s transparent caret (its own drawn caret) is kept (G-18)', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/if \(cc && HIDDEN_INK_RE\.test\(cc\.trim\(\)\)\) \{/);
+    expect(src).toMatch(/':is\(' \+ caret\.join\(','\) \+ '\):not\(#aura-ink-a\):not\(#aura-ink-b\) \{ caret-color: transparent !important; \}'/);
+  });
+
   test('a thin progress line is meaning-sized; a bar with content is not', () => {
     expect(H.isMeaningSizedRect(393, 10, 393)).toBe(true);
     expect(H.isMeaningSizedRect(393, 43, 393)).toBe(false);

@@ -4528,17 +4528,30 @@
     // color (`color:` itself, not background- or border-color): most
     // sheets are skipped without a CSSOM walk. Rules a script inserted
     // (insertRule) aren't in the text: a sheet without text is walked.
-    const HIDDEN_INK_TEXT_RE = /(?:^|[;{\s])color\s*:\s*(?:transparent|rgba\([^)]*,\s*0*\.?0*\s*\)|(?:rgb|hsl)a?\([^)]*\/\s*0*\.?0*%?\s*\)|#0000\b|#[0-9a-f]{6}00\b)/i;
+    const HIDDEN_INK_TEXT_RE = /(?:^|[;{\s])(?:caret-)?color\s*:\s*(?:transparent|rgba\([^)]*,\s*0*\.?0*\s*\)|(?:rgb|hsl)a?\([^)]*\/\s*0*\.?0*%?\s*\)|#0000\b|#[0-9a-f]{6}00\b)/i;
     // Per call; the rest goes on in the next frame (Amazon's ~15,000 rules
     // took 63-117 ms in one frame before first paint at 4x CPU).
     const HIDDEN_INK_BUDGET_MS = 6;
     // One property read per rule; the selector only for the few hits.
-    function collectHiddenInkRule(rule, ink) {
+    // Session 26: a transparent caret too. A site that draws its own caret
+    // hides the real one (Google's AI Overview "Ask anything" box: a
+    // blinking, color-cycling `.CEpIFc::after`); Aura's `caret-color` on
+    // every field brought the real caret back beside it, two carets that
+    // flickered apart while typing.
+    function collectHiddenInkRule(rule, ink, caret) {
         if (rule.cssRules && rule.cssRules.length > 0) {
-            for (let k = 0; k < rule.cssRules.length; k++) { try { collectHiddenInkRule(rule.cssRules[k], ink); } catch (e) {} }
+            for (let k = 0; k < rule.cssRules.length; k++) { try { collectHiddenInkRule(rule.cssRules[k], ink, caret); } catch (e) {} }
         }
         const st = rule.style;
         if (!st) return;
+        let cc = '';
+        try { cc = st.caretColor; } catch (e5) {}
+        if (cc && HIDDEN_INK_RE.test(cc.trim())) {
+            const csel = rule.selectorText;
+            let ok = !!csel && csel.indexOf('::') < 0 && csel.indexOf(':-webkit-') < 0;
+            if (ok) { try { hiddenInkFrag.querySelector(csel); } catch (e6) { ok = false; } }
+            if (ok) caret.push(csel);
+        }
         let c = '';
         try { c = st.color; } catch (e2) { return; }
         if (!c || !HIDDEN_INK_RE.test(c.trim())) return;
@@ -4558,6 +4571,7 @@
     function syncHiddenInk() {
         if (!currentTheme || !document.styleSheets) return;
         const ink = [];
+        const caret = [];
         const deadline = performance.now() + HIDDEN_INK_BUDGET_MS;
         let unfinished = false;
         try {
@@ -4575,7 +4589,7 @@
                 const len = rules.length;
                 let prev = hiddenInkSheetScans.get(sheet);
                 if (!prev || len < prev.len) {
-                    prev = { len: 0, ink: [] };
+                    prev = { len: 0, ink: [], caret: [] };
                     const text = owner && owner.localName === 'style' ? owner.textContent : '';
                     if (text && !HIDDEN_INK_TEXT_RE.test(text)) prev.len = len;
                     hiddenInkSheetScans.set(sheet, prev);
@@ -4584,19 +4598,22 @@
                     if (performance.now() >= deadline) { unfinished = true; continue; }
                     let k = prev.len;
                     for (; k < len; k++) {
-                        try { if (rules[k]) collectHiddenInkRule(rules[k], prev.ink); } catch (e) {}
+                        try { if (rules[k]) collectHiddenInkRule(rules[k], prev.ink, prev.caret); } catch (e) {}
                         if ((k & 63) === 63 && performance.now() >= deadline) { k++; break; }
                     }
                     prev.len = k;
                     if (k < len) unfinished = true;
                 }
                 for (let k = 0; k < prev.ink.length; k++) ink.push(prev.ink[k]);
+                for (let k = 0; k < prev.caret.length; k++) caret.push(prev.caret[k]);
             }
         } catch (e) {}
         if (unfinished) scheduleHiddenInk();
-        const css = ink.length
+        const css = (ink.length
             ? ':is(' + ink.join(',') + ')' + HIDDEN_INK_NOT + ':not(#aura-ink-a):not(#aura-ink-b) { color: transparent !important; -webkit-text-fill-color: transparent !important; }'
-            : '';
+            : '') + (caret.length
+            ? ':is(' + caret.join(',') + '):not(#aura-ink-a):not(#aura-ink-b) { caret-color: transparent !important; }'
+            : '');
         if (css === hiddenInkCss && (!css || (hiddenInkStyleEl && hiddenInkStyleEl.isConnected))) return;
         hiddenInkCss = css;
         if (!hiddenInkStyleEl) {
