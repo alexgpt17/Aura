@@ -312,7 +312,7 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
                   <View style={[styles.colorDot, { backgroundColor: theme.link }]} />
                 </View>
                 <View style={styles.themeTextContent}>
-                  <Text style={[styles.themeOptionText, { color: theme.text }]}>{theme.name}</Text>
+                  <Text style={[styles.themeOptionText, { color: textColor }]}>{theme.name}</Text>
                 </View>
               </View>
               {selectedTheme === theme.id && <Text style={[styles.checkmark, { color: appThemeColor }]}>✓</Text>}
@@ -384,7 +384,7 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
                       <View style={[styles.colorDot, { backgroundColor: theme.link }]} />
                     </View>
                     <View style={styles.themeTextContent}>
-                      <Text style={[styles.themeOptionText, { color: theme.text }]}>{theme.name}</Text>
+                      <Text style={[styles.themeOptionText, { color: textColor }]}>{theme.name}</Text>
                     </View>
                   </View>
                   {selectedTheme === theme.id && <Text style={[styles.checkmark, { color: appThemeColor }]}>✓</Text>}

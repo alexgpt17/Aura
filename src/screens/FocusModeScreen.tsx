@@ -276,7 +276,16 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
   return (
     <View style={[styles.container, { backgroundColor }]}>
       <View style={[styles.header, { borderBottomColor: borderColor }]}>
-        <Text style={[styles.headerTitle, { color: textColor }]}>Rules</Text>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Text style={[styles.backButtonText, { color: appThemeColor }]}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: textColor }]}>Automatic Themes</Text>
+        <View style={styles.placeholder} />
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
@@ -445,7 +454,7 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
                                     <View style={[styles.colorDot, { backgroundColor: themeColors.link }]} />
                                   </View>
                                 ) : null}
-                                <Text style={[styles.mappingValue, { color: isMapped && themeColors ? themeColors.text : (isMapped ? appThemeColor : subtitleColor) }]}>
+                                <Text style={[styles.mappingValue, { color: isMapped ? textColor : subtitleColor }]}>
                                   {isMapped ? themeName : 'No theme selected'}
                                 </Text>
                               </View>
@@ -814,15 +823,25 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     paddingTop: 60,
     paddingHorizontal: 20,
     paddingBottom: 20,
     borderBottomWidth: 1,
   },
+  backButton: {
+    padding: 8,
+  },
+  backButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
   headerTitle: {
-    fontSize: 34,
+    fontSize: 22,
     fontWeight: 'bold',
+  },
+  placeholder: {
+    width: 60,
   },
   content: {
     flex: 1,
