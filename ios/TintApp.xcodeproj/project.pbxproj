@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		0B954CEF2F15DA07004878D6 /* SafariServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B954CED2F15D982004878D6 /* SafariServices.framework */; };
-		0BAA10112F5F000100BBBBBB /* ContentBlockerExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 0BAA10102F5F000100BBBBBB /* ContentBlockerExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		0BAA30022F5F000100DDDDDD /* ContentBlockerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAA30012F5F000100DDDDDD /* ContentBlockerManager.swift */; };
 		0BAA30042F5F000100DDDDDD /* ContentBlockerManagerBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = 0BAA30032F5F000100DDDDDD /* ContentBlockerManagerBridge.m */; };
 		0BAA30062F5F000100DDDDDD /* FocusModeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAA30052F5F000100DDDDDD /* FocusModeManager.swift */; };
@@ -24,13 +23,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		0BAA10122F5F000100BBBBBB /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 0BAA10132F5F000100BBBBBB;
-			remoteInfo = ContentBlockerExtension;
-		};
 		0BEB58792E7DFC6600B7D7B1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
@@ -72,7 +64,6 @@
 			dstSubfolderSpec = 13;
 			files = (
 				0BEB58902E7DFC6600B7D7B2 /* TintExtension Extension.appex in Embed App Extensions */,
-				0BAA10112F5F000100BBBBBB /* ContentBlockerExtension.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -81,7 +72,6 @@
 
 /* Begin PBXFileReference section */
 		0B954CED2F15D982004878D6 /* SafariServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SafariServices.framework; path = System/Library/Frameworks/SafariServices.framework; sourceTree = SDKROOT; };
-		0BAA10102F5F000100BBBBBB /* ContentBlockerExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ContentBlockerExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0BAA30012F5F000100DDDDDD /* ContentBlockerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ContentBlockerManager.swift; path = TintApp/ContentBlockerManager.swift; sourceTree = "<group>"; };
 		0BAA30032F5F000100DDDDDD /* ContentBlockerManagerBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; name = ContentBlockerManagerBridge.m; path = TintApp/ContentBlockerManagerBridge.m; sourceTree = "<group>"; };
 		0BAA30052F5F000100DDDDDD /* FocusModeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FocusModeManager.swift; path = TintApp/FocusModeManager.swift; sourceTree = "<group>"; };
@@ -106,13 +96,6 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		0BAA10142F5F000100BBBBBB /* Exceptions for "ContentBlockerExtension" folder in "ContentBlockerExtension" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 0BAA10132F5F000100BBBBBB /* ContentBlockerExtension */;
-		};
 		0BAA40072F5F000100EEEEEE /* Exceptions for "FocusFilterExtension" folder in "FocusFilterExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -144,14 +127,6 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		0BAA10152F5F000100BBBBBB /* ContentBlockerExtension */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				0BAA10142F5F000100BBBBBB /* Exceptions for "ContentBlockerExtension" folder in "ContentBlockerExtension" target */,
-			);
-			path = ContentBlockerExtension;
-			sourceTree = "<group>";
-		};
 		0BAA40062F5F000100EEEEEE /* FocusFilterExtension */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -171,11 +146,15 @@
 		};
 		0BEB587B2E7DFC6600B7D7B1 /* TintExtensionTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = TintExtensionTests;
 			sourceTree = "<group>";
 		};
 		0BEB58852E7DFC6600B7D7B1 /* TintExtensionUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
 			path = TintExtensionUITests;
 			sourceTree = "<group>";
 		};
@@ -194,13 +173,6 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		0BAA10162F5F000100BBBBBB /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		0BAA40092F5F000100EEEEEE /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -292,7 +264,6 @@
 				0BEB587B2E7DFC6600B7D7B1 /* TintExtensionTests */,
 				0BEB58852E7DFC6600B7D7B1 /* TintExtensionUITests */,
 				0BEB58922E7DFC6600B7D7B1 /* TintExtension Extension */,
-				0BAA10152F5F000100BBBBBB /* ContentBlockerExtension */,
 				0BAA40062F5F000100EEEEEE /* FocusFilterExtension */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
@@ -311,7 +282,6 @@
 				0BEB58782E7DFC6600B7D7B1 /* TintExtensionTests.xctest */,
 				0BEB58822E7DFC6600B7D7B1 /* TintExtensionUITests.xctest */,
 				0BEB588E2E7DFC6600B7D7B1 /* TintExtension Extension.appex */,
-				0BAA10102F5F000100BBBBBB /* ContentBlockerExtension.appex */,
 				0BAA40012F5F000100EEEEEE /* FocusFilterExtension.appex */,
 			);
 			name = Products;
@@ -329,26 +299,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		0BAA10132F5F000100BBBBBB /* ContentBlockerExtension */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 0BAA10172F5F000100BBBBBB /* Build configuration list for PBXNativeTarget "ContentBlockerExtension" */;
-			buildPhases = (
-				0BAA10182F5F000100BBBBBB /* Sources */,
-				0BAA10162F5F000100BBBBBB /* Frameworks */,
-				0BAA10192F5F000100BBBBBB /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				0BAA10152F5F000100BBBBBB /* ContentBlockerExtension */,
-			);
-			name = ContentBlockerExtension;
-			productName = ContentBlockerExtension;
-			productReference = 0BAA10102F5F000100BBBBBB /* ContentBlockerExtension.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 		0BAA40032F5F000100EEEEEE /* FocusFilterExtension */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 0BAA400B2F5F000100EEEEEE /* Build configuration list for PBXNativeTarget "FocusFilterExtension" */;
@@ -471,7 +421,6 @@
 			);
 			dependencies = (
 				0B55D2002F1C848400E73C76 /* PBXTargetDependency */,
-				0BAA101A2F5F000100BBBBBB /* PBXTargetDependency */,
 			);
 			name = TintApp;
 			productName = TintApp;
@@ -531,20 +480,12 @@
 				0BEB58772E7DFC6600B7D7B1 /* TintExtensionTests */,
 				0BEB58812E7DFC6600B7D7B1 /* TintExtensionUITests */,
 				0BEB588D2E7DFC6600B7D7B1 /* TintExtension Extension */,
-				0BAA10132F5F000100BBBBBB /* ContentBlockerExtension */,
 				0BAA40032F5F000100EEEEEE /* FocusFilterExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		0BAA10192F5F000100BBBBBB /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		0BAA400A2F5F000100EEEEEE /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -594,22 +535,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		0BAA50012F5F000100FFFFFF /* Stub auraDebug.js (Release) */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Stub auraDebug.js (Release)";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -e\n# Release builds must never ship the debug HUD: replace it with a stub.\nif [ \"${CONFIGURATION}\" != \"Release\" ]; then exit 0; fi\nOUT=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/auraDebug.js\"\nif [ ! -f \"$OUT\" ]; then\n  echo \"error: auraDebug.js not found at $OUT (the debug HUD would ship in Release)\"\n  exit 1\nfi\nprintf '%s\\n' '// Release stub: the debug HUD is compiled out.' 'globalThis.AuraDebug = { enabled: false };' > \"$OUT\"\n";
-			showEnvVarsInLog = 0;
-		};
 		00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -625,6 +550,22 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -e\n\nWITH_ENVIRONMENT=\"$REACT_NATIVE_PATH/scripts/xcode/with-environment.sh\"\nREACT_NATIVE_XCODE=\"$REACT_NATIVE_PATH/scripts/react-native-xcode.sh\"\n\n/bin/sh -c \"$WITH_ENVIRONMENT $REACT_NATIVE_XCODE\"\n";
+		};
+		0BAA50012F5F000100FFFFFF /* Stub auraDebug.js (Release) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Stub auraDebug.js (Release)";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n# Release builds must never ship the debug HUD: replace it with a stub.\nif [ \"${CONFIGURATION}\" != \"Release\" ]; then exit 0; fi\nOUT=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/auraDebug.js\"\nif [ ! -f \"$OUT\" ]; then\n  echo \"error: auraDebug.js not found at $OUT (the debug HUD would ship in Release)\"\n  exit 1\nfi\nprintf '%s\\n' '// Release stub: the debug HUD is compiled out.' 'globalThis.AuraDebug = { enabled: false };' > \"$OUT\"\n";
+			showEnvVarsInLog = 0;
 		};
 		271CFA0F63E01EC38A63DBBC /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -685,13 +626,6 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		0BAA10182F5F000100BBBBBB /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		0BAA40082F5F000100EEEEEE /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -748,11 +682,6 @@
 			target = 0BEB588D2E7DFC6600B7D7B1 /* TintExtension Extension */;
 			targetProxy = 0BEB58902E7DFC6600B7D7B1 /* PBXContainerItemProxy */;
 		};
-		0BAA101A2F5F000100BBBBBB /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 0BAA10132F5F000100BBBBBB /* ContentBlockerExtension */;
-			targetProxy = 0BAA10122F5F000100BBBBBB /* PBXContainerItemProxy */;
-		};
 		0BEB587A2E7DFC6600B7D7B1 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 0BEB585B2E7DFC6100B7D7B1 /* TintExtension */;
@@ -771,88 +700,6 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		0BAA101B2F5F000100BBBBBB /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CODE_SIGN_ENTITLEMENTS = ContentBlockerExtension/ContentBlockerExtension.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 4JV5Y33KJB;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = ContentBlockerExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Aura Content Blocker";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.alexmartens.aura.ContentBlockerExtension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
-		0BAA101C2F5F000100BBBBBB /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
-				CLANG_ANALYZER_NONNULL = YES;
-				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
-				CLANG_ENABLE_OBJC_WEAK = YES;
-				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
-				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
-				CODE_SIGN_ENTITLEMENTS = ContentBlockerExtension/ContentBlockerExtension.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 4JV5Y33KJB;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = ContentBlockerExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Aura Content Blocker";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 1.0;
-				MTL_FAST_MATH = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.alexmartens.aura.ContentBlockerExtension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SKIP_INSTALL = YES;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Release;
-		};
 		0BAA400C2F5F000100EEEEEE /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1475,15 +1322,6 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		0BAA10172F5F000100BBBBBB /* Build configuration list for PBXNativeTarget "ContentBlockerExtension" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				0BAA101B2F5F000100BBBBBB /* Debug */,
-				0BAA101C2F5F000100BBBBBB /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		0BAA400B2F5F000100EEEEEE /* Build configuration list for PBXNativeTarget "FocusFilterExtension" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
