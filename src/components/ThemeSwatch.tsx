@@ -137,7 +137,7 @@ export const ThemeListRow: React.FC<ThemeListRowProps> = ({
   onPress,
   onLongPress,
   onPressOut,
-  accentColor = '#228B22',
+  accentColor = '#7ACB98',
   textColor = '#FFFFFF',
   surfaceColor,
   favorite,

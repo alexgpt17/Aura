@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,18 @@ import {
   ScrollView,
   Switch,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { ThemeColorDots } from '../components/ThemeSwatch';
+import ThemePreview from '../components/ThemePreview';
+import ThemeCard from '../components/ThemeCard';
+import Snackbar from '../components/Snackbar';
 import { PRESET_THEMES } from './BrowseThemesScreen';
+import { applyGlobalTheme } from '../services/ThemeApply';
+import HapticService from '../services/HapticService';
 import {
   getSafariExtensionEnableInstructions,
   getSafariExtensionState,
@@ -28,54 +34,95 @@ interface CurrentTheme {
   background: string;
   text: string;
   link: string;
-  backgroundType?: string;
+  backgroundType?: 'color' | 'gradient' | 'split';
   backgroundGradient?: string | null;
 }
 
-interface WebsiteTheme {
-  enabled: boolean;
-  background: string;
-  text: string;
-  link: string;
-  backgroundType: string;
-  backgroundImage: string | null;
-  backgroundGradient?: string | null;
-}
+// Shown when nothing is favorited yet: looks that show how far a theme
+// goes beyond dark mode.
+const FEATURED_IDS = ['forest', 'midnight', 'sunset', 'ocean', 'paper', 'lavender', 'dark', 'light'];
 
 const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
-  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
+  const {
+    appThemeColor,
+    backgroundColor,
+    textColor,
+    sectionBgColor,
+    borderColor,
+    mutedTextColor,
+    onAccentColor,
+  } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [currentTheme, setCurrentTheme] = useState<CurrentTheme | null>(null);
-  const [siteThemes, setSiteThemes] = useState<Record<string, WebsiteTheme>>({});
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   /** Shown until the Safari extension has run at least once (App Group heartbeat). */
   const [showSafariSetupBanner, setShowSafariSetupBanner] = useState(false);
   const [nativeDarkModeEnabled, setNativeDarkModeEnabled] = useState(false);
+  const [snackbar, setSnackbar] = useState<{ message: string; undo: any } | null>(null);
 
-  useEffect(() => {
-    loadCurrentTheme();
-    loadSiteThemes();
-    loadExtensionState();
-    loadDarkModeSetting();
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      loadCurrentTheme();
-      loadSiteThemes();
-      loadExtensionState();
-      loadDarkModeSetting();
-    });
-    return unsubscribe;
-  }, [navigation]);
-
-  const loadDarkModeSetting = async () => {
+  const load = useCallback(async () => {
     try {
       const themeData = await getThemes();
       setNativeDarkModeEnabled(themeData?.nativeDarkModeEnabled ?? false);
+      setFavoriteIds(themeData?.favoriteThemes || []);
+      const current = themeData?.globalTheme;
+      if (current) {
+        const preset = PRESET_THEMES.find(
+          t =>
+            t.id === current.id ||
+            (t.background === current.background &&
+              t.text === current.text &&
+              t.link === current.link &&
+              (t.backgroundType || 'color') === (current.backgroundType || 'color')),
+        );
+        setCurrentTheme(
+          preset
+            ? {
+                id: preset.id,
+                name: preset.name,
+                background: preset.background,
+                text: preset.text,
+                link: preset.link,
+                backgroundType: preset.backgroundType,
+                backgroundGradient: preset.backgroundGradient,
+              }
+            : {
+                id: current.id || 'custom',
+                name: current.name || 'Custom',
+                background: current.background || '#000000',
+                text: current.text || '#ffffff',
+                link: current.link || '#7ACB98',
+                backgroundType: current.backgroundType,
+                backgroundGradient: current.backgroundGradient,
+              },
+        );
+      } else {
+        setCurrentTheme(null);
+      }
+      if (themeData?.hasCompletedSafariSetup) {
+        setShowSafariSetupBanner(false);
+      } else {
+        const state = await getSafariExtensionState();
+        // Heartbeat is written when Safari invokes the extension — treat any seen
+        // run as setup complete so the banner does not keep coming back.
+        if (state.lastSeen > 0 || state.isEnabled) {
+          await saveThemes({ ...(await getThemes()), hasCompletedSafariSetup: true });
+          setShowSafariSetupBanner(false);
+        } else {
+          setShowSafariSetupBanner(true);
+        }
+      }
     } catch (error) {
-      console.error('Error loading dark mode setting:', error);
-      setNativeDarkModeEnabled(false);
+      console.error('Error loading the Themes screen:', error);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    load();
+    const unsubscribe = navigation.addListener('focus', load);
+    return unsubscribe;
+  }, [navigation, load]);
 
   const handleToggleDarkMode = async (value: boolean) => {
     try {
@@ -88,88 +135,18 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
     }
   };
 
-  const loadExtensionState = async () => {
-    try {
-      const themeData = await getThemes();
-      if (themeData?.hasCompletedSafariSetup) {
-        setShowSafariSetupBanner(false);
-        return;
-      }
-      const state = await getSafariExtensionState();
-      // Heartbeat is written when Safari invokes the extension — treat any seen
-      // run as setup complete so the banner does not keep coming back.
-      if (state.lastSeen > 0 || state.isEnabled) {
-        await saveThemes({
-          ...themeData,
-          hasCompletedSafariSetup: true,
-        });
-        setShowSafariSetupBanner(false);
-        return;
-      }
-      setShowSafariSetupBanner(true);
-    } catch {
-      setShowSafariSetupBanner(false);
-    }
-  };
-
-  const loadCurrentTheme = async () => {
-    try {
-      const themeData = await getThemes();
-      if (themeData?.globalTheme) {
-        const current = themeData.globalTheme;
-        const matchingTheme = PRESET_THEMES.find(
-          theme =>
-            theme.id === current.id ||
-            (theme.background === current.background &&
-              theme.text === current.text &&
-              theme.link === current.link &&
-              (theme.backgroundType || 'color') === (current.backgroundType || 'color')),
-        );
-        if (matchingTheme) {
-          setCurrentTheme({
-            id: matchingTheme.id,
-            name: matchingTheme.name,
-            background: matchingTheme.background,
-            text: matchingTheme.text,
-            link: matchingTheme.link,
-            backgroundType: matchingTheme.backgroundType,
-            backgroundGradient: matchingTheme.backgroundGradient,
-          });
-        } else {
-          setCurrentTheme({
-            id: current.id || 'custom',
-            name: current.name || 'Custom',
-            background: current.background || '#000000',
-            text: current.text || '#ffffff',
-            link: current.link || '#228B22',
-            backgroundType: current.backgroundType,
-            backgroundGradient: current.backgroundGradient,
-          });
-        }
-      } else {
-        setCurrentTheme(null);
-      }
-    } catch (error) {
-      console.error('Error loading current theme:', error);
-      setCurrentTheme(null);
-    }
-  };
-
-  const handleClearTheme = async () => {
-    Alert.alert('Clear Theme', 'Are you sure you want to clear the current theme?', [
+  const handleClearTheme = () => {
+    Alert.alert('Turn off theme', 'Safari will show websites in their own colors.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Clear',
+        text: 'Turn Off',
         style: 'destructive',
         onPress: async () => {
           try {
-            const currentData = await getThemes();
-            await saveThemes({
-              ...currentData,
-              globalTheme: null,
-            });
+            const before = await getThemes();
+            await saveThemes({ ...before, globalTheme: null });
             setCurrentTheme(null);
-            Alert.alert('Theme Cleared', 'The current theme has been cleared.');
+            setSnackbar({ message: 'Theme turned off', undo: before });
           } catch (error) {
             console.error('Error clearing theme:', error);
             Alert.alert('Error', 'Failed to clear theme. Please try again.');
@@ -179,55 +156,164 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
     ]);
   };
 
-  const loadSiteThemes = async () => {
+  const handleQuickApply = async (theme: (typeof PRESET_THEMES)[number]) => {
+    if (currentTheme?.id === theme.id) return;
     try {
-      const themeData = await getThemes();
-      if (themeData?.siteThemes) {
-        setSiteThemes(themeData.siteThemes);
-      } else {
-        setSiteThemes({});
-      }
+      HapticService.light();
+      const before = await applyGlobalTheme(theme);
+      setSnackbar({ message: `${theme.name} applied`, undo: before });
+      load();
     } catch (error) {
-      console.error('Error loading site themes:', error);
-      setSiteThemes({});
+      console.error('Error applying theme:', error);
+      Alert.alert('Error', 'Failed to apply theme. Please try again.');
     }
   };
 
+  const handleUndo = async () => {
+    if (!snackbar?.undo) return;
+    try {
+      await saveThemes(snackbar.undo);
+      setSnackbar(null);
+      load();
+    } catch (error) {
+      console.error('Error undoing theme change:', error);
+    }
+  };
+
+  const favorites = PRESET_THEMES.filter(t => favoriteIds.includes(t.id));
+  const picks = favorites.length
+    ? favorites
+    : FEATURED_IDS.map(id => PRESET_THEMES.find(t => t.id === id)).filter(Boolean) as typeof PRESET_THEMES;
+  const cardWidth = Math.min(150, Math.round((width - 40 - 24) / 2.4));
+
   return (
     <View style={[styles.container, { backgroundColor }]}>
-      <View style={[styles.header, { borderBottomColor: borderColor }]}>
-        <Text style={[styles.headerTitle, { color: textColor }]}>Themes</Text>
-      </View>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top + 12 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={[styles.brand, { color: textColor }]}>Aura</Text>
+        <Text style={[styles.tagline, { color: mutedTextColor }]}>Your web. Your colors.</Text>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
         {showSafariSetupBanner && (
           <TouchableOpacity
-            style={[styles.warningBanner, { borderColor: '#FF9800', backgroundColor: sectionBgColor }]}
-            onPress={() =>
-              Alert.alert('Enable Safari Extension', getSafariExtensionEnableInstructions())
-            }
+            style={[styles.setupBanner, { backgroundColor: sectionBgColor, borderColor: '#E0A44B' }]}
+            onPress={() => Alert.alert('Turn on Aura in Safari', getSafariExtensionEnableInstructions())}
             accessibilityRole="button"
-            accessibilityLabel="Safari extension is not enabled. Tap for instructions."
+            accessibilityLabel="The Safari extension is not on yet. Tap for steps."
           >
-            <Ionicons name="warning-outline" size={22} color="#FF9800" />
-            <View style={styles.warningTextWrap}>
-              <Text style={[styles.warningTitle, { color: textColor }]}>
-                Finish Safari setup
-              </Text>
-              <Text style={[styles.warningBody, { color: textColor }]}>
-                Themes only apply once Aura is turned on under Settings → Safari → Extensions. Tap
-                for steps.
+            <Ionicons name="extension-puzzle-outline" size={22} color="#E0A44B" />
+            <View style={styles.setupTextWrap}>
+              <Text style={[styles.setupTitle, { color: textColor }]}>Finish Safari setup</Text>
+              <Text style={[styles.setupBody, { color: mutedTextColor }]}>
+                Themes apply once Aura is on in Settings → Safari → Extensions. Tap for steps.
               </Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={appThemeColor} />
+            <Ionicons name="chevron-forward" size={20} color={mutedTextColor} />
           </TouchableOpacity>
         )}
 
+        {/* The theme Safari shows now, as a page in its colors. */}
+        <View style={[styles.hero, { backgroundColor: sectionBgColor, borderColor }]}>
+          <Text style={[styles.eyebrow, { color: mutedTextColor }]}>IN SAFARI NOW</Text>
+          {currentTheme ? (
+            <>
+              <ThemePreview
+                background={currentTheme.background}
+                text={currentTheme.text}
+                link={currentTheme.link}
+                backgroundType={currentTheme.backgroundType}
+                backgroundGradient={currentTheme.backgroundGradient}
+              />
+              <View style={styles.heroNameRow}>
+                <Text style={[styles.heroName, { color: textColor }]} numberOfLines={1}>
+                  {currentTheme.name}
+                </Text>
+                <TouchableOpacity
+                  style={[styles.offButton, { borderColor }]}
+                  onPress={handleClearTheme}
+                  accessibilityRole="button"
+                  accessibilityLabel="Turn off the current theme"
+                >
+                  <Text style={[styles.offButtonText, { color: mutedTextColor }]}>Turn off</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          ) : (
+            <View style={[styles.emptyHero, { borderColor }]}>
+              <Ionicons name="color-palette-outline" size={30} color={appThemeColor} />
+              <Text style={[styles.emptyHeroTitle, { color: textColor }]}>No theme yet</Text>
+              <Text style={[styles.emptyHeroBody, { color: mutedTextColor }]}>
+                Pick a look below or browse the library. Safari shows sites in their own colors until then.
+              </Text>
+            </View>
+          )}
+          <TouchableOpacity
+            style={[styles.primaryButton, { backgroundColor: appThemeColor }]}
+            onPress={() => navigation.navigate('BrowseThemes')}
+            accessibilityRole="button"
+          >
+            <Ionicons name="albums-outline" size={18} color={onAccentColor} />
+            <Text style={[styles.primaryButtonText, { color: onAccentColor }]}>Browse all themes</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Favorites, or featured looks: one tap to apply. */}
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: textColor }]}>
+            {favorites.length ? 'Favorites' : 'Try a look'}
+          </Text>
+          {!favorites.length && (
+            <Text style={[styles.sectionHint, { color: mutedTextColor }]}>Tap to apply</Text>
+          )}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.cardsRow}
+          style={styles.cardsScroller}
+        >
+          {picks.map(theme => (
+            <ThemeCard
+              key={theme.id}
+              theme={theme}
+              width={cardWidth}
+              selected={currentTheme?.id === theme.id}
+              accentColor={appThemeColor}
+              onAccentColor={onAccentColor}
+              labelColor={textColor}
+              mutedLabelColor={mutedTextColor}
+              onPress={() => handleQuickApply(theme)}
+            />
+          ))}
+        </ScrollView>
+
+        <View style={styles.tiles}>
+          <TouchableOpacity
+            style={[styles.tile, { backgroundColor: sectionBgColor, borderColor }]}
+            onPress={() => navigation.navigate('CustomTheme')}
+            accessibilityRole="button"
+          >
+            <Ionicons name="add-circle-outline" size={24} color={appThemeColor} />
+            <Text style={[styles.tileTitle, { color: textColor }]}>Create a theme</Text>
+            <Text style={[styles.tileBody, { color: mutedTextColor }]}>Your own colors</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.tile, { backgroundColor: sectionBgColor, borderColor }]}
+            onPress={() => navigation.navigate('CustomThemesList')}
+            accessibilityRole="button"
+          >
+            <Ionicons name="folder-open-outline" size={24} color={appThemeColor} />
+            <Text style={[styles.tileTitle, { color: textColor }]}>Your themes</Text>
+            <Text style={[styles.tileBody, { color: mutedTextColor }]}>Saved and edited</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={[styles.settingRow, { backgroundColor: sectionBgColor, borderColor }]}>
           <View style={styles.settingContent}>
-            <Text style={[styles.settingLabel, { color: textColor }]}>Dark Mode</Text>
-            <Text style={[styles.settingDescription, { color: textColor }]}>
-              Use each website's own dark mode instead of your theme colors.
+            <Text style={[styles.settingLabel, { color: textColor }]}>Prefer sites' dark mode</Text>
+            <Text style={[styles.settingDescription, { color: mutedTextColor }]}>
+              Sites with their own dark mode show it instead of your theme.
             </Text>
           </View>
           <Switch
@@ -235,249 +321,116 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
             onValueChange={handleToggleDarkMode}
             trackColor={{ false: '#3e3e3e', true: appThemeColor }}
             thumbColor="#FFFFFF"
+            accessibilityLabel="Prefer sites' own dark mode"
           />
         </View>
-
-        {currentTheme ? (
-          <View style={[styles.themeCard, { borderColor }]}>
-            <ThemeColorDots theme={currentTheme} />
-            <View style={styles.themeTextContainer}>
-              <View style={styles.themeHeaderRow}>
-                <Text style={[styles.themeName, { color: textColor }]}>{currentTheme.name}</Text>
-                <View style={styles.badgeContainer}>
-                  <View style={[styles.currentBadge, { backgroundColor: appThemeColor }]}>
-                    <Text style={styles.currentBadgeText}>Current</Text>
-                  </View>
-                  <TouchableOpacity
-                    style={[styles.clearButton, { backgroundColor: borderColor }]}
-                    onPress={handleClearTheme}
-                    accessibilityLabel="Clear current theme"
-                  >
-                    <Ionicons name="close" size={14} color={textColor} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </View>
-        ) : (
-          <TouchableOpacity
-            style={[styles.themeCard, { borderColor }]}
-            onPress={() => navigation.navigate('BrowseThemes')}
-            accessibilityRole="button"
-            accessibilityLabel="No theme selected. Choose a theme."
-          >
-            <Text style={[styles.themeName, { color: textColor, opacity: 0.55, flex: 1 }]}>
-              No theme selected
-            </Text>
-            <Ionicons name="chevron-forward" size={20} color={appThemeColor} />
-          </TouchableOpacity>
-        )}
-
-        <TouchableOpacity
-          style={[styles.browseThemesButton, { backgroundColor: sectionBgColor, borderColor }]}
-          onPress={() => navigation.navigate('BrowseThemes')}
-        >
-          <Text style={[styles.browseThemesButtonText, { color: textColor }]}>Browse Themes</Text>
-          <Ionicons name="chevron-forward" size={20} color={appThemeColor} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.browseThemesButton, { backgroundColor: sectionBgColor, borderColor }]}
-          onPress={() => navigation.navigate('CustomThemesList')}
-        >
-          <Text style={[styles.browseThemesButtonText, { color: textColor }]}>Your Themes</Text>
-          <Ionicons name="folder" size={20} color={appThemeColor} />
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.browseThemesButton, { backgroundColor: sectionBgColor, borderColor }]}
-          onPress={() => navigation.navigate('CustomTheme')}
-        >
-          <Text style={[styles.browseThemesButtonText, { color: textColor }]}>Create Theme</Text>
-          <Ionicons name="add" size={20} color={appThemeColor} />
-        </TouchableOpacity>
-
-        <View style={styles.websiteSettingsSection}>
-          <Text style={[styles.sectionTitle, { color: textColor }]}>Website Settings</Text>
-          <Text style={[styles.sectionDescription, { color: textColor }]}>
-            Customize themes for specific websites.
-          </Text>
-
-          {Object.keys(siteThemes).length === 0 ? (
-            <View style={[styles.emptyState, { backgroundColor: sectionBgColor, borderColor }]}>
-              <Text style={[styles.emptyStateText, { color: textColor }]}>
-                No website-specific settings yet
-              </Text>
-              <Text style={[styles.emptyStateSubtext, { color: textColor }]}>
-                Add custom settings for individual websites.
-              </Text>
-            </View>
-          ) : (
-            Object.keys(siteThemes).map(hostname => (
-              <TouchableOpacity
-                key={hostname}
-                style={[styles.siteRow, { backgroundColor: sectionBgColor, borderColor }]}
-                onPress={() => navigation.navigate('WebsiteSettings', { hostname })}
-              >
-                <View style={styles.siteRowContent}>
-                  <ThemeColorDots
-                    theme={{
-                      background: siteThemes[hostname].background,
-                      text: siteThemes[hostname].text,
-                      link: siteThemes[hostname].link,
-                      backgroundType: siteThemes[hostname].backgroundType,
-                      backgroundGradient: siteThemes[hostname].backgroundGradient,
-                      name: hostname,
-                    }}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.siteName, { color: textColor }]}>{hostname}</Text>
-                    {siteThemes[hostname].enabled ? (
-                      <Text style={[styles.siteStatus, { color: '#4CAF50' }]}>Enabled</Text>
-                    ) : (
-                      <Text style={[styles.siteStatusDisabled, { color: '#FF4444' }]}>Disabled</Text>
-                    )}
-                  </View>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={appThemeColor} />
-              </TouchableOpacity>
-            ))
-          )}
-
-          <TouchableOpacity
-            style={[styles.addSiteButton, { backgroundColor: sectionBgColor, borderColor }]}
-            onPress={() => navigation.navigate('WebsiteSettings', { hostname: '' })}
-          >
-            <Text style={[styles.addSiteButtonText, { color: textColor }]}>Add Website</Text>
-            <Ionicons name="add" size={20} color={appThemeColor} />
-          </TouchableOpacity>
-        </View>
       </ScrollView>
+
+      <Snackbar
+        visible={!!snackbar}
+        message={snackbar?.message || ''}
+        onUndo={handleUndo}
+        onDismiss={() => setSnackbar(null)}
+      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-  },
-  headerTitle: { fontSize: 34, fontWeight: 'bold' },
-  content: { flex: 1 },
-  scrollContent: { padding: 20 },
-  warningBanner: {
+  scrollContent: { paddingHorizontal: 20, paddingBottom: 32 },
+  brand: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5 },
+  tagline: { fontSize: 16, marginTop: 2, marginBottom: 20 },
+  setupBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     marginBottom: 16,
     minHeight: 44,
   },
-  warningTextWrap: { flex: 1 },
-  warningTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
-  warningBody: { fontSize: 13, lineHeight: 18, opacity: 0.85 },
-  settingRow: {
+  setupTextWrap: { flex: 1 },
+  setupTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
+  setupBody: { fontSize: 13, lineHeight: 18 },
+  hero: {
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
+    marginBottom: 28,
+  },
+  eyebrow: { fontSize: 12, fontWeight: '700', letterSpacing: 1, marginBottom: 10 },
+  heroNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    marginTop: 14,
+    gap: 12,
+  },
+  heroName: { fontSize: 24, fontWeight: '700', flexShrink: 1 },
+  offButton: {
     borderWidth: 1,
-    marginBottom: 16,
-  },
-  settingContent: { flex: 1, marginRight: 12 },
-  settingLabel: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
-  settingDescription: { fontSize: 14, lineHeight: 18, opacity: 0.7 },
-  themeCard: {
-    borderRadius: 0,
-    paddingVertical: 10,
-    paddingHorizontal: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginBottom: 16,
-    borderWidth: 0,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    minHeight: 52,
-  },
-  themeTextContainer: { flex: 1, marginLeft: 8 },
-  themeHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  themeName: { fontSize: 17, fontWeight: '500', flexShrink: 1 },
-  badgeContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  currentBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
-  currentBadgeText: { fontSize: 10, fontWeight: '700', color: '#fff', textTransform: 'uppercase' },
-  clearButton: {
-    width: 28,
-    height: 28,
     borderRadius: 14,
-    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    minHeight: 32,
     justifyContent: 'center',
   },
-  browseThemesButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 12,
+  offButtonText: { fontSize: 13, fontWeight: '600' },
+  emptyHero: {
     borderWidth: 1,
-    minHeight: 44,
-  },
-  browseThemesButtonText: { fontSize: 16, fontWeight: '600' },
-  websiteSettingsSection: { marginTop: 24 },
-  sectionTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 8 },
-  sectionDescription: { fontSize: 14, marginBottom: 16, lineHeight: 20 },
-  emptyState: {
+    borderStyle: 'dashed',
+    borderRadius: 14,
     padding: 24,
     alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 12,
+    gap: 8,
   },
-  emptyStateText: { fontSize: 16, marginBottom: 8, fontWeight: '600' },
-  emptyStateSubtext: { fontSize: 14, textAlign: 'center', lineHeight: 20, opacity: 0.7 },
-  siteRow: {
+  emptyHeroTitle: { fontSize: 18, fontWeight: '700' },
+  emptyHeroBody: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  primaryButton: {
+    marginTop: 16,
+    borderRadius: 14,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    marginBottom: 8,
-    borderWidth: 1,
-    minHeight: 44,
+    justifyContent: 'center',
+    gap: 8,
   },
-  siteRowContent: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 8 },
-  siteName: { fontSize: 15, fontWeight: '600' },
-  siteStatus: { fontSize: 12, marginTop: 2 },
-  siteStatusDisabled: { fontSize: 12, marginTop: 2 },
-  addSiteButton: {
+  primaryButtonText: { fontSize: 16, fontWeight: '700' },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  sectionTitle: { fontSize: 20, fontWeight: '700' },
+  sectionHint: { fontSize: 13 },
+  cardsScroller: { marginHorizontal: -20, marginBottom: 24 },
+  cardsRow: { paddingHorizontal: 20, gap: 12 },
+  tiles: { flexDirection: 'row', gap: 12, marginBottom: 16 },
+  tile: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
+    gap: 6,
+    minHeight: 104,
+  },
+  tileTitle: { fontSize: 16, fontWeight: '700' },
+  tileBody: { fontSize: 13 },
+  settingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 14,
     paddingHorizontal: 16,
-    borderRadius: 12,
-    marginTop: 8,
-    borderWidth: 1,
-    minHeight: 44,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  addSiteButtonText: { fontSize: 16, fontWeight: '600' },
+  settingContent: { flex: 1, marginRight: 12 },
+  settingLabel: { fontSize: 16, fontWeight: '600', marginBottom: 4 },
+  settingDescription: { fontSize: 13, lineHeight: 18 },
 });
 
 export default SafariScreen;

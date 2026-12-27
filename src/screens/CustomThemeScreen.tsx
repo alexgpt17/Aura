@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   backButtonText: {
-    color: '#228B22',
+    color: '#7ACB98',
     fontSize: 16,
     fontWeight: '600',
   },

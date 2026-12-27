@@ -34,10 +34,10 @@ export function getSafariExtensionEnableInstructions(): string {
   return (
     'To apply themes in Safari:\n\n' +
     '1. Open the Settings app\n' +
-    '2. Scroll down and tap Safari\n' +
-    '3. Tap Extensions\n' +
-    '4. Find “Aura” and toggle it ON\n' +
-    '5. Allow access on All Websites\n\n' +
+    '2. Tap Apps, then Safari (on older iOS: Safari)\n' +
+    '3. Tap Extensions, then Aura\n' +
+    '4. Turn Aura on\n' +
+    '5. Allow it on All Websites\n\n' +
     'Then return here, pick a theme, and open any site in Safari.'
   );
 }

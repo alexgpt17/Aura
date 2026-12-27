@@ -8,5 +8,3 @@ export const SUPPORT_EMAIL = 'theauradevs@gmail.com';
 
 /** Safari theming extension bundle id (must match Xcode PRODUCT_BUNDLE_IDENTIFIER). */
 export const SAFARI_EXTENSION_BUNDLE_ID = 'com.alexmartens.aura.SafariExtension';
-
-export const CONTENT_BLOCKER_BUNDLE_ID = 'com.alexmartens.aura.ContentBlockerExtension';

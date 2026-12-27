@@ -8,7 +8,7 @@ jest.mock('react-native-shared-group-preferences', () => ({
 const { validateThemeData, getDefaultThemeData } = require('../src/storage.js');
 
 describe('validateThemeData / defaults', () => {
-  test('defaults include timeBasedRule, contentBlockerSettings, favorites', () => {
+  test('defaults include timeBasedRule and favorites, no content blocker', () => {
     const d = getDefaultThemeData();
     expect(d.timeBasedRule).toMatchObject({
       enabled: false,
@@ -16,15 +16,7 @@ describe('validateThemeData / defaults', () => {
       dayStartTime: '07:00',
       nightStartTime: '19:00',
     });
-    expect(d.contentBlockerSettings).toMatchObject({
-      enabled: true,
-      categories: expect.objectContaining({
-        ads: true,
-        trackers: true,
-        socialWidgets: false,
-        annoyances: true,
-      }),
-    });
+    expect(d.contentBlockerSettings).toBeUndefined();
     expect(Array.isArray(d.favoriteThemes)).toBe(true);
     expect(d.favoriteThemes).toEqual([]);
     expect(d.hasCompletedOnboarding).toBe(false);
@@ -38,7 +30,6 @@ describe('validateThemeData / defaults', () => {
       siteThemes: {},
       favoriteThemes: ['dark'],
       timeBasedRule: { enabled: false },
-      contentBlockerSettings: { enabled: true, categories: {} },
     })).toBe(true);
   });
 

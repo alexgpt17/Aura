@@ -9,12 +9,13 @@ import {
   Animated,
   TextInput,
   Modal,
+  useWindowDimensions,
 } from 'react-native';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import Snackbar from '../components/Snackbar';
 import ThemePreview from '../components/ThemePreview';
-import { ThemeListRow } from '../components/ThemeSwatch';
+import ThemeCard from '../components/ThemeCard';
 import { PRESET_THEME_DATA, THEME_SECTIONS as THEME_SECTION_DATA } from '../constants/presetThemes';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
@@ -65,7 +66,10 @@ export const PRESET_THEMES: Theme[] = (PRESET_THEME_DATA as Omit<Theme, 'preview
 export const BATTERY_EFFICIENT_THEME_IDS = ['black', 'dark', 'gray'];
 
 const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, route }) => {
-  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
+  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, mutedTextColor, onAccentColor } = useAppTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  // Two cards a row: the screen's 20 px gutters and a 12 px gap.
+  const cardWidth = Math.floor((windowWidth - 40 - 12) / 2);
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
   const [previewTheme, setPreviewTheme] = useState<Theme | null>(null);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
@@ -198,7 +202,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
         await saveThemes(newThemeData);
         setSelectedThemeId(null);
         await loadPreviewTheme();
-        setSnackbarMessage(`Theme cleared — Undo`);
+        setSnackbarMessage('Theme cleared');
         setSnackbarVisible(true);
         setLastAppliedTheme({ theme, data: currentData });
         return;
@@ -233,7 +237,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
             siteThemes: newSiteThemes,
           };
           await saveThemes(newThemeData);
-          setSnackbarMessage(`Theme cleared — Undo`);
+          setSnackbarMessage('Theme cleared');
           setSnackbarVisible(true);
           navigation.goBack();
           return;
@@ -251,7 +255,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
           siteThemes: newSiteThemes,
         };
         await saveThemes(newThemeData);
-        setSnackbarMessage(`Applied ${theme.name} — Undo`);
+        setSnackbarMessage(`Applied ${theme.name}`);
         setSnackbarVisible(true);
         navigation.goBack();
       } else {
@@ -265,7 +269,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
         await saveThemes(newThemeData);
         setSelectedThemeId(theme.id);
         setPreviewTheme(theme);
-        setSnackbarMessage(`Applied ${theme.name} — Undo`);
+        setSnackbarMessage(`Applied ${theme.name}`);
         setSnackbarVisible(true);
       }
     } catch (error) {
@@ -331,13 +335,15 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
   const renderThemeRow = (theme: Theme) => {
     const isSelected = selectedThemeId === theme.id;
     return (
-      <ThemeListRow
+      <ThemeCard
         key={theme.id}
         theme={theme}
+        width={cardWidth}
         selected={isSelected}
         accentColor={appThemeColor}
-        textColor={textColor}
-        surfaceColor={sectionBgColor}
+        onAccentColor={onAccentColor}
+        labelColor={textColor}
+        mutedLabelColor={mutedTextColor}
         favorite={favoriteThemes.includes(theme.id)}
         onToggleFavorite={() => toggleFavorite(theme.id)}
         onPress={() => {
@@ -348,12 +354,6 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
           handleQuickAction(theme, e);
           setLongPressPreview(theme);
           handlePreviewTheme(theme);
-        }}
-        onPressOut={() => {
-          if (longPressPreview?.id === theme.id) {
-            setLongPressPreview(null);
-            loadPreviewTheme();
-          }
         }}
       />
     );
@@ -415,7 +415,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
         {favoriteThemes.length > 0 && (
           <>
             <Text style={[styles.librarySectionHeader, { color: textColor }]}>FAVORITES</Text>
-            <View style={[styles.themesGroup, { backgroundColor: sectionBgColor }]}>
+            <View style={styles.themesGroup}>
               {PRESET_THEMES.filter(theme => favoriteThemes.includes(theme.id)).map(theme =>
                 renderThemeRow(theme),
               )}
@@ -430,7 +430,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
           return (
             <React.Fragment key={section.id}>
               <Text style={[styles.librarySectionHeader, { color: textColor }]}>{section.title}</Text>
-              <View style={[styles.themesGroup, { backgroundColor: sectionBgColor }]}>
+              <View style={styles.themesGroup}>
                 {themes.map(theme => renderThemeRow(theme))}
               </View>
             </React.Fragment>
@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   backButtonText: {
-    color: '#228B22',
+    color: '#7ACB98',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -615,14 +615,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    opacity: 0.45,
-    marginTop: 20,
-    marginBottom: 8,
+    opacity: 0.55,
+    marginTop: 24,
+    marginBottom: 12,
     paddingHorizontal: 4,
   },
   themesGroup: {
-    borderRadius: 12,
-    overflow: 'hidden',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 18,
     marginBottom: 4,
   },
   themesList: {

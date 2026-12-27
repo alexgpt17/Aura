@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   aboutLink: {
-    color: '#228B22',
+    color: '#7ACB98',
     textDecorationLine: 'underline',
     marginTop: 8,
   },

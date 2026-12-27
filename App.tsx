@@ -8,12 +8,12 @@ import { AppThemeProvider, useAppTheme } from './src/contexts/AppThemeContext';
 import { hasCompletedOnboarding, setOnboardingCompleted } from './src/storage';
 import SafariScreen from './src/screens/SafariScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import SitesScreen from './src/screens/SitesScreen';
 import BrowseThemesScreen from './src/screens/BrowseThemesScreen';
 import CustomThemeScreen from './src/screens/CustomThemeScreen';
 import CustomThemesListScreen from './src/screens/CustomThemesListScreen';
 import WebsiteSettingsScreen from './src/screens/WebsiteSettingsScreen';
 import ThemeSelectionScreen from './src/screens/ThemeSelectionScreen';
-import ContentBlockerScreen from './src/screens/ContentBlockerScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 import FocusModeScreen from './src/screens/FocusModeScreen';
@@ -26,7 +26,7 @@ const Tab = createBottomTabNavigator();
 // Main tab navigator
 const MainTabs = () => {
   const insets = useSafeAreaInsets();
-  const { appThemeColor, backgroundColor, borderColor, textColor } = useAppTheme();
+  const { appThemeColor, backgroundColor, borderColor, mutedTextColor } = useAppTheme();
   
   return (
     <Tab.Navigator
@@ -41,7 +41,7 @@ const MainTabs = () => {
           height: 60 + Math.max(insets.bottom - 8, 0),
         },
         tabBarActiveTintColor: appThemeColor,
-        tabBarInactiveTintColor: textColor === '#FFFFFF' ? '#888888' : '#666666',
+        tabBarInactiveTintColor: mutedTextColor,
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: '600',
@@ -53,15 +53,15 @@ const MainTabs = () => {
         component={SafariScreen}
         options={{
           tabBarLabel: 'Themes',
-          tabBarIcon: ({ color }) => <Ionicons name="brush-outline" size={20} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="color-palette-outline" size={22} color={color} />,
         }}
       />
       <Tab.Screen
-        name="ShieldTab"
-        component={ContentBlockerScreen}
+        name="SitesTab"
+        component={SitesScreen}
         options={{
-          tabBarLabel: 'Protection',
-          tabBarIcon: ({ color }) => <Ionicons name="shield-outline" size={20} color={color} />,
+          tabBarLabel: 'Sites',
+          tabBarIcon: ({ color }) => <Ionicons name="globe-outline" size={22} color={color} />,
         }}
       />
       <Tab.Screen
@@ -69,7 +69,7 @@ const MainTabs = () => {
         component={SettingsScreen}
         options={{
           tabBarLabel: 'Settings',
-          tabBarIcon: ({ color }) => <Ionicons name="settings-outline" size={20} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="settings-outline" size={22} color={color} />,
         }}
       />
     </Tab.Navigator>
@@ -98,8 +98,10 @@ const App = () => {
 
   const checkOnboardingStatus = async () => {
     try {
+      // Debug builds show onboarding on every launch, for testing it; a
+      // Release (TestFlight, App Store) build shows it once.
       const completed = await hasCompletedOnboarding();
-      setShowOnboarding(!completed);
+      setShowOnboarding(__DEV__ || !completed);
     } catch (e) {
       console.error('Error checking onboarding status:', e);
       // Show onboarding on error to be safe
@@ -130,8 +132,8 @@ const App = () => {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#228B22" />
+      <View style={{ flex: 1, backgroundColor: '#101912', justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color="#7ACB98" />
       </View>
     );
   }

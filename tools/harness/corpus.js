@@ -483,8 +483,11 @@ const GENERIC = {
 
 // ---- the content blocker, emulated ----------------------------------------
 
+// Session 26: the content blocker is gone from the app; with no lists the
+// emulation blocks and hides nothing (older engines' lists live in git).
 function blockerRules() {
     const dir = path.join(REPO, 'ios/ContentBlockerExtension');
+    if (!fs.existsSync(dir)) return { block: [], hide: [] };
     const block = [];
     const hide = [];
     for (const f of ['ads', 'trackers', 'annoyances']) {

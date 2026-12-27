@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   presetColorSelected: {
-    borderColor: '#228B22',
+    borderColor: '#7ACB98',
     borderWidth: 3,
   },
   buttonRow: {
@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   },
   confirmButton: {
     flex: 1,
-    backgroundColor: '#228B22',
+    backgroundColor: '#7ACB98',
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',

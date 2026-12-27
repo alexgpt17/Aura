@@ -39,7 +39,7 @@ interface WebsiteTheme {
 }
 
 const WebsiteSettingsScreen: React.FC<WebsiteSettingsScreenProps> = ({ navigation, route }) => {
-  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, appThemeMode } = useAppTheme();
+  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, appThemeMode, onAccentColor } = useAppTheme();
   const initialHostname = route.params?.hostname || '';
   const [hostname, setHostname] = useState(initialHostname);
   const [websiteTheme, setWebsiteTheme] = useState<WebsiteTheme | null>(null);
@@ -375,7 +375,7 @@ const WebsiteSettingsScreen: React.FC<WebsiteSettingsScreenProps> = ({ navigatio
 
         {isNew && (
           <TouchableOpacity style={[styles.saveButton, { backgroundColor: appThemeColor, borderColor: appThemeColor }]} onPress={handleSave}>
-            <Text style={[styles.saveButtonText, { color: '#FFFFFF' }]}>Save</Text>
+            <Text style={[styles.saveButtonText, { color: onAccentColor }]}>Save</Text>
           </TouchableOpacity>
         )}
 
@@ -406,7 +406,7 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   backButtonText: {
-    color: '#228B22',
+    color: '#7ACB98',
     fontSize: 16,
     fontWeight: '600',
   },

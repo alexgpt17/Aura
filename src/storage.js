@@ -43,15 +43,6 @@ export const getDefaultThemeData = () => {
       locationLat: null, // Latitude for sunset/sunrise calculation
       locationLon: null, // Longitude for sunset/sunrise calculation
     },
-    contentBlockerSettings: {
-      enabled: true,
-      categories: {
-        ads: true,
-        trackers: true,
-        socialWidgets: false,
-        annoyances: true,
-      }
-    },
     favoriteThemes: [], // Array of theme IDs (preset or custom)
     hasCompletedOnboarding: false, // Track if user has completed onboarding
     hasCompletedSafariSetup: false, // True after Safari extension has run once

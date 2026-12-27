@@ -11,18 +11,25 @@ interface AppThemeContextType {
   textColor: string;
   sectionBgColor: string;
   borderColor: string;
+  /** Secondary text on the app's background. */
+  mutedTextColor: string;
+  /** Text and icons on an accent fill (the mint is light: dark ink). */
+  onAccentColor: string;
 }
 
 const AppThemeContext = createContext<AppThemeContextType | undefined>(undefined);
 
-const DEFAULT_APP_THEME_COLOR = '#228B22'; // Forest green
+// The app icon's palette (Dec 26): mint on a deep green-black.
+const DEFAULT_APP_THEME_COLOR = '#7ACB98';
 const DEFAULT_APP_THEME_MODE: 'dark' | 'light' = 'dark';
 
 const DARK_THEME = {
-  backgroundColor: '#000000',
+  backgroundColor: '#101912',
   textColor: '#FFFFFF',
-  sectionBgColor: '#1a1a1a',
-  borderColor: '#2a2a2a',
+  sectionBgColor: '#18241B',
+  borderColor: '#253629',
+  mutedTextColor: '#9DB3A4',
+  onAccentColor: '#0C1A11',
 };
 
 export const AppThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -39,6 +46,8 @@ export const AppThemeProvider: React.FC<{ children: ReactNode }> = ({ children }
         textColor: themeColors.textColor,
         sectionBgColor: themeColors.sectionBgColor,
         borderColor: themeColors.borderColor,
+        mutedTextColor: themeColors.mutedTextColor,
+        onAccentColor: themeColors.onAccentColor,
       }}
     >
       {children}
