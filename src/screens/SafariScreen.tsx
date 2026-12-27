@@ -206,7 +206,7 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
             <View style={styles.setupTextWrap}>
               <Text style={[styles.setupTitle, { color: textColor }]}>Finish Safari setup</Text>
               <Text style={[styles.setupBody, { color: mutedTextColor }]}>
-                Themes apply once Aura is on in Settings → Safari → Extensions. Tap for steps.
+                Themes apply once Aura is on in Settings → Apps → Safari → Extensions. Tap for steps.
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={mutedTextColor} />

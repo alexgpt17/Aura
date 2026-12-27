@@ -54,6 +54,10 @@ const FOCUS_MODES: { key: keyof FocusModeMapping; label: string; icon: string; d
   },
 ];
 
+// The Focus filter extension isn't embedded in the app yet (S27), so the
+// Focus rule stays hidden; the time-based rule works without it.
+const FOCUS_FILTER_SHIPPED = false;
+
 const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
   const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
   const [focusModeEnabled, setFocusModeEnabled] = useState(false);
@@ -280,10 +284,13 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
         <View style={{ marginBottom: 24 }}>
           <Text style={[styles.rulesHeaderTitle, { color: textColor }]}>Automation Rules</Text>
           <Text style={[styles.rulesHeaderDescription, { color: subtitleColor }]}>
-            Map Safari themes to iOS Focus modes (configured in iOS Settings) and schedule day/night themes by time
+            {FOCUS_FILTER_SHIPPED
+              ? 'Map Safari themes to iOS Focus modes (configured in iOS Settings) and schedule day/night themes by time'
+              : 'Switch Safari themes by time of day, or at sunset and sunrise'}
           </Text>
 
           {/* Focus Rule Dropdown */}
+          {FOCUS_FILTER_SHIPPED && (
           <View style={[styles.ruleDropdownContainer, { borderColor }]}>
             <TouchableOpacity
               style={[styles.ruleHeader, { backgroundColor: sectionBgColor, borderColor }]}
@@ -454,6 +461,7 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
               </View>
             )}
           </View>
+          )}
 
           {/* Time-based Rule Dropdown */}
           <View style={[styles.ruleDropdownContainer, { borderColor, marginTop: 12 }]}>

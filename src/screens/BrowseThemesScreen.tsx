@@ -67,7 +67,7 @@ export const BATTERY_EFFICIENT_THEME_IDS = ['true-black', 'high-contrast-dark', 
 const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, route }) => {
   const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
-  const [previewTheme, setPreviewTheme] = useState<Theme | null>(null);
+  const [previewTheme, setPreviewTheme] = useState<Omit<Theme, 'category'> | null>(null);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
   const [lastAppliedTheme, setLastAppliedTheme] = useState<{ theme: Theme; data: any } | null>(null);

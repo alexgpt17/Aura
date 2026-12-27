@@ -12,6 +12,15 @@ class ContentBlockerManager: NSObject {
   @objc static func requiresMainQueueSetup() -> Bool {
     return false
   }
+
+  /// The app's version and build number from its bundle, for Settings → About.
+  @objc func constantsToExport() -> [AnyHashable: Any]! {
+    let info = Bundle.main.infoDictionary ?? [:]
+    return [
+      "appVersion": info["CFBundleShortVersionString"] as? String ?? "",
+      "buildNumber": info["CFBundleVersion"] as? String ?? ""
+    ]
+  }
   
   /// Reports whether the Safari Web Extension has run recently.
   ///

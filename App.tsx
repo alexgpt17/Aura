@@ -76,6 +76,9 @@ const MainTabs = () => {
   );
 };
 
+// Settings → "Show welcome again".
+const OnboardingReplay = ({ navigation }: any) => <OnboardingScreen onComplete={() => navigation.goBack()} />;
+
 const App = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -156,6 +159,7 @@ const App = () => {
             <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
             <Stack.Screen name="FocusMode" component={FocusModeScreen} />
             <Stack.Screen name="FocusModeThemeSelection" component={FocusModeThemeSelectionScreen} />
+            <Stack.Screen name="Onboarding" component={OnboardingReplay} options={{ presentation: 'fullScreenModal' }} />
           </Stack.Navigator>
         </NavigationContainer>
       </SafeAreaProvider>

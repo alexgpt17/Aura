@@ -391,6 +391,7 @@
 				0BEB588B2E7DFC6600B7D7B1 /* Frameworks */,
 				0BEB588C2E7DFC6600B7D7B1 /* Resources */,
 				0BAA50012F5F000100FFFFFF /* Stub auraDebug.js (Release) */,
+				54B12EED3954909B5F029C5A /* Minify content scripts (Release) */,
 			);
 			buildRules = (
 			);
@@ -582,6 +583,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-TintApp/Pods-TintApp-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		54B12EED3954909B5F029C5A /* Minify content scripts (Release) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Minify content scripts (Release)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n# Release builds ship the content scripts without comments and whitespace\n# (names kept, nothing rewritten): Safari compiles them before every page.\nif [ \"${CONFIGURATION}\" != \"Release\" ]; then exit 0; fi\n. \"${SRCROOT}/.xcode.env\"\nif [ -f \"${SRCROOT}/.xcode.env.local\" ]; then . \"${SRCROOT}/.xcode.env.local\"; fi\nDIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\"${NODE_BINARY}\" \"${SRCROOT}/../tools/minify-extension.js\" \"${DIR}/content.js\" \"${DIR}/themeHeuristics.js\"\n";
 			showEnvVarsInLog = 0;
 		};
 		57CE87294BA909C3657CB71C /* [CP] Check Pods Manifest.lock */ = {

@@ -20,21 +20,21 @@ const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({ navigation })
         <View style={styles.backPlaceholder} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.meta, { color: textColor }]}>Last updated: December 26, 2026</Text>
+        <Text style={[styles.meta, { color: textColor }]}>Last updated: December 27, 2026</Text>
         <Text style={[styles.paragraph, { color: textColor }]}>
           Aura does not collect, sell, or transmit personal data to any remote server. Theme preferences and related settings stay on your device and in the shared App Group used by Aura’s Safari extension.
         </Text>
         <Text style={[styles.heading, { color: textColor }]}>Data on your device</Text>
         <Text style={[styles.paragraph, { color: textColor }]}>
-          Aura may store theme colours, custom themes, favourites, per-website overrides and Focus and schedule settings locally. Aura has no backend and does not upload this data.
+          Aura may store theme colours, custom themes, favourites, per-website overrides and schedule settings locally. Aura has no backend and does not upload this data.
         </Text>
-        <Text style={[styles.heading, { color: textColor }]}>Safari extensions</Text>
+        <Text style={[styles.heading, { color: textColor }]}>Safari extension</Text>
         <Text style={[styles.paragraph, { color: textColor }]}>
-          The Safari Web Extension applies your themes on webpages on-device. Page contents are not sent off-device.
+          The Safari Web Extension applies your themes on webpages on-device. Page contents are not sent off-device. Aura has no content blocker and does not block anything on the pages you visit.
         </Text>
         <Text style={[styles.heading, { color: textColor }]}>Permissions</Text>
         <Text style={[styles.paragraph, { color: textColor }]}>
-          You enable Safari Extensions in Settings → Safari → Extensions. Aura does not access your location (sunset times use coordinates you type in), and uses no tracking, advertising identifiers or analytics SDKs.
+          You turn on Safari extensions in Settings → Apps → Safari → Extensions. Aura does not access your location (sunset times use coordinates you type in), and uses no tracking, advertising identifiers or analytics SDKs.
         </Text>
         <TouchableOpacity
           style={[styles.linkRow, { backgroundColor: sectionBgColor, borderColor }]}
