@@ -624,6 +624,13 @@ const SITES = [
             { check: { label: 'which', js: 'window.__si.which()' } },
             { shot: 'states', contrast: true }],
     },
+    // Session 26 (FL-1): content the parser adds mid-load, a fixed white
+    // backdrop and a light band. A flash.js fixture: streamed at its
+    // <!--aura-chunk--> marks, frame-counted from pixels (interim cells).
+    { id: 'fixture-flash-parse', rows: ['FL-1'], fixture: true, origin: 'https://github.com' },
+    // Session 26 (FL-2): a first visit's theme landing on a painted page
+    // whose colors have transitions (flash.js, --storage-ms 300).
+    { id: 'fixture-flash-transition', rows: ['FL-2'], fixture: true },
 ];
 
 // Session 8c: every saved snapshot (snapshot.js) is a site, served offline

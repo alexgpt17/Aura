@@ -3622,6 +3622,39 @@ describe('Session 24b (G-12, G-13, UCD-1)', () => {
     expect(src).toMatch(/if \(lift\) decision = \{ mode: 'remap', bg: lift\.bg, shadow: shadowed \? null : lift\.shadow \};/);
   });
 
+  test('content.js: what the parser adds near the screen is decided in the frame, not at parse end (FL-1)', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    // the observer collects the parser's records while loading
+    expect(src).toMatch(/if \(fullPassCollected && currentTheme && document\.readyState === 'loading'\) queueParseRecords\(mutationsList\);/);
+    // the fast paths are held while parsing, except in the parse frame
+    expect(src).toMatch(/function parseHeld\(\) \{ return document\.readyState === 'loading' && !parseFrameDeciding; \}/);
+    expect((src.match(/\|\| parseHeld\(\) \|\|/g) || []).length).toBe(5);
+    // on or near the screen only; an unread backlog carries over
+    expect(src).toMatch(/if \(r\.bottom >= 0 && r\.top <= maxY && \(\(r\.width >= vp\.vw \* 0\.5 && r\.height >= 16\) \|\| r\.width \* r\.height >= minArea\)\) near\.push\(/);
+    expect(src).toMatch(/parseRecords = recs\.slice\(i\)\.concat\(parseRecords\);/);
+    // slow loads only, a bounded budget per document, a bounded frame
+    expect(src).toMatch(/if \(parseFrameSpent >= PARSE_FRAME_BUDGET_MS \|\| performance\.now\(\) - fullPassCollectedAt < PARSE_FRAME_AFTER_MS\) return;/);
+    expect(src).toMatch(/const PARSE_FRAME_BUDGET_MS = 300;/);
+    expect(src).toMatch(/if \(near\.length >= PARSE_FRAME_MAX_NEAR\) \{ i\+\+; break; \}/);
+    // in the parse frame, text only inside a surface the frame turned dark
+    expect(src).toMatch(/if \(lit2\.length\) fastContrast\(els\.filter\(e => lit2\.some\(c => c === e \|\| c\.contains\(e\)\)\)\);/);
+    // the screen's buttons are decided (not abandoned past 24), a see-through screen-covering one keeps the scrim rule
+    expect(src).toMatch(/const PARSE_BUTTON_MAX = 80;/);
+    expect(src).toMatch(/if \(parseFloat\(cs\.opacity\) < 0\.95 \|\| \(fill && fill\.a != null && fill\.a < 0\.95\)\) buttons\.splice\(i, 1\);/);
+  });
+
+  test('content.js: a theme landing on a painted page and a probe read land at once, not through the site\'s transitions (FL-2)', () => {
+    const fs = require('fs');
+    const src = fs.readFileSync(path.join(__dirname, '../ios/TintExtension Extension/Resources/content.js'), 'utf8');
+    expect(src).toMatch(/if \(document\.body && document\.body\.firstElementChild\) snapDocumentTransitions\(\);\n\s+\(document\.head \|\| document\.documentElement\)\.appendChild\(styleEl\);/);
+    // zero duration, never `transition: none` (AM-6), and the rule is deleted through CSSOM
+    expect(src).toMatch(/const SNAP_RULE = '\*, \*::before, \*::after \{ transition-duration: 0s !important; transition-delay: 0s !important; \}';/);
+    expect(src).toMatch(/while \(s && s\.sheet && s\.sheet\.cssRules\.length\) s\.sheet\.deleteRule\(0\);/);
+    // after a probe, one read with the mark still on
+    expect(src).toMatch(/try \{ void getComputedStyle\(els\[todo\[t\]\]\)\.backgroundColor; \} catch \(e\) \{\}\n\s+\}\n\s+if \(!notransRaf\) notransRaf = requestAnimationFrame\(clearNotrans\);\n\s+return out;/);
+  });
+
   test('a thin progress line is meaning-sized; a bar with content is not', () => {
     expect(H.isMeaningSizedRect(393, 10, 393)).toBe(true);
     expect(H.isMeaningSizedRect(393, 43, 393)).toBe(false);

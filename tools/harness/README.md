@@ -209,3 +209,17 @@ Note: Chromium runs init scripts before `<html>` exists; Safari runs document_st
 - **`presets.js`:** every preset in `src/constants/presetThemes.js` (or `--ids`) on five live pages, dark and light schemes: small screenshots, text and control contrast, see-through layers; `sheet.html` shows them side by side.
 - **`sidebyside.js`:** Google's sign-in page in its native dark and light themes next to Wikipedia, a news site and a shop under Dark Mode and Light Mode (Google Search answers automated browsers with a captcha).
 - **Theme tokens:** a harness theme may carry `visited` and `muted` (optional, as the app's presets do).
+
+## Flashes, speed and fixture A/B (Session 26)
+- **`flash.js`** counts color flashes from pixels. Every frame the compositor paints is captured from the navigation on (CDP screencast) and cut into 32 px cells; each cell's color is the mode of its pixels, and its history a list of segments (a new one past ΔE 8). Per page and navigation: interim cells and frames (a color between a cell's first and last), flip-backs, unthemed first frames, time to the final colors, and the cells that are interim only with Aura (same round, theming off), each with its sequence.
+  ```
+  node flash.js --sites cnn,snapshot-google-phone-dark --engines off,s25=<Resources dir>,new
+                [--themes dark,light,purple] [--scheme dark] [--net fast3g|slow3g|none] [--cpu 4]
+                [--navs load,reload,nav,back] [--rounds 2] [--secs 20]
+                [--chunks 4 --gap 1500] [--storage-ms 300] [--watch <selector>] [--keep-frames]
+  node flash.js --table out/<dir>
+  node flash.js --cells out/<dir>:<site>:<nav>:<engine>:<theme>[:<round>]
+  ```
+  Snapshots and fixtures are streamed from a local HTTPS server (self-signed, `out/.stream-cert`) in `--chunks` parts `--gap` ms apart, through `route.continue({ url })`, so the page keeps its real origin; a fixture can mark its own cuts with `<!--aura-chunk-->`. Live loads vary a lot from load to load (consent dialogs, ads, carousels): use streamed snapshots for A/B and two or more rounds. Fixtures: `fixture-flash-parse` (FL-1), `fixture-flash-transition` (FL-2, with `--storage-ms 300`).
+- **`speed.js`**: S22's speed method. Interleaved rounds, 4x CPU, iPhone 15 Pro: Aura ms to load + 5 s, longest Aura task, FCP, longest frame gap, full passes (rooted at `<html>`). `node speed.js --sites nfl,cnn --engines off,s24b=<dir>,new --rounds 3`; `--table out/<dir>`.
+- **`abcheck.js`**: two run.js outputs side by side on the quality gates (fixture checks, layout Δ, low-contrast text, controls, icons, slabs): `node abcheck.js out/A out/B`.

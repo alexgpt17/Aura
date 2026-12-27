@@ -1991,6 +1991,16 @@
             const el = liftedTokens[l];
             if (el) drawerSheetMarks.get(el).forEach(([name]) => el.style.setProperty(name, 'var(--aura-overlay)'));
         }
+        // FL-2 (Session 26): the read above left the site's own paint as
+        // the element's last computed style; the frame's recalc, with the
+        // mark gone, then animated from it through the site's transition
+        // (a header jumped back to its #f4f4f4 and faded to the theme on a
+        // first visit). One read with the mark still on, after the probe
+        // and Aura's own paint are back, lands that paint at once (only
+        // the probed elements are dirty).
+        for (let t = 0; t < todo.length; t++) {
+            try { void getComputedStyle(els[todo[t]]).backgroundColor; } catch (e) {}
+        }
         if (!notransRaf) notransRaf = requestAnimationFrame(clearNotrans);
         return out;
     }
@@ -5284,10 +5294,15 @@
     const ADDED_CONTRAST_SYNC_MS = 12;
     const ADDED_CONTRAST_NEAR_VH = 1.5;
     let fullPassCollected = false;
+    let fullPassCollectedAt = 0;
+    // Session 26 (FL-1): while parsing, the fast paths run only in the
+    // parse frame (runParseFrame), on what the parser added near the screen.
+    let parseFrameDeciding = false;
+    function parseHeld() { return document.readyState === 'loading' && !parseFrameDeciding; }
     let addedQueue = [];
     let addedContrastTimer = 0;
     function contrastAddedNodes(records) {
-        if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || !H.effectiveBackground || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
+        if (!fullPassCollected || parseHeld() || !currentTheme || !H || !H.effectiveBackground || isUserTyping() || isActiveSplitTheme(currentTheme)) return;
         const els = H.collectAddedElements
             ? H.collectAddedElements(records, node => !node.isConnected || isOwnNode(node), ADDED_CONTRAST_MAX)
             : null;
@@ -5303,8 +5318,17 @@
             // text decided again after.
             if (!els.length) return;
             void els[0].getBoundingClientRect();
+            // FL-1 parse frame: only the text inside a surface this frame
+            // turned dark (it would stand dark on dark); text on the theme
+            // background waits for the parse-end pass, as before. Deciding
+            // all of it each frame of a long parse cost Google's page
+            // ~0.5 s more at 4x, and the pass decides it again.
+            const preLit = parseFrameDeciding ? new Set(els.filter(e => brightModified.has(e))) : null;
             const lit = brightAdded(els, performance.now() + ADDED_CONTRAST_SYNC_MS / 2);
-            fastContrast(els);
+            if (preLit) {
+                const lit2 = els.filter(e => brightModified.has(e) && !preLit.has(e));
+                if (lit2.length) fastContrast(els.filter(e => lit2.some(c => c === e || c.contains(e))));
+            } else fastContrast(els);
             if (lit < els.length) queueAddedContrast(els.slice(lit), els.filter(hasOwnText), []);
             return;
         }
@@ -5679,9 +5703,15 @@
     // the added-text path; a bounded count, so a feed of cards with a
     // button each still waits for the pass.
     const FAST_BUTTON_MAX = 24;
+    // In the parse frame (FL-1) the batch is what the parser added on or
+    // near the screen, not a feed: Best Buy's result cards (large white
+    // <button>s) came 30 to a frame and all waited for the pass (~3 s
+    // white at 4x). There the first PARSE_BUTTON_MAX in document order
+    // (the top of the screen first) are decided and the rest wait.
+    const PARSE_BUTTON_MAX = 80;
     const BUTTON_STATE_ATTRS = { class: 1, 'data-state': 1, 'aria-pressed': 1, 'aria-checked': 1, 'aria-selected': 1, 'aria-current': 1, 'aria-expanded': 1 };
     function settleAddedButtons(records) {
-        if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping()) return;
+        if (!fullPassCollected || parseHeld() || !currentTheme || !H || isUserTyping()) return;
         const buttons = [];
         for (let r = 0; r < records.length; r++) {
             const rec = records[r];
@@ -5700,14 +5730,37 @@
             for (let n = 0; n < rec.addedNodes.length; n++) {
                 const node = rec.addedNodes[n];
                 if (node.nodeType !== 1 || !node.isConnected || isOwnNode(node)) continue;
-                if (isButtonLikeElement(node)) buttons.push(node);
+                if (parseFrameDeciding && buttons.length >= PARSE_BUTTON_MAX) break;
+                if (isButtonLikeElement(node) && buttons.indexOf(node) < 0) buttons.push(node);
                 let inner;
                 try { inner = node.querySelectorAll(NESTED_BUTTON_SELECTOR); } catch (e) { continue; }
+                if (parseFrameDeciding) {
+                    for (let k = 0; k < inner.length && buttons.length < PARSE_BUTTON_MAX; k++) if (buttons.indexOf(inner[k]) < 0) buttons.push(inner[k]);
+                    if (buttons.length >= PARSE_BUTTON_MAX) break;
+                    continue;
+                }
                 if (buttons.length + inner.length > FAST_BUTTON_MAX) return;
                 for (let k = 0; k < inner.length; k++) buttons.push(inner[k]);
             }
         }
         if (!buttons.length) return;
+        // A see-through button that covers the screen is a scrim (ChatGPT's
+        // menu backdrop, 35 % opacity), not a control face: in the parse
+        // frame it keeps the scrim rule's paint. Painted as a face first,
+        // it showed a gray (#373737 on screen) for 200-300 ms before the
+        // pass's. An opaque one (GitHub's white backdrop) is decided here.
+        if (parseFrameDeciding) {
+            const vp = passViewport();
+            const big = vp.vw * vp.vh * 0.4;
+            for (let i = buttons.length - 1; i >= 0; i--) {
+                let r, cs;
+                try { r = buttons[i].getBoundingClientRect(); cs = getComputedStyle(buttons[i]); } catch (e) { continue; }
+                if (r.width * r.height < big) continue;
+                const fill = H.parseCssRgb ? H.parseCssRgb(cs.backgroundColor) : null;
+                if (parseFloat(cs.opacity) < 0.95 || (fill && fill.a != null && fill.a < 0.95)) buttons.splice(i, 1);
+            }
+            if (!buttons.length) return;
+        }
         settleButtons(buttons);
         discardOwnMutationRecords();
     }
@@ -5723,7 +5776,7 @@
     const FAST_REVEAL_ATTRS = { class: 1, hidden: 1, open: 1, 'data-state': 1, 'aria-hidden': 1, 'aria-expanded': 1 };
     const FAST_REVEAL_MAX_ROOTS = 8;
     function settleRevealedLayers(records) {
-        if (!layerRoots.size || !fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
+        if (!layerRoots.size || !fullPassCollected || parseHeld() || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
         const roots = new Set();
         const seen = new Set();
         for (let i = 0; i < records.length && roots.size < FAST_REVEAL_MAX_ROOTS; i++) {
@@ -5831,7 +5884,7 @@
     // dialog renders into its component before the first full pass on a
     // heavy page is collected, and stayed see-through until it was).
     function settleRevealedFixedLayers(records, early) {
-        if ((!fullPassCollected && !early) || document.readyState === 'loading' || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
+        if ((!fullPassCollected && !early) || parseHeld() || !currentTheme || !H || isUserTyping() || isChromeRepaintDisabledForHost()) return;
         for (let r = 0; r < records.length && fixedRevealStarts.length < FAST_FIXED_STARTS_MAX; r++) {
             const rec = records[r];
             if (rec.type === 'attributes') {
@@ -5976,7 +6029,7 @@
     const FAST_SURFACE_MAX = 160;
     const FAST_SURFACE_ATTRS = { class: 1, hidden: 1 };
     function settleAddedSurfaces(records) {
-        if (!fullPassCollected || document.readyState === 'loading' || !currentTheme || !H || isUserTyping()) return;
+        if (!fullPassCollected || parseHeld() || !currentTheme || !H || isUserTyping()) return;
         const els = [];
         const seen = new Set();
         const take = el => {
@@ -11447,6 +11500,104 @@
             else runFastPaths([].concat.apply([], groups));
         } finally { inHeavyFrame = false; heavyFrameIdle = false; }
     }
+    // Session 26 (FL-1): what the parser adds while the document is still
+    // loading was left to the parse-end pass (every fast path is off while
+    // parsing, Session 8c: run per parser batch, they forced a style
+    // recalc and layout of the growing page each time). On a slow network
+    // that is seconds of the site's colors: GitHub's open menu backdrop
+    // (a fixed full-screen white button, parsed at 5.3 s) stayed white
+    // until 13.7 s at 4x CPU, CNN's light bands ~24 s, where theming off
+    // shows one color throughout. The parser's records are now collected
+    // and decided once per frame, in the animation frame before it paints
+    // (the reads are that frame's own recalc and layout), only the nodes
+    // on or near the screen, within PARSE_FRAME_MS of rect reads; the rest
+    // stays the parse-end pass's. The first rect read pays the frame's
+    // layout; the budget counts from after it, and records left unread
+    // carry over to the next frame (the backlog clears while the parser
+    // waits on the network).
+    const PARSE_FRAME_NEAR_VH = 1.5;
+    const PARSE_FRAME_MS = 6;
+    const PARSE_FRAME_MAX = 4000;
+    const PARSE_FRAME_MIN_AREA = 0.05;
+    // Regions per frame (the rest carries over): one frame deciding a
+    // whole parsed chunk's regions ran 645 ms at 4x on NFL.
+    const PARSE_FRAME_MAX_NEAR = 60;
+    // Each parse frame's decisions are made again by the parse-end pass,
+    // so they cost twice: on NFL's heavy page parsed at 4x CPU every frame
+    // had new regions (+30-45 % Aura time). A document's parse frames get
+    // PARSE_FRAME_BUDGET_MS of work in all, spent on the first screens as
+    // they arrive; past it the page waits for the pass, as before S26.
+    const PARSE_FRAME_BUDGET_MS = 300;
+    let parseFrameSpent = 0;
+    // Slow loads only: a page that is still parsing PARSE_FRAME_AFTER_MS
+    // after its first pass collected (the user's case: the parse-end pass
+    // is seconds away). On a page that parses quickly the parse-end pass
+    // comes soon and the frames were pure overhead (Amazon +34 %, Google's
+    // page +12 % at 4x with the frames from the start).
+    const PARSE_FRAME_AFTER_MS = 1000;
+    let parseRecords = [];
+    let parseFrame = 0;
+    function queueParseRecords(list) {
+        if (parseFrameSpent >= PARSE_FRAME_BUDGET_MS || performance.now() - fullPassCollectedAt < PARSE_FRAME_AFTER_MS) return;
+        for (let i = 0; i < list.length; i++) {
+            const rec = list[i];
+            if (rec.type === 'childList' && rec.addedNodes.length) parseRecords.push(rec);
+        }
+        if (parseRecords.length && !parseFrame) parseFrame = requestAnimationFrame(runParseFrame);
+    }
+    function runParseFrame() {
+        parseFrame = 0;
+        const recs = parseRecords;
+        parseRecords = [];
+        if (parseFrameSpent >= PARSE_FRAME_BUDGET_MS) return;
+        const tStart = performance.now();
+        try { decideParseFrame(recs); } finally { parseFrameSpent += performance.now() - tStart; }
+    }
+    function decideParseFrame(recs) {
+        // A backlog left when parsing ends is still decided: the parse-end
+        // pass reaches the screen seconds later on a heavy page.
+        if (!currentTheme || !fullPassCollected || isUserTyping()) return;
+        const vp = passViewport();
+        const maxY = vp.vh * PARSE_FRAME_NEAR_VH;
+        // Regions, not specks: a flash is a band, a card, a backdrop. Small
+        // nodes (spans, icons, inline text) wait for the pass, as before;
+        // deciding every one of them each frame of a long parse cost the
+        // surface steps ~0.3 s more at 4x on Google's page.
+        const minArea = vp.vw * vp.vh * PARSE_FRAME_MIN_AREA;
+        const near = [];
+        let t0 = 0;
+        let n = 0;
+        let i = 0;
+        for (; i < recs.length && n < PARSE_FRAME_MAX; i++) {
+            const added = recs[i].addedNodes;
+            for (let k = 0; k < added.length; k++) {
+                const node = added[k];
+                if (node.nodeType !== 1 || !node.isConnected || isOwnNode(node)) continue;
+                n++;
+                let r;
+                try { r = node.getBoundingClientRect(); } catch (e) { continue; }
+                if (!t0) t0 = performance.now();
+                if (r.bottom >= 0 && r.top <= maxY && ((r.width >= vp.vw * 0.5 && r.height >= 16) || r.width * r.height >= minArea)) near.push({ type: 'childList', target: node.parentNode, addedNodes: [node], removedNodes: [] });
+            }
+            if (near.length >= PARSE_FRAME_MAX_NEAR) { i++; break; }
+            if (t0 && (i & 31) === 31 && performance.now() - t0 > PARSE_FRAME_MS) { i++; break; }
+        }
+        if (i < recs.length) {
+            parseRecords = recs.slice(i).concat(parseRecords);
+            if (!parseFrame) parseFrame = requestAnimationFrame(runParseFrame);
+        }
+        if (!near.length) return;
+        // The fixed-layer reveal step isn't run here: its walk up from every
+        // new node cost ~0.45 s at 4x on Google's page, and the fills a
+        // parsed layer shows (backdrops, bars, cards) are the button,
+        // light-surface and surface steps'.
+        parseFrameDeciding = true;
+        try {
+            runFastPaths(near);
+        } finally { parseFrameDeciding = false; }
+        discardOwnMutationRecords();
+    }
+
     function watchParseEnd(gen) {
         parsePassGen = gen;
         if (parseEndListening) return;
@@ -11510,6 +11661,7 @@
         safePass(() => expandInlineVarBackgrounds(root));
         const elements = collectElements(root);
         if (root === document.documentElement) {
+            if (!fullPassCollected) fullPassCollectedAt = performance.now();
             fullPassCollected = true;
             if (document.readyState === 'loading') watchParseEnd(gen);
         }
@@ -11915,6 +12067,10 @@
 
         const css = getFullStyleSheetCached(theme, themeKey);
         styleEl.textContent = css + (IS_AMP_DOCUMENT ? getAmpDocumentOverrideCss() : '');
+        // FL-2 (Session 26): a theme landing on a page already on screen
+        // (a first visit whose storage read resolved after the first
+        // paint, or a theme change in the app) lands at once.
+        if (document.body && document.body.firstElementChild) snapDocumentTransitions();
         (document.head || document.documentElement).appendChild(styleEl);
         syncRootTokens(styleEl, css);
         rewriteSheetCopies(css);
@@ -11935,6 +12091,36 @@
             return;
         }
         scheduleSafetyPasses();
+    }
+
+    // FL-2 (Session 26): every color the engine sheet changes on a painted
+    // page animated through the site's own transitions (`transition: all
+    // .2s` on cards and buttons, a header's `background .8s`): frames in
+    // colors that are neither the site's nor the theme's. Zero duration
+    // for every element for two frames, then the rule is deleted (CSSOM:
+    // no mutation record reaches the observer); not `transition: none`
+    // (AM-6: a transition already running keeps its end and its
+    // transitionend).
+    let snapRaf = 0;
+    const SNAP_RULE = '*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; }';
+    function snapDocumentTransitions() {
+        let el = document.getElementById('aura-snap');
+        try {
+            if (!el) {
+                el = document.createElement('style');
+                el.id = 'aura-snap';
+                (document.head || document.documentElement).appendChild(el);
+            }
+            if (el.sheet && !el.sheet.cssRules.length) el.sheet.insertRule(SNAP_RULE, 0);
+        } catch (e) { return; }
+        if (snapRaf) cancelAnimationFrame(snapRaf);
+        snapRaf = requestAnimationFrame(() => {
+            snapRaf = requestAnimationFrame(() => {
+                snapRaf = 0;
+                const s = document.getElementById('aura-snap');
+                try { while (s && s.sheet && s.sheet.cssRules.length) s.sheet.deleteRule(0); } catch (e) {}
+            });
+        });
     }
 
     // A cached theme is applied at document_start, before <body> and the
@@ -12909,6 +13095,7 @@
                     // no DOM work.
                     DBG?.mutations(mutationsList);
                     if (layerPaints.size) repairRewrittenLayerPaints(mutationsList);
+                    if (fullPassCollected && currentTheme && document.readyState === 'loading') queueParseRecords(mutationsList);
                     if (performance.now() < heavyCallbacksUntil) {
                         // One group per callback (AMZ-10): see runHeavyRecords.
                         heavyRecords.push(mutationsList);

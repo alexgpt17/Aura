@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transition flash fixture</title>
+<!--
+  FL-2 (Session 26): a site's first visit (no cached theme) paints before
+  the storage read resolves; the theme then lands on a page already on
+  screen, and every element with a `transition` on its colors (sites put
+  `transition: all .2s` on cards, buttons and links) animates from the
+  site's colors to the theme's: frames in colors that are neither.
+    t1  a card row with `transition: background-color 1s, color 1s`
+    t2  buttons with `transition: all .6s`
+    t3  a header with `transition: background .8s`
+  Run with flash.js and a slow storage read:
+    node flash.js --sites fixture-flash-transition --engines off,s25=<dir>,new
+                  --net none --cpu 4 --secs 6 --storage-ms 300
+  Passes when no cell shows a color between its first and its last one.
+-->
+<style>
+  body { margin: 0; font: 16px/1.4 -apple-system, sans-serif; background: #fff; color: #222; }
+  header { height: 56px; display: flex; align-items: center; padding: 0 16px; background: #f4f4f4; transition: background .8s; }
+  .card { margin: 12px 16px; padding: 16px; background-color: #ffffff; border: 1px solid #ddd; border-radius: 8px; transition: background-color 1s, color 1s; }
+  .card p { margin: 0; color: #333; transition: color 1s; }
+  button { display: block; width: calc(100% - 32px); margin: 12px 16px; height: 44px; border-radius: 22px; border: 1px solid #ccc; background: #f2f2f2; color: #111; transition: all .6s; }
+  .row { display: block; height: 40px; margin: 0 16px; background: #fafafa; transition: background-color 1s; }
+</style>
+</head>
+<body>
+<header><b>Site</b></header>
+<section class="card"><p>A card that fades its fill and text color.</p></section>
+<section class="card"><p>Another card.</p></section>
+<button type="button">Continue</button>
+<button type="button">More options</button>
+<span class="row"></span>
+<section class="card"><p>A third card.</p></section>
+</body>
+</html>
