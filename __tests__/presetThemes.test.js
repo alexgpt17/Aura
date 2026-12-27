@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const H = require(path.join(__dirname, '../ios/TintExtension Extension/Resources/themeHeuristics.js'));
-const { PRESET_THEME_DATA, THEME_SECTIONS } = require('../src/constants/presetThemes.js');
+const { PRESET_THEME_DATA, THEME_SECTIONS, RETIRED_PRESET_IDS, resolvePresetId } = require('../src/constants/presetThemes.js');
 const gen = require('../tools/gen-presets-swift.js');
 
 const lum = c => H.relativeLuminance(c.r, c.g, c.b);
@@ -56,7 +56,12 @@ describe('preset themes (Session 24)', () => {
   test('ids are unique, saved ids still exist, every preset has a section, no brand names', () => {
     const ids = PRESET_THEME_DATA.map(t => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ['dark', 'light', 'black', 'gray', 'sepia', 'purple', 'monochrome', 'forest', 'ocean', 'paper']) expect(ids).toContain(id);
+    // Ids saved before a cull still resolve (Dec 26: retired ids alias to a kept one).
+    for (const id of ['dark', 'light', 'black', 'gray', 'sepia', 'purple', 'monochrome', 'forest', 'ocean', 'paper']) expect(ids).toContain(resolvePresetId(id));
+    for (const [from, to] of Object.entries(RETIRED_PRESET_IDS)) {
+      expect(ids).not.toContain(from);
+      expect(ids).toContain(to);
+    }
     const sections = new Set(THEME_SECTIONS.map(s => s.id));
     for (const t of PRESET_THEME_DATA) {
       expect(sections.has(t.category)).toBe(true);

@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { PRESET_THEME_DATA } = require('../src/constants/presetThemes.js');
+const { PRESET_THEME_DATA, RETIRED_PRESET_IDS } = require('../src/constants/presetThemes.js');
 
 const REPO = path.resolve(__dirname, '..');
 const FILES = ['ios/TintApp/AuraPresetDefinitions.swift', 'ios/FocusFilterExtension/AuraPresetDefinitions.swift'];
@@ -22,7 +22,9 @@ function swiftBlock() {
         if (t.muted) args.push(`muted: ${q(t.muted)}`);
         return `        ThemeDefinition(id: ${q(t.id)}, name: ${q(t.name)}, theme: SafariTheme(${args.join(', ')})),`;
     });
-    return [BEGIN, '    static let themes: [ThemeDefinition] = [', ...rows, '    ]', END].join('\n');
+    // Retired ids (Dec 26 cull): a saved Focus filter keeps resolving.
+    const retired = Object.entries(RETIRED_PRESET_IDS || {}).map(([a, b]) => `        ${q(a)}: ${q(b)},`);
+    return [BEGIN, '    static let themes: [ThemeDefinition] = [', ...rows, '    ]', '    static let retiredIDs: [String: String] = [', ...retired, '    ]', END].join('\n');
 }
 
 function generate(src) {

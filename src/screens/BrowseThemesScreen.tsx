@@ -9,13 +9,12 @@ import {
   Animated,
   TextInput,
   Modal,
-  useWindowDimensions,
 } from 'react-native';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import Snackbar from '../components/Snackbar';
 import ThemePreview from '../components/ThemePreview';
-import ThemeCard from '../components/ThemeCard';
+import { ThemeListRow } from '../components/ThemeSwatch';
 import { PRESET_THEME_DATA, THEME_SECTIONS as THEME_SECTION_DATA } from '../constants/presetThemes';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
@@ -40,7 +39,7 @@ interface Theme {
   preview: { background: string; text: string; link: string };
   backgroundType?: 'color' | 'gradient' | 'split';
   backgroundGradient?: string;
-  category: 'basics' | 'neutrals' | 'colors' | 'nature' | 'atmosphere';
+  category: 'essentials' | 'neutrals' | 'nature' | 'moods' | 'vivid' | 'tints';
 }
 
 export const THEME_SECTIONS = THEME_SECTION_DATA as { id: Theme['category']; title: string }[];
@@ -62,14 +61,11 @@ function preset(
 // Swift copies and the readability test (Session 24).
 export const PRESET_THEMES: Theme[] = (PRESET_THEME_DATA as Omit<Theme, 'preview'>[]).map(t => preset(t));
 
-/** @deprecated Prefer pure-black / OLED themes under Colors */
-export const BATTERY_EFFICIENT_THEME_IDS = ['black', 'dark', 'gray'];
+/** @deprecated The OLED-friendly presets (Dec 26 ids). */
+export const BATTERY_EFFICIENT_THEME_IDS = ['true-black', 'high-contrast-dark', 'dark'];
 
 const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, route }) => {
-  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, mutedTextColor, onAccentColor } = useAppTheme();
-  const { width: windowWidth } = useWindowDimensions();
-  // Two cards a row: the screen's 20 px gutters and a 12 px gap.
-  const cardWidth = Math.floor((windowWidth - 40 - 12) / 2);
+  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
   const [previewTheme, setPreviewTheme] = useState<Theme | null>(null);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
@@ -335,15 +331,13 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
   const renderThemeRow = (theme: Theme) => {
     const isSelected = selectedThemeId === theme.id;
     return (
-      <ThemeCard
+      <ThemeListRow
         key={theme.id}
         theme={theme}
-        width={cardWidth}
         selected={isSelected}
         accentColor={appThemeColor}
-        onAccentColor={onAccentColor}
-        labelColor={textColor}
-        mutedLabelColor={mutedTextColor}
+        textColor={textColor}
+        surfaceColor={sectionBgColor}
         favorite={favoriteThemes.includes(theme.id)}
         onToggleFavorite={() => toggleFavorite(theme.id)}
         onPress={() => {
@@ -354,6 +348,12 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
           handleQuickAction(theme, e);
           setLongPressPreview(theme);
           handlePreviewTheme(theme);
+        }}
+        onPressOut={() => {
+          if (longPressPreview?.id === theme.id) {
+            setLongPressPreview(null);
+            loadPreviewTheme();
+          }
         }}
       />
     );
@@ -415,7 +415,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
         {favoriteThemes.length > 0 && (
           <>
             <Text style={[styles.librarySectionHeader, { color: textColor }]}>FAVORITES</Text>
-            <View style={styles.themesGroup}>
+            <View style={[styles.themesGroup, { backgroundColor: sectionBgColor }]}>
               {PRESET_THEMES.filter(theme => favoriteThemes.includes(theme.id)).map(theme =>
                 renderThemeRow(theme),
               )}
@@ -430,7 +430,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
           return (
             <React.Fragment key={section.id}>
               <Text style={[styles.librarySectionHeader, { color: textColor }]}>{section.title}</Text>
-              <View style={styles.themesGroup}>
+              <View style={[styles.themesGroup, { backgroundColor: sectionBgColor }]}>
                 {themes.map(theme => renderThemeRow(theme))}
               </View>
             </React.Fragment>
@@ -615,16 +615,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    opacity: 0.55,
-    marginTop: 24,
-    marginBottom: 12,
+    opacity: 0.45,
+    marginTop: 20,
+    marginBottom: 8,
     paddingHorizontal: 4,
   },
   themesGroup: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 18,
+    borderRadius: 12,
+    overflow: 'hidden',
     marginBottom: 4,
   },
   themesList: {
