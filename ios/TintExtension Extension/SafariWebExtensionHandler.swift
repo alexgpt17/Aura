@@ -7,6 +7,8 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     static let themeDataKey = "tintThemeData"
     /// Written on every invocation so the container app can tell the extension is live.
     static let heartbeatKey = "auraExtensionHeartbeat"
+    /// What the extension last did (background.js reportStatus), shown in the app's Settings.
+    static let statusKey = "auraExtensionStatus"
     
     func beginRequest(with context: NSExtensionContext) {
         guard let item = context.inputItems.first as? NSExtensionItem else {
@@ -26,6 +28,13 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
         
         if messageType == "syncTheme" || messageType == "getTheme" {
             handleSyncThemeRequest(context: context)
+        } else if messageType == "status" {
+            if let status = message["status"] as? String,
+               let defaults = UserDefaults(suiteName: SafariWebExtensionHandler.appGroupID) {
+                defaults.set(String(status.prefix(4000)), forKey: SafariWebExtensionHandler.statusKey)
+                defaults.synchronize()
+            }
+            context.completeRequest(returningItems: [NSExtensionItem()], completionHandler: nil)
         } else {
             context.completeRequest(returningItems: nil, completionHandler: nil)
         }

@@ -98,7 +98,9 @@ class ContentBlockerManager: NSObject, MFMailComposeViewControllerDelegate {
     let age = Date().timeIntervalSince1970 - (lastSeenMs / 1000)
     resolve([
       "isEnabled": age <= maxAgeSeconds,
-      "lastSeen": lastSeenMs
+      "lastSeen": lastSeenMs,
+      // What the extension last reported (a JSON string), or "".
+      "status": defaults.string(forKey: "auraExtensionStatus") ?? ""
     ])
   }
 }

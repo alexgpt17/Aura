@@ -16,6 +16,7 @@ import { useAppTheme } from '../contexts/AppThemeContext';
 import { getThemes } from '../storage';
 import { getDiagnostics } from '../services/AppInfo';
 import { composeSupportEmail } from '../services/ReportService';
+import { getSafariExtensionState, describeExtensionStatus } from '../services/SafariExtensionService';
 import HapticService from '../services/HapticService';
 import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
 
@@ -49,6 +50,7 @@ const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation, route
     const theme = data?.globalTheme?.name || (data?.globalTheme ? 'Custom' : 'None');
     const siteSetting = data?.siteThemes?.[site] || data?.siteThemes?.[`www.${site}`];
     const d = getDiagnostics();
+    const ext = await getSafariExtensionState().catch(() => null);
     const body = [
       `Website: ${website.trim()}`,
       '',
@@ -59,6 +61,7 @@ const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation, route
       `Theme: ${theme}${siteSetting ? ' (this site has its own setting)' : ''}`,
       `Prefer sites' dark mode: ${data?.nativeDarkModeEnabled ? 'on' : 'off'}`,
       `Aura ${d.app} · iOS ${d.ios} · ${d.device}`,
+      describeExtensionStatus(ext ? ext.status : null, data?._lastSaved),
     ].join('\n');
     const outcome = await composeSupportEmail(`Website report: ${site}`, body);
     setSending(false);

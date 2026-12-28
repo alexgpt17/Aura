@@ -12866,7 +12866,14 @@
             DBG?.storageChanged();
             const newThemeData = changes.tintThemeData.newValue;
             const newTheme = resolveTheme(newThemeData);
-            if (!newTheme) return;
+            // No theme for this page now (none chosen, or Aura off here):
+            // remove the one applied instead of keeping it.
+            if (!newTheme) {
+                window.__TINT_THEME_DATA__ = newThemeData;
+                window.__TINT_THEME__ = null;
+                applyTheme(null);
+                return;
+            }
             if (AURA_DEBUG_LOGGING) console.log("Aura Content: Storage changed, applying new theme");
             
             // Update coordination variables immediately
@@ -12919,6 +12926,15 @@
                     }
                 }, 2000);
                 
+                // Safari's documented form returns a promise; older Safari only
+                // called the callback (background.js nativeMessage, Dec 28).
+                let promised;
+                try { promised = browser.runtime.sendNativeMessage("com.theauradevs.aura.SafariExtension", { type: "getTheme" }); } catch (eP) { promised = undefined; }
+                if (promised && typeof promised.then === 'function') {
+                    promised.then(r => { if (!completed) { completed = true; clearTimeout(timeout); resolve(r); } },
+                        () => { if (!completed) { completed = true; clearTimeout(timeout); resolve(null); } });
+                    return;
+                }
                 browser.runtime.sendNativeMessage(
                     "com.theauradevs.aura.SafariExtension",
                     { type: "getTheme" },
@@ -13478,6 +13494,10 @@
             window.__TINT_THEME_DATA__._ready = true;
             window.__TINT_THEME__ = theme;
             applyTheme(theme);
+            // The stored copy may be old (the background page sleeps on iOS
+            // and only syncs when woken): ask for the app's current settings
+            // once per page load; a change arrives through storage.onChanged.
+            if (window.top === window) requestThemeUpdate();
         } else {
             // Cold cache (fresh install, or the background page hasn't
             // written yet): ask it once, now. background.js also syncs on

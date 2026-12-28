@@ -33,6 +33,66 @@ function stableStringify(value) {
     return JSON.stringify(value);
 }
 
+// Native messaging: Safari's documented form returns a promise; older
+// Safari only called the callback. Use the promise when there is one, the
+// callback otherwise (Dec 28: callbacks that never fired left a stale copy
+// in storage, so Safari kept showing an old theme).
+const NATIVE_APP_ID = "com.theauradevs.aura.SafariExtension";
+function nativeMessage(message, timeoutMs) {
+    return new Promise((resolve, reject) => {
+        let done = false;
+        const finish = (fn, v) => { if (!done) { done = true; clearTimeout(timer); fn(v); } };
+        const timer = setTimeout(() => finish(reject, new Error("Native message timeout")), timeoutMs);
+        let result;
+        try {
+            result = browser.runtime.sendNativeMessage(NATIVE_APP_ID, message);
+        } catch (e) {
+            result = undefined;
+        }
+        if (result && typeof result.then === "function") {
+            result.then(r => finish(resolve, r), e => finish(reject, e));
+            return;
+        }
+        try {
+            browser.runtime.sendNativeMessage(NATIVE_APP_ID, message, (r) => {
+                if (browser.runtime.lastError) finish(reject, new Error(browser.runtime.lastError.message));
+                else finish(resolve, r);
+            });
+        } catch (e) {
+            finish(reject, e);
+        }
+    });
+}
+
+// What the extension last did, reported to the app (Settings → Safari
+// status) so a stuck theme can be explained without Web Inspector.
+const lastStatus = { nativeOk: null, nativeAt: 0, wroteAt: 0, error: null };
+function themeLabel(t) {
+    if (!t) return null;
+    return { name: t.name || null, background: t.background || null, enabled: t.enabled !== false };
+}
+let statusTimer = null;
+function reportStatus(stored) {
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+        const data = stored || {};
+        const status = {
+            at: Date.now(),
+            nativeOk: lastStatus.nativeOk,
+            nativeAt: lastStatus.nativeAt,
+            wroteAt: lastStatus.wroteAt,
+            error: lastStatus.error,
+            stored: {
+                globalTheme: themeLabel(data.globalTheme),
+                schedule: !!(data.timeBasedRule && data.timeBasedRule.enabled),
+                sites: data.siteThemes ? Object.keys(data.siteThemes).length : 0,
+                lastSaved: data._lastSaved || null,
+            },
+        };
+        nativeMessage({ type: "status", status: JSON.stringify(status) }, 3000).catch(() => {});
+    }, 300);
+}
+
 async function syncThemeFromAppGroup() {
     try {
         if (AURA_DEBUG_LOGGING) console.log("Tint background: Requesting theme sync from native handler via sendNativeMessage");
@@ -43,38 +103,10 @@ async function syncThemeFromAppGroup() {
             throw error;
         }
         
-        const response = await new Promise((resolve, reject) => {
-            let messageCompleted = false;
-            
-            // Add timeout to prevent hanging
-            const timeoutId = setTimeout(() => {
-                if (!messageCompleted) {
-                    messageCompleted = true;
-                    console.error("Tint background: sendNativeMessage TIMEOUT after 3 seconds");
-                    reject(new Error("Native message timeout"));
-                }
-            }, 3000);
-            
-            browser.runtime.sendNativeMessage(
-                "com.theauradevs.aura.SafariExtension",
-                { type: "syncTheme" },
-                (response) => {
-                    if (!messageCompleted) {
-                        messageCompleted = true;
-                        clearTimeout(timeoutId);
-                        
-                        if (browser.runtime.lastError) {
-                            console.error("Tint background: sendNativeMessage ERROR:", browser.runtime.lastError.message);
-                            reject(new Error(browser.runtime.lastError.message));
-                        } else {
-                            if (AURA_DEBUG_LOGGING) console.log("Tint background: sendNativeMessage SUCCESS");
-                            resolve(response);
-                        }
-                    }
-                }
-            );
-        });
-        
+        const response = await nativeMessage({ type: "syncTheme" }, 3000);
+        lastStatus.nativeOk = !!(response && response.themeData);
+        lastStatus.nativeAt = Date.now();
+
         if (response && response.themeData) {
             const newData = response.themeData;
             
@@ -152,13 +184,19 @@ async function syncThemeFromAppGroup() {
                 if (AURA_DEBUG_LOGGING) console.log("Tint background: Theme unchanged, skipping storage write");
             }
             
+            lastStatus.error = null;
+            reportStatus(themeChanged ? newData : currentData?.tintThemeData);
             return true;
         } else {
             if (AURA_DEBUG_LOGGING) console.log("Tint background: No themeData in response from native handler");
+            lastStatus.error = "No theme data from the app";
+            browser.storage.local.get('tintThemeData').then(d => reportStatus(d && d.tintThemeData)).catch(() => {});
             return false;
         }
     } catch (error) {
         console.error("Tint background: Error syncing theme:", error);
+        lastStatus.error = String((error && error.message) || error).slice(0, 200);
+        browser.storage.local.get('tintThemeData').then(d => reportStatus(d && d.tintThemeData)).catch(() => {});
         
         // CRITICAL: If native messaging fails, try to preserve existing cache
         // Don't clear storage - let content scripts continue using cached theme
@@ -191,6 +229,7 @@ async function writeToStorage(newData) {
         await browser.storage.local.set({
             tintThemeData: dataToStore
         });
+        lastStatus.wroteAt = Date.now();
         if (AURA_DEBUG_LOGGING) console.log("Tint background: Theme data synced to storage successfully");
         
         // Broadcast to tabs

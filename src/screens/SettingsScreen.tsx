@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SUPPORT_EMAIL } from '../constants/AppConfig';
 import { getAppVersionLabel, getDiagnostics } from '../services/AppInfo';
 import { composeSupportEmail } from '../services/ReportService';
-import { getSafariExtensionState } from '../services/SafariExtensionService';
+import { getSafariExtensionState, describeExtensionStatus } from '../services/SafariExtensionService';
 
 interface SettingsScreenProps {
   navigation: any;
@@ -76,6 +76,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const [globalEnabled, setGlobalEnabled] = useState(true);
   const [safariExtensionEnabled, setSafariExtensionEnabled] = useState<boolean | null>(null);
+  const [safariStatus, setSafariStatus] = useState<string>('');
 
   useEffect(() => {
     loadSettings();
@@ -96,6 +97,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
       }
       const ext = await getSafariExtensionState();
       setSafariExtensionEnabled(ext.isEnabled);
+      setSafariStatus(describeExtensionStatus(ext.status, themeData?._lastSaved));
     } catch (error) {
       console.error('Error loading settings:', error);
     }
@@ -152,7 +154,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
             colors={colors}
             icon={safariExtensionEnabled ? 'checkmark-circle-outline' : 'extension-puzzle-outline'}
             label={safariExtensionEnabled ? 'Aura is on in Safari' : 'Turn on Aura in Safari'}
-            detail="Steps to turn on the extension"
+            detail={safariStatus || 'Steps to turn on the extension'}
             onPress={() => navigation.navigate('SafariSetup')}
             last
           />
@@ -193,7 +195,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
             detail={SUPPORT_EMAIL}
             onPress={() => {
               const d = getDiagnostics();
-              composeSupportEmail('Aura support', `\n\n—\nAura ${d.app} · iOS ${d.ios} · ${d.device}`);
+              composeSupportEmail('Aura support', `\n\n—\nAura ${d.app} · iOS ${d.ios} · ${d.device}\n${safariStatus}`);
             }}
             a11y={`Email support at ${SUPPORT_EMAIL}`}
             last

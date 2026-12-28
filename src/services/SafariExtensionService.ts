@@ -13,20 +13,45 @@ export type SafariExtensionState = {
   isEnabled: boolean;
   /** Epoch ms of the last extension run, or 0 if never seen. */
   lastSeen: number;
+  /** What the extension last reported (background.js reportStatus), or null. */
+  status: ExtensionStatus | null;
+};
+
+export type ExtensionStatus = {
+  at: number;
+  /** The last request for the app's settings got them. */
+  nativeOk: boolean | null;
+  nativeAt: number;
+  /** When Safari's copy of the settings was last replaced. */
+  wroteAt: number;
+  error: string | null;
+  stored: {
+    globalTheme: { name: string | null; background: string | null; enabled: boolean } | null;
+    schedule: boolean;
+    sites: number;
+    lastSaved: number | null;
+  };
 };
 
 export async function getSafariExtensionState(): Promise<SafariExtensionState> {
   if (Platform.OS !== 'ios' || !ContentBlockerManager?.getSafariExtensionState) {
-    return { isEnabled: false, lastSeen: 0 };
+    return { isEnabled: false, lastSeen: 0, status: null };
   }
   try {
     const state = await ContentBlockerManager.getSafariExtensionState();
+    let status: ExtensionStatus | null = null;
+    try {
+      status = state?.status ? JSON.parse(state.status) : null;
+    } catch {
+      status = null;
+    }
     return {
       isEnabled: !!state?.isEnabled,
       lastSeen: Number(state?.lastSeen) || 0,
+      status,
     };
   } catch {
-    return { isEnabled: false, lastSeen: 0 };
+    return { isEnabled: false, lastSeen: 0, status: null };
   }
 }
 
@@ -54,4 +79,21 @@ export function getSafariExtensionEnableInstructions(): string {
     '\n\n' +
     SAFARI_SETUP_ALTERNATIVE
   );
+}
+
+/** One line for Settings and support emails: what Safari has and whether it's current. */
+export function describeExtensionStatus(status: ExtensionStatus | null, appLastSaved?: number | null): string {
+  if (!status) return 'Safari hasn’t reported yet. Open a page in Safari.';
+  const t = status.stored?.globalTheme;
+  const theme = t ? (t.enabled ? t.name || t.background || 'a theme' : 'theming off') : 'no theme';
+  const parts = [`Safari has: ${theme}`];
+  if (status.stored?.schedule) parts.push('schedule on');
+  if (status.stored?.sites) parts.push(`${status.stored.sites} site setting${status.stored.sites === 1 ? '' : 's'}`);
+  const ago = (ms: number) => {
+    const m = Math.round((Date.now() - ms) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  };
+  parts.push(status.nativeOk ? `updated from the app ${ago(status.nativeAt)}` : `couldn’t reach the app (${status.error || 'no reply'})`);
+  if (appLastSaved && status.stored?.lastSaved && status.stored.lastSaved < appLastSaved) parts.push('older than your latest change');
+  return parts.join(' · ');
 }
