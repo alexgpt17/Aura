@@ -6,6 +6,8 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
   TextInput,
   PanResponder,
   Dimensions,
@@ -90,6 +92,8 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
   // The sheet scrolls; a drag on the square or the hue strip must move the
   // marker, not the sheet, so scrolling is off while a finger is down.
   const [dragging, setDragging] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const hexY = useRef(0);
   
   // Dimensions for color square and hue strip
   const colorSquareSize = screenWidth - 100; // Leave space for hue strip and padding
@@ -198,11 +202,19 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
       visible={visible}
       onRequestClose={onClose}
     >
-      <View style={styles.modalContainer}>
+      {/* The sheet rises with the keyboard so the hex field stays in view. */}
+      <KeyboardAvoidingView style={styles.modalContainer} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.modalContent}>
           <Text style={styles.modalTitle}>{title}</Text>
 
-          <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} scrollEnabled={!dragging}>
+          <ScrollView
+            ref={scrollRef}
+            style={styles.scrollView}
+            showsVerticalScrollIndicator={false}
+            scrollEnabled={!dragging}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
             {/* Color Preview */}
             <View style={styles.previewSection}>
               <View style={[styles.colorPreview, { backgroundColor: selectedColor }]} />
@@ -279,7 +291,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
             </View>
 
             {/* Hex Input */}
-            <View style={styles.hexSection}>
+            <View style={styles.hexSection} onLayout={e => { hexY.current = e.nativeEvent.layout.y; }}>
               <Text style={styles.sectionLabel}>Hex Code</Text>
               <KeyboardDoneBar />
               <TextInput
@@ -291,6 +303,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
                 placeholderTextColor="#666"
                 maxLength={7}
                 autoCapitalize="characters"
+                onFocus={() => setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, hexY.current - 20), animated: true }), 250)}
               />
             </View>
 
@@ -323,7 +336,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
