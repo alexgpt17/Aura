@@ -2357,6 +2357,17 @@ describe('logo-contrast candidate gating', () => {
     expect(H.isLikelyLogoCandidateInfo(null)).toBe(false);
   });
 
+  test('isMostlyDarkInkLogoStats: a transparent dark-ink logo with an accent qualifies; opaque or colorful images do not', () => {
+    // Wikipedia's anniversary wordmark: see-through background, mostly black ink, a blue accent.
+    expect(H.isMostlyDarkInkLogoStats({ transparentShare: 0.55, darkInkShare: 0.8 })).toBe(true);
+    // A dark photo: no transparency.
+    expect(H.isMostlyDarkInkLogoStats({ transparentShare: 0, darkInkShare: 0.9 })).toBe(false);
+    // A colorful logo: little dark ink.
+    expect(H.isMostlyDarkInkLogoStats({ transparentShare: 0.5, darkInkShare: 0.3 })).toBe(false);
+    expect(H.isMostlyDarkInkLogoStats(null)).toBe(false);
+    expect(H.isMostlyDarkInkLogoStats({ rSpread: 1, gSpread: 1, bSpread: 1 })).toBe(false);
+  });
+
   test('isNearMonochromeColorStats: flat-fill logo qualifies, photo-like spread does not', () => {
     expect(H.isNearMonochromeColorStats({ rSpread: 5, gSpread: 3, bSpread: 2 })).toBe(true);
     expect(H.isNearMonochromeColorStats({ rSpread: 200, gSpread: 180, bSpread: 220 })).toBe(false);

@@ -11077,6 +11077,12 @@
     // never resolve differently on a later pass.
     const logoColorSampleCache = new Map();
     const logoContrastModified = new Set();
+    // A logo from another origin (Wikipedia's mobile site loads its wordmark
+    // from en.wikipedia.org) taints the canvas; a second copy loaded with
+    // crossOrigin can be read when its server allows it (ACAO). PENDING
+    // marks a src whose CORS copy is loading.
+    const LOGO_SAMPLE_TAINTED = 'tainted';
+    const LOGO_SAMPLE_PENDING = 'pending';
 
     function sampleImageDominantColor(imgEl) {
         if (!logoSampleCanvas) {
@@ -11094,9 +11100,14 @@
             const data = ctx.getImageData(0, 0, SAMPLE, SAMPLE).data;
             let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bMin = 255, bMax = 0;
             let rSum = 0, gSum = 0, bSum = 0, count = 0;
+            let clear = 0, ink = 0, inkR = 0, inkG = 0, inkB = 0;
             for (let i = 0; i < data.length; i += 4) {
-                if (data[i + 3] < 32) continue; // skip near-transparent pixels
+                if (data[i + 3] < 32) { clear++; continue; } // skip near-transparent pixels
                 const r = data[i], g = data[i + 1], b = data[i + 2];
+                // Dark, near-gray ink (for isMostlyDarkInkLogoStats).
+                if (Math.max(r, g, b) < 90 && Math.max(r, g, b) - Math.min(r, g, b) < 40) {
+                    ink++; inkR += r; inkG += g; inkB += b;
+                }
                 if (r < rMin) rMin = r;
                 if (r > rMax) rMax = r;
                 if (g < gMin) gMin = g;
@@ -11109,13 +11120,32 @@
             return {
                 rSpread: rMax - rMin, gSpread: gMax - gMin, bSpread: bMax - bMin,
                 r: Math.round(rSum / count), g: Math.round(gSum / count), b: Math.round(bSum / count),
+                transparentShare: clear / (clear + count),
+                darkInkShare: ink / count,
+                ink: ink ? { r: Math.round(inkR / ink), g: Math.round(inkG / ink), b: Math.round(inkB / ink) } : null,
             };
         } catch (e) {
             // Cross-origin without permissive CORS headers throws a
-            // SecurityError on getImageData ("tainted canvas") — safe,
-            // expected no-op.
-            return null;
+            // SecurityError on getImageData ("tainted canvas"): the caller
+            // may retry with a CORS copy (sampleLogoViaCors).
+            return e && e.name === 'SecurityError' ? LOGO_SAMPLE_TAINTED : null;
         }
+    }
+
+    function sampleLogoViaCors(src, done) {
+        let img;
+        try {
+            img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.decoding = 'async';
+        } catch (e) { logoColorSampleCache.set(src, null); return; }
+        img.onload = () => {
+            const s = sampleImageDominantColor(img);
+            logoColorSampleCache.set(src, s && s !== LOGO_SAMPLE_TAINTED ? s : null);
+            done();
+        };
+        img.onerror = () => { logoColorSampleCache.set(src, null); };
+        img.src = src;
     }
 
     function revertLogoContrastElement(el) {
@@ -11124,7 +11154,7 @@
     }
 
     function visitLogoContrastElement(el) {
-        if (!el || el.nodeType !== 1 || !H || !H.isLikelyLogoCandidateInfo) return;
+        if (!el || el.nodeType !== 1 || !H || !H.isLikelyLogoCandidateInfo || !currentTheme) return;
         if (el.tagName !== 'IMG') return;
         let rect;
         try { rect = el.getBoundingClientRect(); } catch (e) { return; }
@@ -11147,11 +11177,32 @@
         const src = el.currentSrc || el.src || '';
         if (!src) return;
         let sample = logoColorSampleCache.get(src);
+        if (sample === LOGO_SAMPLE_PENDING) return;
         if (sample === undefined) {
+            // Not decoded yet: an empty sample would be cached as a failure.
+            // Decide once it has loaded.
+            if (!el.complete || !el.naturalWidth) {
+                if (!el.__auraLogoLoadWait) {
+                    el.__auraLogoLoadWait = true;
+                    el.addEventListener('load', () => {
+                        el.__auraLogoLoadWait = false;
+                        safeVisit(visitLogoContrastElement, el);
+                    }, { once: true });
+                }
+                return;
+            }
             sample = sampleImageDominantColor(el);
+            if (sample === LOGO_SAMPLE_TAINTED) {
+                logoColorSampleCache.set(src, LOGO_SAMPLE_PENDING);
+                sampleLogoViaCors(src, () => safeVisit(visitLogoContrastElement, el));
+                return;
+            }
             logoColorSampleCache.set(src, sample);
         }
-        if (!sample || !H.isNearMonochromeColorStats(sample)) {
+        const monochrome = !!sample && H.isNearMonochromeColorStats(sample);
+        const darkInk = !!sample && !monochrome && !!sample.ink
+            && !!(H.isMostlyDarkInkLogoStats && H.isMostlyDarkInkLogoStats(sample));
+        if (!monochrome && !darkInk) {
             if (logoContrastModified.has(el)) revertLogoContrastElement(el);
             return;
         }
@@ -11163,14 +11214,17 @@
         // theme background may have changed since).
         if (style.filter && style.filter !== 'none' && !logoContrastModified.has(el)) return;
 
-        const dominant = { r: sample.r, g: sample.g, b: sample.b, a: 1 };
+        const dominant = monochrome
+            ? { r: sample.r, g: sample.g, b: sample.b, a: 1 }
+            : { r: sample.ink.r, g: sample.ink.g, b: sample.ink.b, a: 1 };
         const bg = H.effectiveBackground
             ? H.effectiveBackground(el, getComputedStyle, currentTheme.background)
             : (H.parseHexColor && H.parseHexColor(currentTheme.background));
         if (!bg) return;
         const needsInvert = !!(H.hasPoorContrast && H.hasPoorContrast(dominant, bg, 3.0));
         if (needsInvert) {
-            el.style.setProperty('filter', 'invert(1)', 'important');
+            // A dark-ink logo's colored accent keeps its hue.
+            el.style.setProperty('filter', monochrome ? 'invert(1)' : 'invert(1) hue-rotate(180deg)', 'important');
             logoContrastModified.add(el);
         } else if (logoContrastModified.has(el)) {
             revertLogoContrastElement(el);

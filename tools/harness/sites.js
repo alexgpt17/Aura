@@ -631,6 +631,14 @@ const SITES = [
     // Session 26 (FL-2): a first visit's theme landing on a painted page
     // whose colors have transitions (flash.js, --storage-ms 300).
     { id: 'fixture-flash-transition', rows: ['FL-2'], fixture: true },
+    {
+        id: 'fixture-logo-cors', rows: ['Wikipedia logo (Dec 28)'], fixture: true, origin: 'https://en.m.wikipedia.org',
+        actions: [{ wait: 2500 },
+            { check: { label: 'Logos dark on a dark header or inverted on a light one (cross-origin, late)', js: 'window.__lc.bad().length' } },
+            { check: { label: 'Logo with no CORS access changed (must stay untouched)', js: 'window.__lc.nocorsTouched()' } },
+            { check: { label: 'Opaque dark picture in a logo spot changed (must stay untouched)', js: 'window.__lc.photoTouched()' } },
+            { check: { label: 'detail', js: 'JSON.stringify(window.__lc.bad())' } }],
+    },
 ];
 
 // Session 8c: every saved snapshot (snapshot.js) is a site, served offline

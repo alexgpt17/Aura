@@ -3694,6 +3694,26 @@
             && stats.bSpread <= LOGO_MONOCHROME_MAX_SPREAD;
     }
 
+    // A dark-ink logo with a small colored accent (Wikipedia's anniversary
+    // wordmark: black letters, a blue "25"): too many colors for the
+    // monochrome test, yet unreadable on a dark theme. It qualifies when it
+    // has a see-through background (a logo; photos are opaque) and most of
+    // what it draws is dark, near-gray ink. content.js inverts it with a hue
+    // rotation so the accent keeps its hue.
+    var LOGO_INK_MIN_TRANSPARENT_SHARE = 0.2;
+    var LOGO_INK_MIN_DARK_SHARE = 0.6;
+
+    /**
+     * @param {{ transparentShare: number, darkInkShare: number }} stats
+     *   from content.js's canvas sample: the share of transparent pixels, and
+     *   of opaque pixels that are dark and near-gray.
+     */
+    function isMostlyDarkInkLogoStats(stats) {
+        if (!stats || typeof stats.transparentShare !== 'number' || typeof stats.darkInkShare !== 'number') return false;
+        return stats.transparentShare >= LOGO_INK_MIN_TRANSPARENT_SHARE
+            && stats.darkInkShare >= LOGO_INK_MIN_DARK_SHARE;
+    }
+
     /**
      * A fade (transparent and opaque stops, no opaque fill under it) is
      * never cleared as a layout gradient: content.js's fade rule repaints
@@ -3883,6 +3903,7 @@
         classifyNativeDarkModeInfo: classifyNativeDarkModeInfo,
         isLikelyLogoCandidateInfo: isLikelyLogoCandidateInfo,
         isNearMonochromeColorStats: isNearMonochromeColorStats,
+        isMostlyDarkInkLogoStats: isMostlyDarkInkLogoStats,
         LOGO_CANDIDATE_MIN_WIDTH: LOGO_CANDIDATE_MIN_WIDTH,
         LOGO_CANDIDATE_MIN_HEIGHT: LOGO_CANDIDATE_MIN_HEIGHT,
         LOGO_CANDIDATE_MAX_WIDTH: LOGO_CANDIDATE_MAX_WIDTH,

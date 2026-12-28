@@ -913,6 +913,14 @@ async function runLoad(browser, opts) {
         await ctx.route(FIXTURE_SHEET_ORIGIN + '/**', route => {
             const file = path.join(HERE, 'fixtures', path.basename(new URL(route.request().url()).pathname));
             if (/\.css$/.test(file) && fs.existsSync(file)) route.fulfill({ status: 200, contentType: 'text/css', body: fs.readFileSync(file) });
+            // A logo from another origin (fixture-logo-cors): readable with
+            // CORS, or, named nocors, allowed only for another origin (with
+            // no header at all, Playwright's fulfill adds one); a name with
+            // "slow" arrives after 1.5 s.
+            else if (/\.svg$/.test(file) && fs.existsSync(file)) {
+                const send = () => route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': /nocors/.test(file) ? 'https://elsewhere.fixture.test' : '*' }, body: fs.readFileSync(file) });
+                if (/slow/.test(file)) setTimeout(send, 1500); else send();
+            }
             else route.fulfill({ status: 404, body: 'no sheet' });
         });
     }
@@ -983,6 +991,8 @@ async function runLoad(browser, opts) {
             await shot('5s');
             // Read before actions and scroll (those change what's on screen).
             if (process.env.AURA_HARNESS_WATCH) res.watch = await page.evaluate(() => window.__AH.watchLog || null).catch(() => null);
+            // AURA_HARNESS_EVAL=<expression> (debug): its JSON value at +5 s, in results.json → eval.
+            if (process.env.AURA_HARNESS_EVAL) res.eval = await page.evaluate(src => { try { return JSON.parse(JSON.stringify((0, eval)(src))); } catch (e) { return { error: String(e.message) }; } }, process.env.AURA_HARNESS_EVAL).catch(e => ({ error: String(e.message).slice(0, 200) }));
             if (themed && (process.env.AURA_HARNESS_TEXT || process.env.AURA_HARNESS_READABLE)) res.textSettle = await page.evaluate(() => window.__AH.textSettleSummary ? window.__AH.textSettleSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));
             if (themed && process.env.AURA_HARNESS_TIMELINE) res.writeCounts = await page.evaluate(() => window.__AH.writeCounts ? window.__AH.writeCounts() : null).catch(() => null);
             if (themed && process.env.AURA_HARNESS_TIMELINE) res.timeline = await page.evaluate(() => window.__AH.timelineSummary ? window.__AH.timelineSummary() : null).catch(e => ({ error: String(e.message).slice(0, 200) }));

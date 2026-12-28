@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logo from another origin</title>
+<!--
+  Dec 28 (Wikipedia logo): en.m.wikipedia.org loads its black wordmark from
+  en.wikipedia.org. The logo pass's canvas sample threw on the tainted
+  canvas and cached the failure, so the logo stayed black on dark themes.
+  The server sends Access-Control-Allow-Origin: *, so a CORS copy can be
+  read. Also a logo that is still loading when the pass first visits it,
+  and the 25th-anniversary wordmark: black ink with a blue accent. The
+  nocors logo can't be read and the opaque dark photo is no logo: both
+  must be left alone.
+-->
+<style>
+  body { margin: 0; font: 16px -apple-system, sans-serif; background: #fff; color: #202122; }
+  header.header-container { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #eaecf0; background: #fff; }
+  .branding-box a { display: block; }
+  .mw-logo img { display: block; width: 8.75em; height: 1.375em; }
+  main { padding: 16px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<header class="header-container">
+  <div class="branding-box"><a href="/wiki/Main_Page"><span class="mw-logo"><img id="cors" class="expect-fix" alt="Wikipedia" src="https://cdn.fixture-sheets.test/logo-cors.svg"></span></a></div>
+</header>
+<header class="header-container">
+  <div class="branding-box"><a href="/wiki/Main_Page"><span class="mw-logo"><img id="slow" class="expect-fix" alt="Wikipedia" src="https://cdn.fixture-sheets.test/logo-cors-slow.svg"></span></a></div>
+</header>
+<header class="header-container">
+  <div class="branding-box"><a href="/wiki/Main_Page"><span class="mw-logo"><img id="accent" class="expect-fix" alt="Wikipedia 25" src="https://cdn.fixture-sheets.test/logo-accent.svg"></span></a></div>
+</header>
+<header class="header-container">
+  <div class="branding-box"><a href="/wiki/Main_Page"><span class="mw-logo"><img id="photo" alt="A dark photo" src="https://cdn.fixture-sheets.test/logo-photo-opaque.svg"></span></a></div>
+</header>
+<header class="header-container">
+  <div class="branding-box"><a href="/wiki/Main_Page"><span class="mw-logo"><img id="nocors" alt="Wikipedia" src="https://cdn.fixture-sheets.test/logo-nocors.svg"></span></a></div>
+</header>
+<main>
+  <h1>Golden Gate Bridge</h1>
+  <p>The Golden Gate Bridge is a suspension bridge spanning the Golden Gate, the strait connecting San Francisco Bay and the Pacific Ocean.</p>
+</main>
+<script>
+  window.__lc = {
+    // Logos whose look doesn't fit the header behind them: dark ink left on
+    // a dark header, or inverted on a light one.
+    bad: function () {
+      function lum(c) {
+        var m = c.match(/[\d.]+/g); if (!m) return 1;
+        return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255;
+      }
+      function bgOf(el) {
+        for (var e = el; e; e = e.parentElement) {
+          var b = getComputedStyle(e).backgroundColor;
+          var a = b.match(/[\d.]+/g);
+          if (a && (a.length < 4 || +a[3] > 0.5)) return b;
+        }
+        return 'rgb(255,255,255)';
+      }
+      return Array.prototype.filter.call(document.querySelectorAll('img.expect-fix'), function (img) {
+        var inverted = /invert\(1\)/.test(getComputedStyle(img).filter);
+        var darkBg = lum(bgOf(img.parentElement)) < 0.5;
+        return darkBg !== inverted;
+      }).map(function (img) { return img.id; });
+    },
+    nocorsTouched: function () {
+      return getComputedStyle(document.getElementById('nocors')).filter !== 'none';
+    },
+    photoTouched: function () {
+      return getComputedStyle(document.getElementById('photo')).filter !== 'none';
+    }
+  };
+</script>
+</body>
+</html>
