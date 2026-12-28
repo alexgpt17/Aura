@@ -101,7 +101,6 @@ const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigat
         };
         await saveThemes(newThemeData);
         setSelectedThemeId(null);
-        Alert.alert('Theme Cleared', 'The current theme has been cleared.');
         return;
       }
       
@@ -120,7 +119,7 @@ const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigat
         },
       };
       await saveThemes(newThemeData);
-      Alert.alert('Theme Applied', `${theme.name} theme has been applied to Safari.`);
+      // The checkmark says it; no popup.
       setSelectedThemeId(theme.id);
     } catch (error) {
       console.error('Error applying theme:', error);

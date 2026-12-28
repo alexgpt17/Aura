@@ -133,7 +133,6 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
   const handleSelectTheme = async (themeId: string | null) => {
     try {
       const themeData = await getThemes();
-      const themeName = themeId ? allThemes.find(t => t.id === themeId)?.name || themeId : null;
 
       // Handle time-based rule
       if (focusMode.startsWith('timeBased_')) {
@@ -196,8 +195,7 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
       });
 
       setSelectedTheme(themeId);
-      Alert.alert('Saved', `Theme ${themeName ? `"${themeName}"` : 'removed'} mapped to ${focusModeNames[focusMode] || focusMode} Focus.`);
-      navigation.goBack();
+      setSelectedTheme(themeId);
     } catch (error) {
       console.error('Error saving theme mapping:', error);
       Alert.alert('Error', 'Failed to save mapping. Please try again.');

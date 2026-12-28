@@ -166,26 +166,13 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
       };
 
       await saveThemes(newThemeData);
-      Alert.alert(
-        'Theme saved',
-        'It’s in Your Themes. Tap it there to use it in Safari.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // Replace create screen with Your Themes so OK never leaves you stuck here.
-              navigation.dispatch(
-                CommonActions.reset({
-                  index: 1,
-                  routes: [
-                    { name: 'MainTabs' },
-                    { name: 'CustomThemesList' },
-                  ],
-                }),
-              );
-            },
-          },
-        ],
+      // Straight to Your Themes, where the new theme is listed (Create is
+      // replaced, so Back leads home).
+      navigation.dispatch(
+        CommonActions.reset({
+          index: 1,
+          routes: [{ name: 'MainTabs' }, { name: 'CustomThemesList' }],
+        }),
       );
     } catch (error) {
       console.error('Error saving theme:', error);

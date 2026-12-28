@@ -142,25 +142,17 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
     }
   };
 
-  const handleClearTheme = () => {
-    Alert.alert('Turn off theme', 'Safari will show websites in their own colors.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Turn Off',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const before = await getThemes();
-            await saveThemes({ ...before, globalTheme: null });
-            setCurrentTheme(null);
-            setSnackbar({ message: 'Theme turned off', undo: before });
-          } catch (error) {
-            console.error('Error clearing theme:', error);
-            Alert.alert('Error', 'Failed to clear theme. Please try again.');
-          }
-        },
-      },
-    ]);
+  // Clear: no confirmation; the Undo bar brings the theme back.
+  const handleClearTheme = async () => {
+    try {
+      const before = await getThemes();
+      await saveThemes({ ...before, globalTheme: null });
+      setCurrentTheme(null);
+      setSnackbar({ message: 'Theme cleared', undo: before });
+    } catch (error) {
+      console.error('Error clearing theme:', error);
+      Alert.alert('Error', 'Failed to clear theme. Please try again.');
+    }
   };
 
   const handleQuickApply = async (theme: (typeof PRESET_THEMES)[number]) => {
@@ -259,9 +251,9 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
                   style={[styles.offButton, { borderColor }]}
                   onPress={handleClearTheme}
                   accessibilityRole="button"
-                  accessibilityLabel="Turn off the current theme"
+                  accessibilityLabel="Clear the current theme"
                 >
-                  <Text style={[styles.offButtonText, { color: mutedTextColor }]}>Turn off</Text>
+                  <Text style={[styles.offButtonText, { color: mutedTextColor }]}>Clear</Text>
                 </TouchableOpacity>
               </View>
             </>

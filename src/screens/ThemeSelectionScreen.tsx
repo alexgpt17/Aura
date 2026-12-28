@@ -113,8 +113,6 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
         };
         await saveThemes(newThemeData);
         setSelectedThemeId(null);
-        Alert.alert('Theme Cleared', 'The current theme has been cleared.');
-        navigation.goBack();
         return;
       }
       
@@ -145,8 +143,7 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
             siteThemes: newSiteThemes,
           };
           await saveThemes(newThemeData);
-          Alert.alert('Theme Cleared', 'The theme for this website has been cleared.');
-          navigation.goBack();
+          setSelectedThemeId(null);
           return;
         }
         
@@ -159,8 +156,8 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
           siteThemes: newSiteThemes,
         };
         await saveThemes(newThemeData);
-        Alert.alert('Theme Applied', `${theme.name} theme has been applied to ${cleanHostname}.`);
-        navigation.goBack();
+        // The checkmark moves; the user goes back when done.
+        setSelectedThemeId(theme.id);
       } else {
         const newThemeData = {
           ...currentData,
@@ -171,8 +168,6 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
         };
         await saveThemes(newThemeData);
         setSelectedThemeId(theme.id);
-        Alert.alert('Theme Applied', `${theme.name} theme has been applied.`);
-        navigation.goBack();
       }
     } catch (error) {
       console.error('Error applying theme:', error);
