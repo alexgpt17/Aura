@@ -10,6 +10,7 @@ import {
 import { getThemes, saveThemes } from '../storage';
 import FocusModeService from '../services/FocusModeService';
 import { PRESET_THEMES } from './BrowseThemesScreen';
+import HapticService from '../services/HapticService';
 import { useAppTheme } from '../contexts/AppThemeContext';
 
 interface FocusModeThemeSelectionScreenProps {
@@ -170,8 +171,10 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
           timeBasedRule: updatedRule,
         };
         await saveThemes(updatedData);
-        Alert.alert('Saved', `Theme ${themeName ? `"${themeName}"` : 'removed'} set for ${type === 'day' ? 'day' : 'night'} theme.`);
-        navigation.goBack();
+        // Saved; the checkmark moves. No alert and no jump back: the user
+        // goes back when done, and a mis-tap is undone by tapping another.
+        setSelectedTheme(themeId);
+        HapticService.selection();
         return;
       }
 
