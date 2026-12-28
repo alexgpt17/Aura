@@ -12866,7 +12866,7 @@
                 }, 2000);
                 
                 browser.runtime.sendNativeMessage(
-                    "com.alexmartens.aura.SafariExtension",
+                    "com.theauradevs.aura.SafariExtension",
                     { type: "getTheme" },
                     (response) => {
                         if (!completed) {

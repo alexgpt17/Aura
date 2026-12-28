@@ -3,7 +3,7 @@ import os.log
 
 class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
     
-    static let appGroupID = "group.com.alexmartens.tint"
+    static let appGroupID = "group.com.theauradevs.aura"
     static let themeDataKey = "tintThemeData"
     /// Written on every invocation so the container app can tell the extension is live.
     static let heartbeatKey = "auraExtensionHeartbeat"

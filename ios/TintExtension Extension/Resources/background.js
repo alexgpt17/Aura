@@ -56,7 +56,7 @@ async function syncThemeFromAppGroup() {
             }, 3000);
             
             browser.runtime.sendNativeMessage(
-                "com.alexmartens.aura.SafariExtension",
+                "com.theauradevs.aura.SafariExtension",
                 { type: "syncTheme" },
                 (response) => {
                     if (!messageCompleted) {

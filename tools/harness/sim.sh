@@ -18,7 +18,7 @@ REPO="$(cd "$HERE/../.." && pwd)"
 DEVICE="${AURA_SIM_DEVICE:-iPhone 16 Pro}"
 DERIVED="${AURA_SIM_DERIVED:-$HERE/out/sim-build}"
 BUNDLE_ID="${AURA_SIM_BUNDLE:-}"
-GROUP="group.com.alexmartens.tint"
+GROUP="group.com.theauradevs.aura"
 URLS=(
   "https://www.reddit.com/r/iphone/"
   "https://www.google.com/search?q=why+is+the+sky+blue"

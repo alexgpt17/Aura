@@ -7,4 +7,4 @@ export const PRIVACY_POLICY_URL = 'https://alexgpt17.github.io/Aura/privacy/';
 export const SUPPORT_EMAIL = 'theauradevs@gmail.com';
 
 /** Safari theming extension bundle id (must match Xcode PRODUCT_BUNDLE_IDENTIFIER). */
-export const SAFARI_EXTENSION_BUNDLE_ID = 'com.alexmartens.aura.SafariExtension';
+export const SAFARI_EXTENSION_BUNDLE_ID = 'com.theauradevs.aura.SafariExtension';

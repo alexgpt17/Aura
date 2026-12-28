@@ -1,7 +1,7 @@
 import Foundation
 
 struct ThemeManager {
-    static let appGroup = "group.com.alexmartens.tint"
+    static let appGroup = "group.com.theauradevs.aura"
     
     static func getCurrentTheme() -> [String: Any]? {
         if let defaults = UserDefaults(suiteName: appGroup) {

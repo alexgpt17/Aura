@@ -6,7 +6,7 @@ import React
 @objc(ContentBlockerManager)
 class ContentBlockerManager: NSObject {
   
-  private let appGroupID = "group.com.alexmartens.tint"
+  private let appGroupID = "group.com.theauradevs.aura"
   private let extensionHeartbeatKey = "auraExtensionHeartbeat"
   
   @objc static func requiresMainQueueSetup() -> Bool {

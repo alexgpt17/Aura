@@ -23,7 +23,7 @@ struct AuraFocusFilter: SetFocusFilterIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let appGroupID = "group.com.alexmartens.tint"
+        let appGroupID = "group.com.theauradevs.aura"
         let themeDataKey = "tintThemeData"
 
         guard let defaults = UserDefaults(suiteName: appGroupID) else {

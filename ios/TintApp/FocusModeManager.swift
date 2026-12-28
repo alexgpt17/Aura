@@ -22,7 +22,7 @@ class FocusModeManager: NSObject {
   /// Verifies that the Focus Filter extension is properly configured
   /// by checking if the App Group is accessible and has focus mode settings
   @objc func isFocusFilterConfigured(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-    let appGroupID = "group.com.alexmartens.tint"
+    let appGroupID = "group.com.theauradevs.aura"
     let themeDataKey = "tintThemeData"
     
     guard let defaults = UserDefaults(suiteName: appGroupID) else {
@@ -67,7 +67,7 @@ class FocusModeManager: NSObject {
     }
     
     // Custom themes from App Group
-    let appGroupID = "group.com.alexmartens.tint"
+    let appGroupID = "group.com.theauradevs.aura"
     let themeDataKey = "tintThemeData"
     
     if let defaults = UserDefaults(suiteName: appGroupID) {

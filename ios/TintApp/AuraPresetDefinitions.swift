@@ -152,7 +152,7 @@ struct AuraPresetDefinitions {
 
     /// Load custom themes from App Group storage
     private static func loadCustomThemes() -> [ThemeDefinition]? {
-        let appGroupID = "group.com.alexmartens.tint"
+        let appGroupID = "group.com.theauradevs.aura"
         let themeDataKey = "tintThemeData"
 
         guard let defaults = UserDefaults(suiteName: appGroupID) else { return nil }

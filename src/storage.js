@@ -2,7 +2,7 @@
 import SharedGroupPreferences from 'react-native-shared-group-preferences';
 
 // The App Group ID must match the one used in the native Safari Extension.
-const APP_GROUP = 'group.com.alexmartens.tint';
+const APP_GROUP = 'group.com.theauradevs.aura';
 
 // The key for the single data object shared with the extension.
 const THEME_DATA_KEY = 'tintThemeData';
