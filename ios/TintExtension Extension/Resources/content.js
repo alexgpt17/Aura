@@ -936,6 +936,155 @@
         return null;
     }
 
+    // Google's light state on a dark theme (Dec 28): Google sets every text
+    // color through color variables (221 uses, no fixed colors). Its dark
+    // state uses the same names with light values, which is why it looks
+    // right from the first frame; in the light state the text stayed
+    // Google's near-black until the pass reached it (on first loads and
+    // fast scrolls). The page's own variables are read as its sheets
+    // arrive, and the dark-valued ones are set to the theme's inks: dark
+    // neutrals to its text, mid grays to secondary text, blues to the link.
+    // Nothing is named: Google's variable names change with its deploys.
+    const GOOGLE_INK_ID = 'aura-google-ink';
+    let googleInkSheets = new WeakSet();
+    let googleInkNames = new Set();   // :root custom properties that hold colors
+    let googleBodyVar = '';           // the variable Google colors body text with
+    let googleInkObserver = null;
+    function parseInkColor(value) {
+        return value.charCodeAt(0) === 35 ? H.parseHexColor(value) : (/^rgba?\(/.test(value) && H.parseCssRgb ? H.parseCssRgb(value) : null);
+    }
+    function googleInkRole(value) {
+        const c = parseInkColor(value);
+        if (!c || (c.a != null && c.a < 0.9)) return null;
+        const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+        const chroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+        if (c.b - Math.max(c.r, c.g) > 60 && lum >= 40 && lum < 160) return 'link';
+        if (lum < 60) return 'text';
+        if (lum < 125 && chroma < 50) return 'muted';
+        // Its light surfaces too (the AI Mode composer and the bottom bar
+        // stayed white, and typed text sat dark on them): white to the
+        // theme's background, light grays to a raised shade of it, as
+        // Google's own dark state has them.
+        if (lum > 238 && chroma < 25) return 'bg';
+        if (lum > 200 && chroma < 30) return 'surface';
+        return null;
+    }
+    // Names only: what each holds is read from the values in use when the
+    // sheet is written (the stylesheet text holds Google's light and dark
+    // definitions both).
+    function scanGoogleInkSheet(sheet) {
+        if (!sheet || googleInkSheets.has(sheet)) return;
+        let rules;
+        try { rules = sheet.cssRules; } catch (e) { return; }   // cross-origin: not yet readable
+        googleInkSheets.add(sheet);
+        for (let i = 0; i < rules.length; i++) {
+            const r = rules[i];
+            if (!r || r.type !== 1 || !r.style) continue;
+            const sel = r.selectorText;
+            if (sel === ':root') {
+                const st = r.style;
+                for (let j = 0; j < st.length; j++) {
+                    const name = st[j];
+                    if (name.charCodeAt(0) === 45 && name.charCodeAt(1) === 45 && parseInkColor(st.getPropertyValue(name).trim())) googleInkNames.add(name);
+                }
+            } else if (sel === 'body' && !googleBodyVar) {
+                const m = /^var\((--[\w-]+)/.exec(r.style.getPropertyValue('color').trim());
+                if (m) googleBodyVar = m[1];
+            }
+        }
+    }
+    function writeGoogleInk(theme) {
+        let el = document.getElementById(GOOGLE_INK_ID);
+        // Only Google's light state, told by the color it gives body text
+        // (--bbQxAb on Dec 28: #4e5059 light, #ced0d9 dark). In its dark
+        // state the page already reads right and nothing is changed. The
+        // values are read with this sheet set aside.
+        const roles = {};
+        let light = false;
+        const ours = el && el.sheet;
+        if (ours) ours.disabled = true;
+        try {
+            const cs = getComputedStyle(document.documentElement);
+            const body = googleBodyVar ? parseInkColor(cs.getPropertyValue(googleBodyVar).trim()) : null;
+            light = !!body && (0.2126 * body.r + 0.7152 * body.g + 0.0722 * body.b) < 130;
+            if (light) googleInkNames.forEach(name => {
+                const role = googleInkRole(cs.getPropertyValue(name).trim());
+                if (role) roles[name] = role;
+            });
+        } catch (e) { light = false; }
+        if (ours) ours.disabled = false;
+        if (!light) { if (el) el.remove(); return; }
+        const muted = themeMutedColor(theme);
+        const textRgb = H.parseHexColor(theme.text || '#e0e0e0');
+        const bgRgb = H.parseHexColor(theme.background || '#121212');
+        const mix = (a, b, t) => a && b
+            ? `rgb(${Math.round(a.r + (b.r - a.r) * t)}, ${Math.round(a.g + (b.g - a.g) * t)}, ${Math.round(a.b + (b.b - a.b) * t)})`
+            : null;
+        const ink = {
+            text: theme.text || '#e0e0e0',
+            muted: muted || (textRgb ? `rgba(${textRgb.r}, ${textRgb.g}, ${textRgb.b}, 0.65)` : theme.text),
+            link: themeLinkColor(theme),
+            bg: theme.background || '#121212',
+            surface: mix(bgRgb, textRgb, 0.08) || theme.background || '#121212',
+        };
+        let decl = '';
+        for (const name in roles) decl += `${name}:${ink[roles[name]]}!important;`;
+        const css = decl ? `:root{${decl}}` : '';
+        if (!css) { if (el) el.remove(); return; }
+        if (!el) {
+            el = document.createElement('style');
+            el.id = GOOGLE_INK_ID;
+            (document.head || document.documentElement).appendChild(el);
+        }
+        if (el.textContent !== css) el.textContent = css;
+    }
+    function syncGoogleInk(theme) {
+        const off = () => {
+            const el = document.getElementById(GOOGLE_INK_ID);
+            if (el) el.remove();
+            if (googleInkObserver) { googleInkObserver.disconnect(); googleInkObserver = null; }
+            googleInkSheets = new WeakSet();
+            googleInkNames = new Set();
+            googleBodyVar = '';
+        };
+        if (!theme || !isGoogleHost() || !H || !H.parseHexColor || H.isThemeBackgroundLight(theme.background || '#121212')) return off();
+        const scanAll = () => {
+            const sheets = document.styleSheets;
+            for (let i = 0; i < sheets.length; i++) {
+                const owner = sheets[i].ownerNode;
+                if (owner && owner.id && owner.id.indexOf('aura-') === 0) continue;
+                scanGoogleInkSheet(sheets[i]);
+            }
+        };
+        scanAll();
+        writeGoogleInk(theme);
+        if (googleInkObserver) return;
+        // Google's sheets arrive while it parses, and later with new results:
+        // decide each new one before the frame that paints with it.
+        googleInkObserver = new MutationObserver(records => {
+            if (!currentTheme) return;
+            for (const rec of records) {
+                for (const n of rec.addedNodes) {
+                    if (n.nodeType === 1 && (n.tagName === 'STYLE' || n.tagName === 'LINK')) {
+                        // Every new sheet is judged again: one can switch
+                        // Google to its dark state (its dark values arrive
+                        // after its light ones) without adding variables.
+                        scanAll();
+                        writeGoogleInk(currentTheme);
+                        return;
+                    }
+                }
+            }
+        });
+        try { googleInkObserver.observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
+        try {
+            document.addEventListener('load', e => {
+                const t = e.target;
+                if (t && t.tagName === 'LINK' && currentTheme) { scanAll(); writeGoogleInk(currentTheme); }
+            }, true);
+        } catch (e) {}
+    }
+
     function themeLinkColor(theme) {
         const link = theme.link || '#8ab4f8';
         return H && H.readableLinkColor ? H.readableLinkColor(link, theme.background || '#121212') : link;
@@ -12145,6 +12294,7 @@
         (document.head || document.documentElement).appendChild(styleEl);
         syncRootTokens(styleEl, css);
         rewriteSheetCopies(css);
+        syncGoogleInk(theme);
 
         applyBackgroundColors(theme);
         syncThemeColorMetas();
