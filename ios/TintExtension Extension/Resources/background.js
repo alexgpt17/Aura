@@ -186,7 +186,9 @@ async function syncThemeFromAppGroup() {
             
             lastStatus.error = null;
             reportStatus(themeChanged ? newData : currentData?.tintThemeData);
-            return true;
+            // The app's current settings, for a page that asked (Dec 28: pages
+            // apply this directly instead of trusting the stored copy).
+            return newData;
         } else {
             if (AURA_DEBUG_LOGGING) console.log("Tint background: No themeData in response from native handler");
             lastStatus.error = "No theme data from the app";
@@ -314,7 +316,9 @@ browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
             if (!responseSent) {
                 responseSent = true;
                 if (AURA_DEBUG_LOGGING) console.log("Tint background: Sync complete, sending response");
-                sendResponse({ success: success === true });
+                // The app's settings themselves: the page applies them and
+                // rewrites the stored copy, so a stale copy can't stick.
+                sendResponse({ success: !!success, themeData: (success && typeof success === 'object') ? success : null });
             }
         }).catch((error) => {
             clearTimeout(timeout);

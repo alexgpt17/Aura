@@ -12815,6 +12815,18 @@
                     if (AURA_DEBUG_LOGGING) console.log("Aura Content: Sending checkThemeUpdate to background script");
                     const response = await browser.runtime.sendMessage({ type: "checkThemeUpdate" });
                     if (AURA_DEBUG_LOGGING) console.log("Aura Content: Background script response:", response);
+                    // The app's settings, straight from the background: apply
+                    // them, and rewrite Safari's stored copy (Dec 28: a stale
+                    // copy holding an old schedule kept old themes on pages).
+                    if (response && response.themeData && typeof response.themeData === 'object') {
+                        const td = response.themeData;
+                        const theme = resolveTheme(td);
+                        window.__TINT_THEME_DATA__ = td;
+                        window.__TINT_THEME_DATA__._ready = true;
+                        window.__TINT_THEME__ = theme;
+                        applyTheme(theme);
+                        try { browser.storage.local.set({ tintThemeData: td }); } catch (eSet) {}
+                    }
                     return true;
                 } catch (e) {
                     console.error("Aura Content: Error sending message to background:", e);
@@ -13481,7 +13493,12 @@
 
         let data = null;
         try {
-            data = await (window.__AURA_STORAGE_PROMISE__ || browser.storage.local.get('tintThemeData'));
+            // Never wait on the stored copy for long: the background reply
+            // (requestThemeUpdate) brings the app's settings anyway.
+            data = await Promise.race([
+                window.__AURA_STORAGE_PROMISE__ || browser.storage.local.get('tintThemeData'),
+                new Promise(resolve => setTimeout(() => resolve(null), 1500)),
+            ]);
         } catch (eStorage) {}
         DBG?.storageResolved();
         const td = data?.tintThemeData;
