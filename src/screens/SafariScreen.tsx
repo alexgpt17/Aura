@@ -190,7 +190,6 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.brand, { color: textColor }]}>Aura</Text>
-        <Text style={[styles.tagline, { color: mutedTextColor }]}>Your web. Your colors.</Text>
 
         {showSafariSetupBanner && (
           <TouchableOpacity
@@ -336,8 +335,7 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 32 },
-  brand: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5 },
-  tagline: { fontSize: 16, marginTop: 2, marginBottom: 20 },
+  brand: { fontSize: 34, fontWeight: '800', letterSpacing: -0.5, marginBottom: 18 },
   setupBanner: {
     flexDirection: 'row',
     alignItems: 'center',
