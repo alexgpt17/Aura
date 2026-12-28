@@ -40,7 +40,7 @@ interface Theme {
   preview: { background: string; text: string; link: string };
   backgroundType?: 'color' | 'gradient' | 'split';
   backgroundGradient?: string;
-  category: 'essentials' | 'neutrals' | 'nature' | 'moods' | 'vivid' | 'tints';
+  category: 'essentials' | 'darkmode' | 'nature' | 'moods' | 'vivid' | 'tints';
 }
 
 export const THEME_SECTIONS = THEME_SECTION_DATA as { id: Theme['category']; title: string }[];
@@ -461,7 +461,7 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
           onPress={() => setQuickActionMenu({ visible: false, theme: null, position: { x: 0, y: 0 } })}
         >
           {quickActionMenu.theme && (
-            <View style={[styles.quickActionMenu, { backgroundColor: sectionBgColor, borderColor, top: quickActionMenu.position.y - 100, left: quickActionMenu.position.x - 80 }]}>
+            <View style={[styles.quickActionMenu, { backgroundColor: sectionBgColor, borderColor, top: quickActionMenu.position.y - 130, left: quickActionMenu.position.x - 80 }]}>
               <TouchableOpacity
                 style={[styles.quickActionItem, { borderBottomColor: borderColor }]}
                 onPress={() => {
@@ -482,13 +482,23 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.quickActionItem}
+                style={[styles.quickActionItem, { borderBottomColor: borderColor }]}
                 onPress={() => {
                   handlePreviewTheme(quickActionMenu.theme!);
                   setQuickActionMenu({ visible: false, theme: null, position: { x: 0, y: 0 } });
                 }}
               >
                 <Text style={[styles.quickActionText, { color: textColor }]}>Preview</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.quickActionItem}
+                onPress={() => {
+                  const id = quickActionMenu.theme!.id;
+                  setQuickActionMenu({ visible: false, theme: null, position: { x: 0, y: 0 } });
+                  navigation.navigate('CustomTheme', { startFrom: id });
+                }}
+              >
+                <Text style={[styles.quickActionText, { color: textColor }]}>Customize</Text>
               </TouchableOpacity>
             </View>
           )}

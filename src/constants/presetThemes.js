@@ -11,6 +11,9 @@
 // link color distance) and new distinct ones added; retired ids resolve
 // through RETIRED_PRESET_IDS.
 //
+// Dec 28: Neutrals became the Dark Mode family (Dark Mode's colors with
+// other accents); its four looks moved to Moods and Soft Tints.
+//
 // Every preset passes the readability test: text >= 7:1 on the
 // background, the link (and visited) >= 4.5:1 after the engine's
 // readableLinkColor and apart from the text (>= 1.5:1 or a clear hue
@@ -19,7 +22,7 @@
 
 const THEME_SECTIONS = [
   { id: 'essentials', title: 'ESSENTIALS' },
-  { id: 'neutrals', title: 'NEUTRALS' },
+  { id: 'darkmode', title: 'DARK MODE' },
   { id: 'nature', title: 'NATURE' },
   { id: 'moods', title: 'MOODS' },
   { id: 'vivid', title: 'VIVID' },
@@ -35,11 +38,14 @@ const PRESET_THEME_DATA = [
   { id: 'high-contrast-dark', name: 'High Contrast Dark', category: 'essentials', background: '#000000', text: '#FFFFFF', link: '#FFE066', visited: '#FFB3FF', muted: '#E6E6E6' },
   { id: 'high-contrast-light', name: 'High Contrast Light', category: 'essentials', background: '#FFFFFF', text: '#000000', link: '#0000EE', visited: '#551A8B', muted: '#262626' },
   // —— Neutrals ——
-  { id: 'warm-dark', name: 'Warm Dark', category: 'neutrals', background: '#1E1B18', text: '#EDE6DD', link: '#E3A86B' },
-  { id: 'slate', name: 'Slate', category: 'neutrals', background: '#222831', text: '#E2E6EC', link: '#7CC4FA' },
-  { id: 'warm-light', name: 'Warm Light', category: 'neutrals', background: '#FBF8F3', text: '#2B2520', link: '#9A3E1C' },
-  { id: 'cool-light', name: 'Cool Light', category: 'neutrals', background: '#F4F7FB', text: '#1A2230', link: '#1458C8' },
-  // —— Nature ——
+  // —— Dark Mode: Dark Mode's background, text and secondary text with other accents (Dec 28) ——
+  { id: 'dark-mint', name: 'Dark Mode · Mint', category: 'darkmode', background: '#1F1F1F', text: '#E3E3E3', link: '#8FD6A8', visited: '#C58AF9', muted: '#C4C7C5' },
+  { id: 'dark-amber', name: 'Dark Mode · Amber', category: 'darkmode', background: '#1F1F1F', text: '#E3E3E3', link: '#F2C46D', visited: '#D9A0F5', muted: '#C4C7C5' },
+  { id: 'dark-rose', name: 'Dark Mode · Rose', category: 'darkmode', background: '#1F1F1F', text: '#E3E3E3', link: '#F4A3B8', visited: '#C9A8FF', muted: '#C4C7C5' },
+  { id: 'dark-violet', name: 'Dark Mode · Violet', category: 'darkmode', background: '#1F1F1F', text: '#E3E3E3', link: '#C9A8FF', visited: '#F4A3B8', muted: '#C4C7C5' },
+  { id: 'dark-teal', name: 'Dark Mode · Teal', category: 'darkmode', background: '#1F1F1F', text: '#E3E3E3', link: '#4FD1C5', visited: '#C58AF9', muted: '#C4C7C5' },
+  { id: 'dark-warm', name: 'Dark Mode · Warm', category: 'darkmode', background: '#1F1F1F', text: '#EDE3D6', link: '#E9B27A', visited: '#D9A0F5', muted: '#CFC6BA' },
+
   { id: 'forest', name: 'Forest', category: 'nature', background: '#1A3D1A', text: '#C8E6C9', link: '#6FBF73' },
   { id: 'ocean', name: 'Ocean', category: 'nature', background: '#001F3F', text: '#B3D9FF', link: '#4DA6FF' },
   { id: 'lagoon', name: 'Lagoon', category: 'nature', background: '#062A2A', text: '#D6F5F2', link: '#4FE3D3' },
@@ -49,6 +55,8 @@ const PRESET_THEME_DATA = [
   { id: 'coral', name: 'Coral', category: 'nature', background: '#3A1520', text: '#FFE8E0', link: '#FF6F61' },
   { id: 'sunset', name: 'Sunset', category: 'nature', background: '#2A1030', text: '#FFE4C4', link: '#FF8C42' },
   // —— Moods ——
+  { id: 'slate', name: 'Slate', category: 'moods', background: '#222831', text: '#E2E6EC', link: '#7CC4FA' },
+  { id: 'warm-dark', name: 'Warm Dark', category: 'moods', background: '#1E1B18', text: '#EDE6DD', link: '#E3A86B' },
   { id: 'midnight', name: 'Midnight', category: 'moods', background: '#0A0E27', text: '#E8E6FF', link: '#6C5CE7' },
   { id: 'lavender', name: 'Lavender', category: 'moods', background: '#1E1630', text: '#F3EEFF', link: '#C9B6FF' },
   { id: 'ultraviolet', name: 'Ultraviolet', category: 'moods', background: '#22075A', text: '#EFE6FF', link: '#4CF2B6' },
@@ -67,6 +75,8 @@ const PRESET_THEME_DATA = [
   { id: 'peach', name: 'Peach', category: 'tints', background: '#FFE3D1', text: '#3A1C0C', link: '#0E6B5E' },
   { id: 'clay', name: 'Clay', category: 'tints', background: '#E9C9B4', text: '#2E150A', link: '#1F4E8C', muted: '#4F2A18' },
   { id: 'blossom', name: 'Blossom', category: 'tints', background: '#FBE3EA', text: '#3A1622', link: '#A3124A' },
+  { id: 'warm-light', name: 'Warm Light', category: 'tints', background: '#FBF8F3', text: '#2B2520', link: '#9A3E1C' },
+  { id: 'cool-light', name: 'Cool Light', category: 'tints', background: '#F4F7FB', text: '#1A2230', link: '#1458C8' },
   { id: 'lilac', name: 'Lilac', category: 'tints', background: '#ECE4FB', text: '#26193F', link: '#5A2FC2' },
   { id: 'sky', name: 'Sky', category: 'tints', background: '#D6E6F7', text: '#10233A', link: '#8A1F6B' },
   { id: 'sage', name: 'Sage', category: 'tints', background: '#E1EBDD', text: '#1D2B1C', link: '#1F5FA8', muted: '#384737' },

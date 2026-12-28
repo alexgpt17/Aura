@@ -18,13 +18,24 @@ import ThemePreview from '../components/ThemePreview';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
+import { PRESET_THEMES } from './BrowseThemesScreen';
 
 interface CustomThemeScreenProps {
   navigation: any;
   route?: {
-    params?: {};
+    // startFrom: a preset id, from Browse Themes' "Customize".
+    params?: { startFrom?: string };
   };
 }
+
+// "Start from": Dark Mode and its family first, then the rest.
+const START_FROM = [
+  ...['dark', 'true-black', 'dim', 'light'],
+  ...PRESET_THEMES.filter(t => t.category === 'darkmode').map(t => t.id),
+  ...PRESET_THEMES.filter(t => !['essentials', 'darkmode'].includes(t.category as string)).map(t => t.id),
+]
+  .map(id => PRESET_THEMES.find(t => t.id === id))
+  .filter(Boolean) as typeof PRESET_THEMES;
 
 const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route }) => {
   const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
@@ -38,6 +49,9 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
     type: 'background' | 'text' | 'link';
     value: string;
   } | null>(null);
+  // The theme it started from: its visited and secondary-text colors are
+  // kept while the colors they were made for are unchanged.
+  const [startTheme, setStartTheme] = useState<(typeof PRESET_THEMES)[number] | null>(null);
   const sliderRef = useRef({ width: 280 });
   const brightnessAnim = useRef(new Animated.Value(100)).current;
 
@@ -61,6 +75,30 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
   const background = applyBrightness(baseBackground, brightness);
   const text = applyBrightness(baseText, brightness);
   const link = applyBrightness(baseLink, brightness);
+
+  const startFrom = (theme: (typeof PRESET_THEMES)[number]) => {
+    HapticService.light();
+    setBaseBackground(theme.background);
+    setBaseText(theme.text);
+    setBaseLink(theme.link);
+    setBrightness(100);
+    brightnessAnim.setValue(100);
+    setStartTheme(theme);
+    if (!themeName.trim()) setThemeName(`My ${theme.name}`);
+  };
+
+  useEffect(() => {
+    const id = route?.params?.startFrom;
+    const theme = id && PRESET_THEMES.find(t => t.id === id);
+    if (theme) startFrom(theme);
+    // Once, from the screen's params.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const sameAsStart = (k: 'background' | 'text') =>
+    !!startTheme && brightness === 100 && (k === 'background' ? baseBackground : baseText).toUpperCase() === startTheme[k].toUpperCase();
+  const visited = startTheme?.visited && sameAsStart('background') ? startTheme.visited : undefined;
+  const muted = startTheme?.muted && sameAsStart('background') && sameAsStart('text') ? startTheme.muted : undefined;
 
   const openColorPicker = (
     type: 'background' | 'text' | 'link',
@@ -108,6 +146,8 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
         background,
         text,
         link,
+        ...(visited ? { visited } : {}),
+        ...(muted ? { muted } : {}),
         type: 'safari' as const,
         backgroundType: 'color' as const,
         backgroundGradient: null,
@@ -127,6 +167,8 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
           background,
           text,
           link,
+          ...(visited ? { visited } : {}),
+          ...(muted ? { muted } : {}),
           backgroundType: newTheme.backgroundType,
           backgroundGradient: newTheme.backgroundGradient,
           backgroundImage: null,
@@ -243,6 +285,29 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
           value={themeName}
           onChangeText={setThemeName}
         />
+
+        <Text style={[styles.sectionTitle, { color: textColor }]}>Start from</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.startScroller} contentContainerStyle={styles.startRow}>
+          {START_FROM.map(t => {
+            const on = startTheme?.id === t.id;
+            return (
+              <TouchableOpacity
+                key={t.id}
+                onPress={() => startFrom(t)}
+                style={[styles.startChip, { backgroundColor: t.background, borderColor: on ? appThemeColor : borderColor }, on && styles.startChipOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Start from ${t.name}`}
+              >
+                <View style={[styles.startDot, { backgroundColor: t.link }]} />
+                <Text style={[styles.startName, { color: t.text }]} numberOfLines={1}>{t.name}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+        <Text style={[styles.startHint, { color: textColor === '#FFFFFF' ? '#888888' : '#666666' }]}>
+          Fills in a theme’s exact colors. Change only what you want.
+        </Text>
 
         <Text style={[styles.sectionTitle, { color: textColor }]}>Preview</Text>
         <ThemePreview
@@ -394,6 +459,13 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
 };
 
 const styles = StyleSheet.create({
+  startScroller: { marginHorizontal: -20, marginBottom: 6 },
+  startRow: { paddingHorizontal: 20, gap: 8 },
+  startChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1 },
+  startChipOn: { borderWidth: 2 },
+  startDot: { width: 10, height: 10, borderRadius: 5 },
+  startName: { fontSize: 14, fontWeight: '600' },
+  startHint: { fontSize: 12, marginBottom: 16 },
   container: {
     flex: 1,
   },
