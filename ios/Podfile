@@ -43,5 +43,21 @@ target 'TintApp' do
         puts 'Patched RCT-Folly Expected.h to disable missing folly/coro/Coroutine.h include'
       end
     end
+
+    # Local patch: fmt 11.0.2's consteval format strings fail to compile with
+    # Xcode 26.4+ clang ("call to consteval function ... is not a constant
+    # expression"). Use fmt's non-consteval path, as it already does for
+    # Apple clang < 14.
+    fmt_base = File.join(__dir__, 'Pods', 'fmt', 'include', 'fmt', 'base.h')
+    if File.exist?(fmt_base)
+      contents = File.read(fmt_base)
+      needle = '#elif defined(__apple_build_version__) && __apple_build_version__ < 14000029L'
+      replacement = '#elif defined(__apple_build_version__)'
+      if contents.include?(needle)
+        File.chmod(0644, fmt_base)
+        File.write(fmt_base, contents.sub(needle, replacement))
+        puts 'Patched fmt base.h to disable consteval on Apple clang'
+      end
+    end
   end
 end
