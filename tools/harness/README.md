@@ -75,7 +75,7 @@ node run.js --compare out/<baseline> out/<fix>
 Replays use the same DOM every time, so paint diffs and timings compare like for like.
 
 ## Limits
-- **Not the real extension.** This doesn't run Safari's extension runtime, its real injection timing (Preload Top Hit, cold extension), or background.js. Use the Simulator for those (see RELEASE_PLAN.md).
+- **Not the real extension.** This doesn't run Safari's extension runtime, its real injection timing (Preload Top Hit, cold extension), or background.js. Use the Simulator for those.
 - **Not phone speed.** A Mac is roughly 2–3× faster than an iPhone. Compare runs with each other, not with what you feel on the phone.
 - **Logged-out pages only.** Reddit's logged-out comment box may need a login. The typing scenario then falls back to the first editable it finds, which is recorded as `typingTarget`.
 - **The fixtures are synthetic.** They work offline, for engine A/B runs. Each file's header comment says what it models:
@@ -91,7 +91,7 @@ Replays use the same DOM every time, so paint diffs and timings compare like for
   - `fixture-late-text`: post cards whose text is in `div`/`span` with authored dark colors, hydrated into the viewport every 100 ms for ~2.5 s, plus 1500 off-screen rows (6-1, text colors catching up).
   - `fixture-buttons`: Walmart full-width white strip and "Give feedback", Airbnb chips/badge/pill, Amazon gradient "Add to Cart", a Reddit-style draft sheet in a shadow root that re-renders with `innerHTML` (B-1, X-6, R-3).
   - `fixture-forms`: served as `docs.google.com`. `div[role=checkbox|radio|switch]` whose state is their own fill, `[aria-selected]` tabs, and the "Autosave your work" dialog (F-1).
-  - `fixture-google-aimode`: served as `www.google.com`. AI Overview with the "Show more" fade, an AI Mode answer card that streams, and a fixed composer bar > pill > textarea that mutates on every keystroke (Type-2, G-1, G-2). The Session 5 engine hangs on it (see RELEASE_PLAN Session 6). Session 7 (G-5): a sticky top bar and the composer inside `#rso`, and a fixed band under the composer painted with a gradient only.
+  - `fixture-google-aimode`: served as `www.google.com`. AI Overview with the "Show more" fade, an AI Mode answer card that streams, and a fixed composer bar > pill > textarea that mutates on every keystroke (Type-2, G-1, G-2). The Session 5 engine hangs on it. Session 7 (G-5): a sticky top bar and the composer inside `#rso`, and a fixed band under the composer painted with a gradient only.
   - `fixture-google-aimode-deep`: the same with the answer card 9 divs deep, like real Google. Use it for typing before/after.
 
   - `fixture-promo-sheet` (Session 7): served as `www.google.com`. Google's "Keep things dark while you browse" app promo: a role-less fixed bottom sheet at z-index 2000 (G-4).
