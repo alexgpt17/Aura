@@ -31,27 +31,27 @@ export async function getSafariExtensionState(): Promise<SafariExtensionState> {
 }
 
 /**
- * How to turn on the extension in current iOS (Apple's iPhone User Guide,
- * "Get extensions to customize Safari"). One source for onboarding, the
- * Themes home banner, Settings, and the review notes.
+ * How to turn on the extension in current iOS, from Safari's page menu (the
+ * route the app shows in SafariSetupSteps). Text form for the review notes.
  */
 export const SAFARI_SETUP_STEPS = [
-  'Open Settings, then tap Apps, then Safari (on iOS 17: just Safari)',
-  'Tap Extensions, then Aura',
-  'Turn on Allow Extension',
-  'Under permissions, set All Websites to Allow',
+  'Open Safari on any page',
+  'Tap the page menu button at the left of the address bar',
+  'Tap Manage Extensions',
+  'Turn on Aura, then tap the checkmark to close the list',
+  'Open the page menu again and tap Aura',
+  'Tap Always Allow…, then Always Allow on Every Website',
 ];
 
-/** The shorter route from inside Safari. */
+/** The route through Settings. */
 export const SAFARI_SETUP_ALTERNATIVE =
-  'Or in Safari: tap the page menu at the left of the address bar, then Manage Extensions, and turn on Aura.';
+  'Or in Settings: Apps → Safari → Extensions → Aura. Turn on Allow Extension and allow it on all websites.';
 
 export function getSafariExtensionEnableInstructions(): string {
   return (
     'To apply themes in Safari:\n\n' +
     SAFARI_SETUP_STEPS.map((s, i) => `${i + 1}. ${s}`).join('\n') +
     '\n\n' +
-    SAFARI_SETUP_ALTERNATIVE +
-    '\n\nThen pick a theme here and open any site in Safari.'
+    SAFARI_SETUP_ALTERNATIVE
   );
 }

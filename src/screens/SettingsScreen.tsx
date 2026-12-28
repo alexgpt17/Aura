@@ -15,10 +15,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SUPPORT_EMAIL } from '../constants/AppConfig';
 import { getAppVersionLabel } from '../services/AppInfo';
-import {
-  getSafariExtensionEnableInstructions,
-  getSafariExtensionState,
-} from '../services/SafariExtensionService';
+import { getSafariExtensionState } from '../services/SafariExtensionService';
 
 interface SettingsScreenProps {
   navigation: any;
@@ -156,7 +153,7 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
             icon={safariExtensionEnabled ? 'checkmark-circle-outline' : 'extension-puzzle-outline'}
             label={safariExtensionEnabled ? 'Aura is on in Safari' : 'Turn on Aura in Safari'}
             detail="Steps to turn on the extension"
-            onPress={() => Alert.alert('Turn on Aura in Safari', getSafariExtensionEnableInstructions())}
+            onPress={() => navigation.navigate('SafariSetup')}
             last
           />
         </View>

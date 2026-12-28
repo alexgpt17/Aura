@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,8 +7,6 @@ import {
   ScrollView,
   Animated,
   Image,
-  AppState,
-  Linking,
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,14 +15,9 @@ import HapticService from '../services/HapticService';
 import ThemeCard from '../components/ThemeCard';
 import ThemePreview from '../components/ThemePreview';
 import { PRESET_THEME_DATA } from '../constants/presetThemes';
-import { PRIVACY_POLICY_URL } from '../constants/AppConfig';
 import { applyGlobalTheme } from '../services/ThemeApply';
-import { getThemes, saveThemes } from '../storage';
-import {
-  SAFARI_SETUP_STEPS,
-  SAFARI_SETUP_ALTERNATIVE,
-  getSafariExtensionState,
-} from '../services/SafariExtensionService';
+import { getThemes } from '../storage';
+import SafariSetupSteps from '../components/SafariSetupSteps';
 
 // The app icon's palette.
 const BG = '#101912';
@@ -55,7 +48,6 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const [demo, setDemo] = useState(0);
-  const [extensionSeen, setExtensionSeen] = useState(false);
   const [picked, setPicked] = useState<any | null>(null);
   const fade = useRef(new Animated.Value(0)).current;
   const demoFade = useRef(new Animated.Value(1)).current;
@@ -76,30 +68,6 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
     }, 2000);
     return () => clearInterval(id);
   }, [page, demoFade]);
-
-  // Page 2: the extension writes a heartbeat into the App Group each time
-  // Safari runs it. Check on return to the app and every few seconds.
-  const checkExtension = useCallback(async () => {
-    const state = await getSafariExtensionState();
-    if (state.lastSeen > 0 || state.isEnabled) {
-      setExtensionSeen(seen => {
-        if (!seen) HapticService.success();
-        return true;
-      });
-      const data = await getThemes();
-      if (!data?.hasCompletedSafariSetup) await saveThemes({ ...data, hasCompletedSafariSetup: true });
-    }
-  }, []);
-
-  useEffect(() => {
-    checkExtension();
-    const sub = AppState.addEventListener('change', s => s === 'active' && checkExtension());
-    const id = page === 1 && !extensionSeen ? setInterval(checkExtension, 3000) : null;
-    return () => {
-      sub.remove();
-      if (id) clearInterval(id);
-    };
-  }, [page, extensionSeen, checkExtension]);
 
   // Page 3: start on the theme already chosen, if any.
   useEffect(() => {
@@ -179,37 +147,8 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
     // 2. Turn it on in Safari
     <View key="safari" style={styles.center}>
       <Text style={styles.title}>Turn on Aura in Safari</Text>
-      <View style={styles.steps}>
-        {SAFARI_SETUP_STEPS.map((s, i) => (
-          <View key={s} style={styles.step}>
-            <View style={styles.stepNumber}>
-              <Text style={styles.stepNumberText}>{i + 1}</Text>
-            </View>
-            <Text style={styles.stepText}>{s}</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.note}>{SAFARI_SETUP_ALTERNATIVE}</Text>
-      {extensionSeen ? (
-        <View style={[styles.status, styles.statusOn]} accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={22} color={MINT} />
-          <Text style={styles.statusText}>Aura is on in Safari</Text>
-        </View>
-      ) : (
-        <TouchableOpacity
-          style={styles.status}
-          onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})}
-          accessibilityRole="button"
-          accessibilityHint="Opens a page in Safari, so Aura can tell it is on"
-        >
-          <Ionicons name="compass-outline" size={22} color={MINT} />
-          <View style={styles.statusTextWrap}>
-            <Text style={styles.statusText}>Try it in Safari</Text>
-            <Text style={styles.statusSub}>Once a page opens with Aura on, this shows a check.</Text>
-          </View>
-        </TouchableOpacity>
-      )}
-      <Text style={styles.later}>You can do this later: the Themes tab shows these steps until Aura is on.</Text>
+      <SafariSetupSteps />
+      <Text style={[styles.later, styles.laterGap]}>You can do this later: the Themes tab shows these steps until Aura is on.</Text>
     </View>,
     // 3. Pick your first theme
     <View key="pick" style={styles.center}>
@@ -320,39 +259,8 @@ const styles = StyleSheet.create({
   demoLabelText: { color: MUTED, fontSize: 14, fontWeight: '600' },
   title: { color: TEXT, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, textAlign: 'center', marginBottom: 16 },
   body: { color: MUTED, fontSize: 17, lineHeight: 24, textAlign: 'center', paddingHorizontal: 8 },
-  steps: {
-    alignSelf: 'stretch',
-    backgroundColor: SURFACE,
-    borderColor: BORDER,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    padding: 16,
-    gap: 14,
-    marginBottom: 12,
-  },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepNumber: { width: 28, height: 28, borderRadius: 14, backgroundColor: MINT, alignItems: 'center', justifyContent: 'center' },
-  stepNumberText: { color: INK, fontWeight: '800', fontSize: 14 },
-  stepText: { color: TEXT, fontSize: 16, lineHeight: 21, flex: 1 },
-  note: { color: MUTED, fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 16 },
-  status: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 56,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: BORDER,
-    marginBottom: 16,
-  },
-  statusOn: { borderColor: MINT, backgroundColor: SURFACE },
-  statusTextWrap: { flex: 1 },
-  statusText: { color: TEXT, fontSize: 16, fontWeight: '700' },
-  statusSub: { color: MUTED, fontSize: 13, lineHeight: 18, marginTop: 2 },
   later: { color: MUTED, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  laterGap: { marginTop: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginBottom: 20 },
   bottom: { paddingHorizontal: 24, paddingTop: 8 },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginBottom: 20, gap: 8 },

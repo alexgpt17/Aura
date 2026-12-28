@@ -19,10 +19,7 @@ import Snackbar from '../components/Snackbar';
 import { PRESET_THEMES } from './BrowseThemesScreen';
 import { applyGlobalTheme } from '../services/ThemeApply';
 import HapticService from '../services/HapticService';
-import {
-  getSafariExtensionEnableInstructions,
-  getSafariExtensionState,
-} from '../services/SafariExtensionService';
+import { getSafariExtensionState } from '../services/SafariExtensionService';
 
 interface SafariScreenProps {
   navigation: any;
@@ -198,15 +195,15 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
         {showSafariSetupBanner && (
           <TouchableOpacity
             style={[styles.setupBanner, { backgroundColor: sectionBgColor, borderColor: '#E0A44B' }]}
-            onPress={() => Alert.alert('Turn on Aura in Safari', getSafariExtensionEnableInstructions())}
+            onPress={() => navigation.navigate('SafariSetup')}
             accessibilityRole="button"
-            accessibilityLabel="The Safari extension is not on yet. Tap for steps."
+            accessibilityLabel="The Safari extension is not on yet. Tap to see how to turn it on."
           >
             <Ionicons name="extension-puzzle-outline" size={22} color="#E0A44B" />
             <View style={styles.setupTextWrap}>
               <Text style={[styles.setupTitle, { color: textColor }]}>Finish Safari setup</Text>
               <Text style={[styles.setupBody, { color: mutedTextColor }]}>
-                Themes apply once Aura is on in Settings → Apps → Safari → Extensions. Tap for steps.
+                Themes apply once Aura is on in Safari. Tap to see how.
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={mutedTextColor} />
