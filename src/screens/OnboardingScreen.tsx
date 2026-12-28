@@ -36,10 +36,10 @@ const presetById = (id: string) => (PRESET_THEME_DATA as any[]).find(t => t.id =
 
 // Page 1 cycles one page through these: the site's own colors, then themes.
 const ORIGINAL = { id: 'original', name: 'Original', background: '#FFFFFF', text: '#000000', link: '#0066CC' };
-const BEFORE_AFTER = [ORIGINAL, ...['forest', 'midnight', 'sunset'].map(presetById).filter(Boolean)];
+const BEFORE_AFTER = [ORIGINAL, ...['dark', 'forest', 'sunset'].map(presetById).filter(Boolean)];
 
 // Page 3: first-theme choices, distinct at a glance.
-const FIRST_PICKS = ['forest', 'midnight', 'sunset', 'lagoon', 'dark', 'light'].map(presetById).filter(Boolean);
+const FIRST_PICKS = ['dark', 'forest', 'midnight', 'sunset', 'lagoon', 'light'].map(presetById).filter(Boolean);
 
 const PAGE_COUNT = 3;
 
@@ -128,13 +128,13 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
         <Image source={require('../../assets/aura-icon.png')} style={styles.iconSmall} accessibilityIgnoresInvertColors />
         <View>
           <Text style={styles.brand}>Aura</Text>
-          <Text style={styles.lead}>Themes for Safari</Text>
+          <Text style={styles.lead}>Dark mode & themes for Safari</Text>
         </View>
       </View>
       <Animated.View
         style={[styles.demo, { opacity: demoFade }]}
         accessible
-        accessibilityLabel="A web page shown in its own colors, then in the Forest, Midnight and Sunset themes"
+        accessibilityLabel="A web page shown in its own colors, then in Dark Mode, Forest and Sunset"
       >
         <ThemePreview background={shown.background} text={shown.text} link={shown.link} />
       </Animated.View>
@@ -142,7 +142,7 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
         <Text style={styles.demoLabelText}>{demo === 0 ? 'The site’s own colors' : `With ${shown.name}`}</Text>
       </View>
       <Text style={styles.title}>Your web. Your colors.</Text>
-      <Text style={styles.body}>Aura recolors the websites you visit in Safari: backgrounds, text, links and buttons.</Text>
+      <Text style={styles.body}>Dark mode for every website in Safari, or a theme of your own: backgrounds, text, links and buttons.</Text>
     </View>,
     // 2. Turn it on in Safari
     <View key="safari" style={styles.center}>

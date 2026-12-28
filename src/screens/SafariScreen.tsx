@@ -35,9 +35,9 @@ interface CurrentTheme {
   backgroundGradient?: string | null;
 }
 
-// Shown when nothing is favorited yet: looks that show how far a theme
-// goes beyond dark mode.
-const FEATURED_IDS = ['forest', 'midnight', 'sunset', 'lagoon', 'cobalt', 'sepia', 'dark', 'light'];
+// Shown when nothing is favorited yet: Dark Mode first, then looks that
+// show how far a theme goes beyond it.
+const FEATURED_IDS = ['dark', 'forest', 'midnight', 'sunset', 'lagoon', 'cobalt', 'sepia', 'light'];
 
 const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
   const {
