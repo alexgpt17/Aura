@@ -602,7 +602,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n# Release builds ship the content scripts without comments and whitespace\n# (names kept, nothing rewritten): Safari compiles them before every page.\nif [ \"${CONFIGURATION}\" != \"Release\" ]; then exit 0; fi\n. \"${SRCROOT}/.xcode.env\"\nif [ -f \"${SRCROOT}/.xcode.env.local\" ]; then . \"${SRCROOT}/.xcode.env.local\"; fi\nDIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\"${NODE_BINARY}\" \"${SRCROOT}/../tools/minify-extension.js\" \"${DIR}/content.js\" \"${DIR}/themeHeuristics.js\"\n";
+			shellScript = "set -e\n# Release builds ship the content scripts without comments and whitespace\n# (names kept, nothing rewritten): Safari compiles them before every page.\nif [ \"${CONFIGURATION}\" != \"Release\" ]; then exit 0; fi\n. \"${SRCROOT}/.xcode.env\"\nif [ -f \"${SRCROOT}/.xcode.env.local\" ]; then . \"${SRCROOT}/.xcode.env.local\"; fi\nDIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\"${NODE_BINARY}\" \"${SRCROOT}/../tools/minify-extension.js\" \"${DIR}/content.js\" \"${DIR}/themeHeuristics.js\" \"${DIR}/background.js\" \"${DIR}/injected.js\" \"${DIR}/splitTheme.js\" \"${DIR}/themeResolve.js\"\n";
 			showEnvVarsInLog = 0;
 		};
 		57CE87294BA909C3657CB71C /* [CP] Check Pods Manifest.lock */ = {
