@@ -29,7 +29,7 @@ interface CustomTheme {
 
 
 const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigation }) => {
-  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
+  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, mutedTextColor } = useAppTheme();
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
 
@@ -225,9 +225,9 @@ const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigat
 
         {allItems.length === 0 && (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>No custom themes yet</Text>
-            <Text style={styles.emptyStateSubtext}>
-              Tap "Create Theme" to create your first custom theme.
+            <Text style={[styles.emptyStateText, { color: textColor }]}>No themes of your own yet</Text>
+            <Text style={[styles.emptyStateSubtext, { color: mutedTextColor }]}>
+              Tap Create Theme to make one. You can start from any theme and change only what you want.
             </Text>
           </View>
         )}
