@@ -168,7 +168,7 @@ const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }) => {
           />
         ))}
       </View>
-      <Text style={styles.body}>All {PRESET_THEME_DATA.length} themes are in the library, and you can make your own.</Text>
+      <Text style={styles.body}>Choose from our preset themes in the library, or make one of your own.</Text>
     </View>,
   ];
 

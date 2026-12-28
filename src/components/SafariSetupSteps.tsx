@@ -8,20 +8,29 @@ import { getSafariExtensionState } from '../services/SafariExtensionService';
 import { getThemes, saveThemes } from '../storage';
 
 // How to turn on the extension from Safari's own page menu (the quickest
-// route on current iOS), drawn as steps with the icons Safari shows. Used by
-// the welcome's page 2 and the Safari setup screen.
+// route on current iOS), in two short groups. Used by the welcome's page 2
+// and the Safari setup screen.
 
 /** Safari's page menu button: a page above two lines. */
-const PageMenuGlyph: React.FC<{ color: string; size?: number }> = ({ color, size = 18 }) => (
-  <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }}>
-    <View style={{ width: size * 0.78, height: size * 0.46, borderRadius: size * 0.12, borderWidth: 1.6, borderColor: color }} />
-    <View style={{ width: size * 0.78, height: 1.6, backgroundColor: color, marginTop: size * 0.1, borderRadius: 1 }} />
-    <View style={{ width: size * 0.5, height: 1.6, backgroundColor: color, marginTop: size * 0.08, borderRadius: 1, alignSelf: 'flex-start', marginLeft: size * 0.11 }} />
+const PageMenuGlyph: React.FC<{ color: string; size?: number }> = ({ color, size = 20 }) => (
+  <View style={[glyph.box, { width: size, height: size }]}>
+    <View style={[glyph.page, { width: size * 0.78, height: size * 0.46, borderRadius: size * 0.12, borderColor: color }]} />
+    <View style={[glyph.line, { width: size * 0.78, marginTop: size * 0.1, backgroundColor: color }]} />
+    <View style={[glyph.line, glyph.short, { width: size * 0.5, marginTop: size * 0.08, marginLeft: size * 0.11, backgroundColor: color }]} />
   </View>
 );
 
+const glyph = StyleSheet.create({
+  box: { justifyContent: 'center', alignItems: 'center' },
+  page: { borderWidth: 1.6 },
+  line: { height: 1.6, borderRadius: 1 },
+  short: { alignSelf: 'flex-start' },
+});
+
+type Step = { icon: React.ReactNode; title: string; detail?: string; action?: React.ReactNode };
+
 const SafariSetupSteps: React.FC = () => {
-  const { appThemeColor, textColor, mutedTextColor, sectionBgColor, borderColor } = useAppTheme();
+  const { appThemeColor, onAccentColor, textColor, mutedTextColor, sectionBgColor, borderColor } = useAppTheme();
   const [extensionSeen, setExtensionSeen] = useState(false);
 
   // The extension writes a heartbeat into the App Group each time Safari
@@ -48,32 +57,16 @@ const SafariSetupSteps: React.FC = () => {
     };
   }, [extensionSeen, check]);
 
-  const accent = (t: string) => <Text style={{ color: appThemeColor, fontWeight: '700' }}>{t}</Text>;
-  const bubble = (n: number | null) => (
-    <View style={[styles.bubble, { borderColor: appThemeColor }]}>
-      {n === null ? (
-        <Ionicons name="checkmark" size={16} color={appThemeColor} />
-      ) : (
-        <Text style={[styles.bubbleText, { color: appThemeColor }]}>{n}</Text>
-      )}
-    </View>
-  );
-  const row = (n: number | null, body: React.ReactNode, extra?: React.ReactNode, label?: string) => (
-    <View style={styles.row} accessible={!extra} accessibilityLabel={label}>
-      {bubble(n)}
-      <View style={styles.rowBody}>
-        {typeof body === 'string' ? <Text style={[styles.text, { color: textColor }]}>{body}</Text> : body}
-        {extra}
-      </View>
-    </View>
-  );
+  const tile = (child: React.ReactNode) => <View style={[styles.tile, { backgroundColor: appThemeColor }]}>{child}</View>;
+  const icon = (name: string) => tile(<Ionicons name={name} size={20} color={onAccentColor} />);
 
-  return (
-    <View style={styles.wrap}>
-      {row(
-        1,
+  const turnOn: Step[] = [
+    {
+      icon: icon('compass-outline'),
+      title: 'Open any page in Safari',
+      action: (
         <TouchableOpacity
-          style={[styles.openButton, { backgroundColor: sectionBgColor, borderColor: appThemeColor }]}
+          style={[styles.action, { borderColor: appThemeColor }]}
           onPress={() => {
             HapticService.light();
             Linking.openURL(PRIVACY_POLICY_URL).catch(() => {});
@@ -82,167 +75,84 @@ const SafariSetupSteps: React.FC = () => {
           accessibilityLabel="Open Safari"
           accessibilityHint="Opens a page in Safari, where you turn on Aura"
         >
-          <Text style={[styles.openButtonText, { color: appThemeColor }]}>Open Safari</Text>
-          <Ionicons name="arrow-up-outline" size={18} color={appThemeColor} style={styles.openArrow} />
-        </TouchableOpacity>,
-      )}
+          <Text style={[styles.actionText, { color: appThemeColor }]}>Open</Text>
+        </TouchableOpacity>
+      ),
+    },
+    { icon: tile(<PageMenuGlyph color={onAccentColor} />), title: 'Tap the page menu', detail: 'The button at the left of the address bar.' },
+    { icon: icon('extension-puzzle-outline'), title: 'Choose Manage Extensions', detail: 'Switch on Aura, then close the list.' },
+  ];
+  const allow: Step[] = [
+    {
+      icon: tile(<Image source={require('../../assets/aura-icon.png')} style={styles.appIcon} accessibilityIgnoresInvertColors />),
+      title: 'Tap Aura in the page menu',
+    },
+    { icon: icon('shield-checkmark-outline'), title: 'Choose Always Allow…', detail: 'Then Always Allow on Every Website.' },
+  ];
 
-      {row(
-        2,
-        <Text style={[styles.text, { color: textColor }]}>
-          Tap the page menu <PageMenuGlyph color={appThemeColor} /> at the left of the address bar
-        </Text>,
-        <View style={[styles.bar, { backgroundColor: sectionBgColor, borderColor }]} accessible={false}>
-          <View style={[styles.barCircle, { borderColor }]}>
-            <Ionicons name="chevron-back" size={16} color={mutedTextColor} />
+  const group = (title: string, steps: Step[]) => (
+    <View style={[styles.card, { backgroundColor: sectionBgColor, borderColor }]}>
+      <Text style={[styles.cardTitle, { color: mutedTextColor }]}>{title}</Text>
+      {steps.map((s, i) => (
+        <View
+          key={s.title}
+          style={[styles.row, i > 0 && { borderTopColor: borderColor, borderTopWidth: StyleSheet.hairlineWidth }]}
+          accessible={!s.action}
+          accessibilityLabel={s.detail ? `${s.title}. ${s.detail}` : s.title}
+        >
+          {s.icon}
+          <View style={styles.rowText}>
+            <Text style={[styles.title, { color: textColor }]}>{s.title}</Text>
+            {!!s.detail && <Text style={[styles.detail, { color: mutedTextColor }]}>{s.detail}</Text>}
           </View>
-          <View style={[styles.barField, { borderColor }]}>
-            <View style={[styles.barFocus, { borderColor: appThemeColor }]}>
-              <PageMenuGlyph color={textColor} size={16} />
-            </View>
-            <Text style={[styles.barUrl, { color: mutedTextColor }]} numberOfLines={1}>
-              example.com
-            </Text>
-            <Ionicons name="refresh" size={14} color={mutedTextColor} />
-          </View>
-          <View style={[styles.barCircle, { borderColor }]}>
-            <Ionicons name="ellipsis-horizontal" size={16} color={mutedTextColor} />
-          </View>
-        </View>,
-        'Step 2: tap the page menu button at the left of the address bar',
-      )}
+          {s.action}
+        </View>
+      ))}
+    </View>
+  );
 
-      {row(
-        3,
-        <Text style={[styles.text, { color: textColor }]}>
-          Tap <Ionicons name="extension-puzzle-outline" size={18} color={appThemeColor} /> {accent('Manage Extensions')}
-        </Text>,
-      )}
-
-      {row(
-        4,
-        <Text style={[styles.text, { color: textColor }]}>
-          Turn on {accent('Aura')}, then tap <Ionicons name="checkmark" size={18} color={appThemeColor} /> to close the list
-        </Text>,
-      )}
-
-      {row(
-        5,
-        <View style={styles.inline}>
-          <Text style={[styles.text, { color: textColor }]}>Open the page menu again and tap </Text>
-          <Image source={require('../../assets/aura-icon.png')} style={styles.inlineIcon} accessibilityIgnoresInvertColors />
-          <Text style={[styles.text, { color: textColor }]}> {accent('Aura')}</Text>
-        </View>,
-        undefined,
-        'Step 5: open the page menu again and tap Aura',
-      )}
-
-      {row(
-        6,
-        <Text style={[styles.text, { color: textColor }]}>
-          Tap {accent('Always Allow…')}, then {accent('Always Allow on Every Website')}
-        </Text>,
-        <View style={[styles.note, { backgroundColor: sectionBgColor, borderColor }]}>
-          <Ionicons name="lock-closed-outline" size={18} color={mutedTextColor} />
-          <Text style={[styles.noteText, { color: mutedTextColor }]}>
-            Aura only changes colors on your iPhone. It never collects or sends what you browse.
-          </Text>
-        </View>,
-      )}
+  return (
+    <View style={styles.wrap}>
+      {group('TURN ON AURA', turnOn)}
+      {group('LET IT THEME EVERY SITE', allow)}
 
       <View
-        style={[styles.status, { borderColor: extensionSeen ? appThemeColor : borderColor, backgroundColor: extensionSeen ? sectionBgColor : 'transparent' }]}
+        style={[styles.status, { borderColor: extensionSeen ? appThemeColor : borderColor }]}
         accessibilityLiveRegion="polite"
       >
-        {bubble(null)}
+        <Ionicons
+          name={extensionSeen ? 'checkmark-circle' : 'ellipse-outline'}
+          size={24}
+          color={extensionSeen ? appThemeColor : mutedTextColor}
+        />
         <Text style={[styles.statusText, { color: extensionSeen ? textColor : mutedTextColor }]}>
-          {extensionSeen ? 'Aura is on in Safari. You’re all set.' : 'Once Aura has run on a page, this turns on here.'}
+          {extensionSeen ? 'Aura is on in Safari. You’re all set.' : 'This turns green once Aura has run on a page.'}
         </Text>
       </View>
 
-      <Text style={[styles.alt, { color: mutedTextColor }]}>
-        Or in Settings: Apps → Safari → Extensions → Aura. Turn on Allow Extension and allow it on all websites.
+      <Text style={[styles.fine, { color: mutedTextColor }]}>
+        Aura only changes colors on your iPhone and never sends what you browse anywhere.{'\n'}
+        Prefer Settings? Apps → Safari → Extensions → Aura.
       </Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  wrap: { alignSelf: 'stretch', gap: 18 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
-  rowBody: { flex: 1, gap: 12, paddingTop: 3 },
-  bubble: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  bubbleText: { fontSize: 15, fontWeight: '800' },
-  text: { fontSize: 17, lineHeight: 24 },
-  inline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  inlineIcon: { width: 20, height: 20, borderRadius: 5 },
-  openButton: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 18,
-    borderRadius: 22,
-    borderWidth: 1,
-    marginTop: -3,
-  },
-  openButtonText: { fontSize: 17, fontWeight: '700' },
-  openArrow: { transform: [{ rotate: '45deg' }] },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 10,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  barCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barField: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingRight: 10,
-  },
-  barFocus: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barUrl: { flex: 1, fontSize: 13, textAlign: 'center' },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  noteText: { flex: 1, fontSize: 14, lineHeight: 19 },
-  status: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
+  wrap: { alignSelf: 'stretch', gap: 14 },
+  card: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 },
+  cardTitle: { fontSize: 12, fontWeight: '700', letterSpacing: 1, marginBottom: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, minHeight: 56 },
+  tile: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  appIcon: { width: 24, height: 24, borderRadius: 6 },
+  rowText: { flex: 1 },
+  title: { fontSize: 16, fontWeight: '600' },
+  detail: { fontSize: 14, lineHeight: 19, marginTop: 2 },
+  action: { minHeight: 36, minWidth: 64, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  actionText: { fontSize: 15, fontWeight: '700' },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1 },
   statusText: { flex: 1, fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  alt: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  fine: { fontSize: 13, lineHeight: 19, textAlign: 'center' },
 });
 
 export default SafariSetupSteps;
