@@ -1,12 +1,22 @@
-import { NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 const { ContentBlockerManager } = NativeModules;
 
-/** "1.0 (1)": the bundle's version and build number, or "" off iOS. */
+function constants(): { appVersion?: string; buildNumber?: string; deviceModel?: string } {
+  return ContentBlockerManager?.getConstants?.() ?? ContentBlockerManager ?? {};
+}
+
+/** "1.0": the bundle's version, or "" off iOS. */
 export function getAppVersionLabel(): string {
-  const c = ContentBlockerManager?.getConstants?.() ?? ContentBlockerManager ?? {};
-  const version = c.appVersion || '';
-  const build = c.buildNumber || '';
-  if (!version) return '';
-  return build ? `${version} (${build})` : version;
+  return constants().appVersion || '';
+}
+
+/** For support reports: app version and build, iOS version, iPhone model. */
+export function getDiagnostics(): { app: string; ios: string; device: string } {
+  const c = constants();
+  return {
+    app: c.buildNumber ? `${c.appVersion} (${c.buildNumber})` : c.appVersion || '',
+    ios: String(Platform.Version),
+    device: c.deviceModel || '',
+  };
 }

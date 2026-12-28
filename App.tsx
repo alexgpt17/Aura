@@ -19,6 +19,7 @@ import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
 import FocusModeScreen from './src/screens/FocusModeScreen';
 import FocusModeThemeSelectionScreen from './src/screens/FocusModeThemeSelectionScreen';
 import SafariSetupScreen from './src/screens/SafariSetupScreen';
+import WebsiteHelpScreen from './src/screens/WebsiteHelpScreen';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 
 const Stack = createNativeStackNavigator();
@@ -162,6 +163,7 @@ const App = () => {
             <Stack.Screen name="FocusModeThemeSelection" component={FocusModeThemeSelectionScreen} />
             <Stack.Screen name="Onboarding" component={OnboardingReplay} options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="SafariSetup" component={SafariSetupScreen} options={{ presentation: 'modal' }} />
+            <Stack.Screen name="WebsiteHelp" component={WebsiteHelpScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       </SafeAreaProvider>

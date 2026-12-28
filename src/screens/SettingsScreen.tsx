@@ -7,14 +7,14 @@ import {
   ScrollView,
   Switch,
   Alert,
-  Linking,
 } from 'react-native';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SUPPORT_EMAIL } from '../constants/AppConfig';
-import { getAppVersionLabel } from '../services/AppInfo';
+import { getAppVersionLabel, getDiagnostics } from '../services/AppInfo';
+import { composeSupportEmail } from '../services/ReportService';
 import { getSafariExtensionState } from '../services/SafariExtensionService';
 
 interface SettingsScreenProps {
@@ -170,18 +170,39 @@ const SettingsScreen: React.FC<SettingsScreenProps> = ({ navigation }) => {
           />
         </View>
 
-        <Text style={[styles.sectionTitle, { color: mutedTextColor }]}>ABOUT</Text>
+        <Text style={[styles.sectionTitle, { color: mutedTextColor }]}>HELP</Text>
         <View style={[styles.card, { backgroundColor: sectionBgColor, borderColor }]}>
-          <Row colors={colors} icon="sparkles-outline" label="Show welcome again" onPress={() => navigation.navigate('Onboarding')} />
-          <Row colors={colors} icon="shield-checkmark-outline" label="Privacy Policy" onPress={() => navigation.navigate('PrivacyPolicy')} />
+          <Row
+            colors={colors}
+            icon="construct-outline"
+            label="A website doesn’t look right"
+            detail="What to try, and how to report it"
+            onPress={() => navigation.navigate('WebsiteHelp')}
+          />
+          <Row
+            colors={colors}
+            icon="book-outline"
+            label="Getting started"
+            detail="A short tour of Aura"
+            onPress={() => navigation.navigate('Onboarding')}
+          />
           <Row
             colors={colors}
             icon="mail-outline"
-            label="Contact the developer"
+            label="Contact support"
             detail={SUPPORT_EMAIL}
-            onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
-            a11y={`Email ${SUPPORT_EMAIL}`}
+            onPress={() => {
+              const d = getDiagnostics();
+              composeSupportEmail('Aura support', `\n\n—\nAura ${d.app} · iOS ${d.ios} · ${d.device}`);
+            }}
+            a11y={`Email support at ${SUPPORT_EMAIL}`}
+            last
           />
+        </View>
+
+        <Text style={[styles.sectionTitle, { color: mutedTextColor }]}>ABOUT</Text>
+        <View style={[styles.card, { backgroundColor: sectionBgColor, borderColor }]}>
+          <Row colors={colors} icon="shield-checkmark-outline" label="Privacy Policy" onPress={() => navigation.navigate('PrivacyPolicy')} />
           <Row
             colors={colors}
             icon="information-circle-outline"
