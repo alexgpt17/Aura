@@ -169,11 +169,15 @@ const FocusModeScreen: React.FC<FocusModeScreenProps> = ({ navigation }) => {
       accessibilityLabel={`${type === 'day' ? 'Day' : 'Night'} theme: ${name || 'none'}`}
     >
       <Ionicons name={type === 'day' ? 'sunny-outline' : 'moon-outline'} size={22} color={appThemeColor} />
-      <Text style={[styles.rowLabel, { color: textColor }]}>{type === 'day' ? 'Day theme' : 'Night theme'}</Text>
+      {/* The theme's name under the label, on the row's full width (it was
+          squeezed beside the label: "Midni…"). */}
+      <View style={styles.flex}>
+        <Text style={[styles.rowLabel, { color: textColor }]}>{type === 'day' ? 'Day theme' : 'Night theme'}</Text>
+        <Text style={[styles.rowSub, { color: name ? textColor : mutedTextColor }]} numberOfLines={1}>
+          {name || 'Main theme'}
+        </Text>
+      </View>
       {colors && <ThemeColorDots theme={{ ...colors, name: name || '' }} />}
-      <Text style={[styles.rowValue, { color: name ? textColor : mutedTextColor }]} numberOfLines={1}>
-        {name || 'Main theme'}
-      </Text>
       <Ionicons name="chevron-forward" size={18} color={mutedTextColor} />
     </TouchableOpacity>
   );
@@ -352,6 +356,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: 52 },
   rowLabel: { fontSize: 16, fontWeight: '600' },
   rowValue: { flex: 1, fontSize: 15, textAlign: 'right' },
+  rowSub: { fontSize: 14, marginTop: 2 },
   note: { fontSize: 13, lineHeight: 18, marginTop: -12, marginBottom: 20, marginHorizontal: 4 },
   segments: { flexDirection: 'row', borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 4, gap: 4, marginBottom: 12 },
   segment: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: 10 },
