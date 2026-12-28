@@ -243,7 +243,7 @@ const FocusModeThemeSelectionScreen: React.FC<FocusModeThemeSelectionScreenProps
           onPress={() => handleSelectTheme(null)}
         >
           <View style={styles.themeOptionContent}>
-            <Text style={[styles.themeOptionText, { color: textColor }]}>None (No auto-apply)</Text>
+            <Text style={[styles.themeOptionText, { color: textColor }]}>None (your main theme)</Text>
           </View>
           {selectedTheme === null && <Text style={[styles.checkmark, { color: appThemeColor }]}>✓</Text>}
         </TouchableOpacity>

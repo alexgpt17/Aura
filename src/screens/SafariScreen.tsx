@@ -20,6 +20,7 @@ import { PRESET_THEMES } from './BrowseThemesScreen';
 import { applyGlobalTheme } from '../services/ThemeApply';
 import HapticService from '../services/HapticService';
 import { getSafariExtensionState } from '../services/SafariExtensionService';
+import { scheduleNow, formatClock } from '../services/AutoThemes';
 
 interface SafariScreenProps {
   navigation: any;
@@ -57,12 +58,21 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
   const [showSafariSetupBanner, setShowSafariSetupBanner] = useState(false);
   const [nativeDarkModeEnabled, setNativeDarkModeEnabled] = useState(false);
   const [snackbar, setSnackbar] = useState<{ message: string; undo: any } | null>(null);
+  /** Automatic Themes in charge right now: Safari shows this instead of the main theme. */
+  const [scheduled, setScheduled] = useState<{ name: string; isDay: boolean; until: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
       const themeData = await getThemes();
       setNativeDarkModeEnabled(themeData?.nativeDarkModeEnabled ?? false);
       setFavoriteIds(themeData?.favoriteThemes || []);
+      const now = scheduleNow(themeData?.timeBasedRule);
+      if (now) {
+        const found = [...PRESET_THEMES, ...(themeData?.customThemes || [])].find((t: any) => t.id === now.themeId);
+        setScheduled({ name: found ? found.name : 'Custom', isDay: now.isDay, until: now.until });
+      } else {
+        setScheduled(null);
+      }
       const current = themeData?.globalTheme;
       if (current) {
         const preset = PRESET_THEMES.find(
@@ -209,9 +219,29 @@ const SafariScreen: React.FC<SafariScreenProps> = ({ navigation }) => {
           </TouchableOpacity>
         )}
 
+        {scheduled && (
+          <TouchableOpacity
+            style={[styles.setupBanner, { backgroundColor: sectionBgColor, borderColor: appThemeColor }]}
+            onPress={() => navigation.navigate('FocusMode')}
+            accessibilityRole="button"
+            accessibilityLabel={`Automatic Themes is on: ${scheduled.name} until ${formatClock(scheduled.until)}. Tap to change.`}
+          >
+            <Ionicons name={scheduled.isDay ? 'sunny-outline' : 'moon-outline'} size={22} color={appThemeColor} />
+            <View style={styles.setupTextWrap}>
+              <Text style={[styles.setupTitle, { color: textColor }]}>
+                Automatic Themes: {scheduled.name} until {formatClock(scheduled.until)}
+              </Text>
+              <Text style={[styles.setupBody, { color: mutedTextColor }]}>
+                Safari shows this instead of the theme below. Tap to change.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={mutedTextColor} />
+          </TouchableOpacity>
+        )}
+
         {/* The theme Safari shows now, as a page in its colors. */}
         <View style={[styles.hero, { backgroundColor: sectionBgColor, borderColor }]}>
-          <Text style={[styles.eyebrow, { color: mutedTextColor }]}>IN SAFARI NOW</Text>
+          <Text style={[styles.eyebrow, { color: mutedTextColor }]}>{scheduled ? 'YOUR MAIN THEME' : 'IN SAFARI NOW'}</Text>
           {currentTheme ? (
             <>
               <ThemePreview

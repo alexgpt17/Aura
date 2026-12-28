@@ -52,24 +52,70 @@
     }
 
     /**
+     * Sunrise and sunset on `date` at a place, in minutes since local
+     * midnight (the device's time zone that day). NOAA's solar equations
+     * (fractional year, equation of time, declination; the sun's center at
+     * 90.833° for refraction). Null during polar day or night.
+     * @param {Date} date
+     * @param {number} lat
+     * @param {number} lon - degrees east (west negative)
+     */
+    function sunTimes(date, lat, lon) {
+        if (!date || !isFinite(lat) || !isFinite(lon)) return null;
+        var start = new Date(date.getFullYear(), 0, 1);
+        var dayOfYear = Math.floor((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - start) / 86400000) + 1;
+        var g = 2 * Math.PI / 365 * (dayOfYear - 1);
+        var eqTime = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+            - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+        var decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g)
+            + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+        var latRad = lat * Math.PI / 180;
+        var cosHa = Math.cos(90.833 * Math.PI / 180) / (Math.cos(latRad) * Math.cos(decl)) - Math.tan(latRad) * Math.tan(decl);
+        if (cosHa > 1 || cosHa < -1) return null;
+        var ha = Math.acos(cosHa) * 180 / Math.PI;
+        // The device's UTC offset at local noon that day (daylight time included).
+        var noon = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+        var offset = -noon.getTimezoneOffset();
+        var wrap = function (m) { return ((Math.round(m) % 1440) + 1440) % 1440; };
+        return {
+            sunrise: wrap(720 - 4 * (lon + ha) - eqTime + offset),
+            sunset: wrap(720 - 4 * (lon - ha) - eqTime + offset),
+        };
+    }
+
+    /**
+     * The schedule's theme for now: the day theme between the day and night
+     * start times (or, in sunset mode, between today's sunrise and sunset at
+     * the saved place), else the night theme; null when the rule is off or
+     * has no theme for this part of the day.
      * @param {object|null} rule
      * @param {number} [mins] - minutes since midnight; defaults to now
+     * @param {Date} [now] - the day for sunrise and sunset; defaults to today
      */
-    function resolveTimeBasedTheme(rule, mins) {
+    function resolveTimeBasedTheme(rule, mins, now) {
         if (!rule || rule.enabled !== true) return null;
 
         var dayColors = rule.dayThemeColors;
         var nightColors = rule.nightThemeColors;
         if (!dayColors && !nightColors) return null;
 
+        var date = now || new Date();
         var minutes = mins;
         if (minutes == null || !isFinite(minutes)) {
-            var now = new Date();
-            minutes = now.getHours() * 60 + now.getMinutes();
+            minutes = date.getHours() * 60 + date.getMinutes();
         }
 
         var dayStart = parseHHMM(rule.dayStartTime || '07:00');
         var nightStart = parseHHMM(rule.nightStartTime || '19:00');
+        if (rule.mode === 'sunset') {
+            var lat = rule.latitude != null ? Number(rule.latitude) : Number(rule.locationLat);
+            var lon = rule.longitude != null ? Number(rule.longitude) : Number(rule.locationLon);
+            var sun = sunTimes(date, lat, lon);
+            if (sun) {
+                dayStart = sun.sunrise;
+                nightStart = sun.sunset;
+            }
+        }
 
         var isDay;
         if (dayStart <= nightStart) {
@@ -205,6 +251,7 @@
         hostMatches: hostMatches,
         getSiteFix: getSiteFix,
         resolveTimeBasedTheme: resolveTimeBasedTheme,
+        sunTimes: sunTimes,
         resolveTheme: resolveTheme,
         THEME_CACHE_KEY: THEME_CACHE_KEY,
         siteThemeFor: siteThemeFor,
