@@ -66,7 +66,8 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
       
       if (forWebsite) {
         const cleanHostname = forWebsite.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split('?')[0];
-        current = themeData?.siteThemes?.[cleanHostname] || themeData?.globalTheme;
+        const site = themeData?.siteThemes?.[cleanHostname];
+        current = site && site.enabled !== false ? site : null;
       } else {
         current = themeData?.globalTheme;
       }
@@ -120,6 +121,7 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
       const completeTheme = {
         enabled: true,
         id: theme.id,
+        name: theme.name,
         background: theme.background,
         text: theme.text,
         link: theme.link,
@@ -150,10 +152,7 @@ const ThemeSelectionScreen: React.FC<ThemeSelectionScreenProps> = ({ navigation,
         
         const newSiteThemes = {
           ...(currentData?.siteThemes || {}),
-          [cleanHostname]: {
-            ...completeTheme,
-            enabled: currentData?.siteThemes?.[cleanHostname]?.enabled ?? true,
-          },
+          [cleanHostname]: completeTheme,
         };
         const newThemeData = {
           ...currentData,

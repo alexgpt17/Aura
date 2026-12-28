@@ -17,6 +17,7 @@ import HapticService from '../services/HapticService';
 import ThemePreview from '../components/ThemePreview';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
+import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
 
 interface CustomThemeScreenProps {
   navigation: any;
@@ -233,7 +234,9 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <Text style={[styles.label, { color: textColor }]}>Theme Name</Text>
+        <KeyboardDoneBar />
         <TextInput
+          inputAccessoryViewID={KEYBOARD_DONE_ID}
           style={[styles.input, { backgroundColor: sectionBgColor, borderColor, color: textColor }]}
           placeholder="Enter theme name"
           placeholderTextColor={textColor === '#FFFFFF' ? '#666' : '#999'}

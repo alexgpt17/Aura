@@ -17,9 +17,11 @@ import { getThemes } from '../storage';
 import { getDiagnostics } from '../services/AppInfo';
 import { composeSupportEmail } from '../services/ReportService';
 import HapticService from '../services/HapticService';
+import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
 
 interface WebsiteHelpScreenProps {
   navigation: any;
+  route?: { params?: { site?: string } };
 }
 
 /** "example.com" from what the user typed or pasted (a full URL or a hostname). */
@@ -30,11 +32,11 @@ function siteFrom(input: string): string {
 
 // Settings → "A website doesn't look right": what to try, and a report that
 // goes out as an email the user sends.
-const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation }) => {
+const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation, route }) => {
   const { appThemeColor, backgroundColor, textColor, mutedTextColor, sectionBgColor, borderColor, onAccentColor } =
     useAppTheme();
   const insets = useSafeAreaInsets();
-  const [website, setWebsite] = useState('');
+  const [website, setWebsite] = useState(route?.params?.site || '');
   const [details, setDetails] = useState('');
   const [sending, setSending] = useState(false);
   const site = siteFrom(website);
@@ -89,7 +91,7 @@ const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation }) => 
           accessibilityLabel="Back"
         >
           <Ionicons name="chevron-back" size={24} color={appThemeColor} />
-          <Text style={[styles.backText, { color: appThemeColor }]}>Settings</Text>
+          <Text style={[styles.backText, { color: appThemeColor }]}>Back</Text>
         </TouchableOpacity>
       </View>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -122,7 +124,9 @@ const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation }) => 
           <Text style={[styles.section, { color: mutedTextColor }]}>REPORT THE WEBSITE</Text>
           <View style={[styles.card, styles.form, { backgroundColor: sectionBgColor, borderColor }]}>
             <Text style={[styles.label, { color: textColor }]}>Website</Text>
+            <KeyboardDoneBar />
             <TextInput
+              inputAccessoryViewID={KEYBOARD_DONE_ID}
               value={website}
               onChangeText={setWebsite}
               placeholder="example.com/page"
@@ -137,6 +141,7 @@ const WebsiteHelpScreen: React.FC<WebsiteHelpScreenProps> = ({ navigation }) => 
             />
             <Text style={[styles.label, { color: textColor }]}>What looks wrong? (optional)</Text>
             <TextInput
+              inputAccessoryViewID={KEYBOARD_DONE_ID}
               value={details}
               onChangeText={setDetails}
               placeholder="For example: the menu is white, or the search button has no outline."

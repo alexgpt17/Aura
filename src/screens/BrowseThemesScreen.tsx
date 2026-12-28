@@ -17,6 +17,7 @@ import ThemePreview from '../components/ThemePreview';
 import { ThemeListRow } from '../components/ThemeSwatch';
 import { PRESET_THEME_DATA, THEME_SECTIONS as THEME_SECTION_DATA } from '../constants/presetThemes';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
 
 interface BrowseThemesScreenProps {
   navigation: any;
@@ -402,7 +403,9 @@ const BrowseThemesScreen: React.FC<BrowseThemesScreenProps> = ({ navigation, rou
 
         {/* Search Bar */}
         <View style={styles.searchContainer}>
+          <KeyboardDoneBar />
           <TextInput
+            inputAccessoryViewID={KEYBOARD_DONE_ID}
             style={[styles.searchInput, { backgroundColor: sectionBgColor, borderColor, color: textColor }]}
             placeholder="Search themes..."
             placeholderTextColor={textColor === '#FFFFFF' ? '#666666' : '#999999'}

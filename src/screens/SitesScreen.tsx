@@ -5,6 +5,7 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import { ThemeColorDots } from '../components/ThemeSwatch';
+import { siteThemeName } from '../services/SiteThemes';
 
 interface SitesScreenProps {
   navigation: any;
@@ -70,22 +71,26 @@ const SitesScreen: React.FC<SitesScreenProps> = ({ navigation }) => {
                   style={[styles.row, i > 0 && { borderTopColor: borderColor, borderTopWidth: StyleSheet.hairlineWidth }]}
                   onPress={() => navigation.navigate('WebsiteSettings', { hostname })}
                   accessibilityRole="button"
-                  accessibilityLabel={`${hostname}, ${site.enabled ? 'themed' : 'theming off'}`}
+                  accessibilityLabel={`${hostname}, ${site.enabled !== false ? siteThemeName(site) : 'its own colors'}`}
                 >
-                  <ThemeColorDots
-                    theme={{
-                      background: site.background,
-                      text: site.text,
-                      link: site.link,
-                      backgroundType: site.backgroundType,
-                      backgroundGradient: site.backgroundGradient,
-                      name: hostname,
-                    }}
-                  />
+                  {site.enabled !== false ? (
+                    <ThemeColorDots
+                      theme={{
+                        background: site.background,
+                        text: site.text,
+                        link: site.link,
+                        backgroundType: site.backgroundType,
+                        backgroundGradient: site.backgroundGradient,
+                        name: siteThemeName(site),
+                      }}
+                    />
+                  ) : (
+                    <Ionicons name="contrast-outline" size={20} color={mutedTextColor} />
+                  )}
                   <View style={styles.rowText}>
                     <Text style={[styles.host, { color: textColor }]} numberOfLines={1}>{hostname}</Text>
-                    <Text style={[styles.status, { color: site.enabled ? appThemeColor : mutedTextColor }]}>
-                      {site.enabled ? 'Own theme' : 'Theming off'}
+                    <Text style={[styles.status, { color: site.enabled !== false ? appThemeColor : mutedTextColor }]}>
+                      {site.enabled !== false ? siteThemeName(site) : 'Its own colors'}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={mutedTextColor} />

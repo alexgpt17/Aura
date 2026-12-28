@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import HapticService from '../services/HapticService';
+import KeyboardDoneBar, { KEYBOARD_DONE_ID } from './KeyboardDoneBar';
 
 interface ModernColorPickerModalProps {
   visible: boolean;
@@ -274,7 +275,9 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
             {/* Hex Input */}
             <View style={styles.hexSection}>
               <Text style={styles.sectionLabel}>Hex Code</Text>
+              <KeyboardDoneBar />
               <TextInput
+                inputAccessoryViewID={KEYBOARD_DONE_ID}
                 style={styles.hexInput}
                 value={selectedColor}
                 onChangeText={handleHexInput}

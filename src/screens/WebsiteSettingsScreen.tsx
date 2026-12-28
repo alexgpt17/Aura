@@ -1,387 +1,229 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  TextInput,
-  Switch,
-  Alert,
-  Linking,
-} from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Linking } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
-import { PRESET_THEMES } from './BrowseThemesScreen';
-import Ionicons from 'react-native-vector-icons/Ionicons';
 import { ThemeColorDots } from '../components/ThemeSwatch';
-import { SUPPORT_EMAIL } from '../constants/AppConfig';
+import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
+import { siteThemeName, cleanHostname } from '../services/SiteThemes';
 
 interface WebsiteSettingsScreenProps {
   navigation: any;
-  route: {
-    params?: {
-      hostname?: string;
-    };
-  };
+  route: { params?: { hostname?: string } };
 }
 
-interface WebsiteTheme {
-  enabled: boolean;
-  background: string;
-  text: string;
-  link: string;
-  visited?: string;
-  muted?: string;
-  backgroundType: string;
-  backgroundImage: string | null;
-  backgroundGradient?: string | null;
-}
-
+// One website's setting: a theme of its own, or its own colors (Aura off
+// there). A new site starts with neither; a theme is saved by the picker,
+// its own colors here.
 const WebsiteSettingsScreen: React.FC<WebsiteSettingsScreenProps> = ({ navigation, route }) => {
-  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, appThemeMode, onAccentColor } = useAppTheme();
+  const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor, mutedTextColor, onAccentColor } =
+    useAppTheme();
+  const insets = useSafeAreaInsets();
   const initialHostname = route.params?.hostname || '';
+  const isNew = !initialHostname;
   const [hostname, setHostname] = useState(initialHostname);
-  const [websiteTheme, setWebsiteTheme] = useState<WebsiteTheme | null>(null);
-  const [enabled, setEnabled] = useState(true);
-  const [isNew, setIsNew] = useState(!initialHostname);
-  const [currentThemeName, setCurrentThemeName] = useState<string>('No theme selected');
+  const [site, setSite] = useState<any | null>(null);
+  const domain = cleanHostname(hostname);
 
-  useEffect(() => {
-    if (initialHostname) {
-      loadWebsiteSettings();
-    } else {
-      // New website - initialize with global theme
-      loadGlobalTheme();
+  const load = useCallback(async () => {
+    if (!domain) {
+      setSite(null);
+      return;
     }
-  }, [initialHostname]);
-
-  const loadGlobalTheme = async () => {
     try {
-      const themeData = await getThemes();
-      if (themeData?.globalTheme) {
-        // Create a complete, independent copy
-        const globalTheme = themeData.globalTheme;
-        const completeTheme: WebsiteTheme = {
-          enabled: globalTheme.enabled ?? true,
-          background: globalTheme.background || '#000000',
-          text: globalTheme.text || '#ffffff',
-          link: globalTheme.link || '#228B22',
-          backgroundType: globalTheme.backgroundType || 'color',
-          backgroundImage: globalTheme.backgroundImage || null,
-          backgroundGradient: globalTheme.backgroundGradient || null,
-        };
-        setWebsiteTheme(completeTheme);
-        setEnabled(completeTheme.enabled);
-        updateThemeName(completeTheme);
-      } else {
-        // No global theme - show "No theme selected"
-        setWebsiteTheme(null);
-        setCurrentThemeName('No theme selected');
-        setEnabled(true);
-      }
-    } catch (error) {
-      console.error('Error loading global theme:', error);
-      setWebsiteTheme(null);
-      setCurrentThemeName('No theme selected');
-    }
-  };
-
-  const loadWebsiteSettings = async () => {
-    try {
-      const themeData = await getThemes();
-      if (themeData?.siteThemes?.[hostname]) {
-        // Create a complete copy to ensure independence
-        const siteTheme = themeData.siteThemes[hostname];
-        const completeTheme: WebsiteTheme = {
-          enabled: siteTheme.enabled ?? true,
-          background: siteTheme.background || '#000000',
-          text: siteTheme.text || '#ffffff',
-          link: siteTheme.link || '#228B22',
-          backgroundType: siteTheme.backgroundType || 'color',
-          backgroundImage: siteTheme.backgroundImage || null,
-          backgroundGradient: siteTheme.backgroundGradient || null,
-        };
-        setWebsiteTheme(completeTheme);
-        setEnabled(completeTheme.enabled);
-        updateThemeName(completeTheme);
-      } else {
-        // No site-specific theme - check for global theme, otherwise show "No theme selected"
-        const themeData = await getThemes();
-        if (themeData?.globalTheme) {
-          loadGlobalTheme();
-        } else {
-          setWebsiteTheme(null);
-          setCurrentThemeName('No theme selected');
-          setEnabled(true);
-        }
-      }
+      const data = await getThemes();
+      setSite(data?.siteThemes?.[domain] || null);
     } catch (error) {
       console.error('Error loading website settings:', error);
     }
-  };
+  }, [domain]);
 
-  const updateThemeName = (theme: WebsiteTheme) => {
-    const matchingPreset = PRESET_THEMES.find(
-      (preset) => {
-        const dual = (t: string | undefined) => t === 'gradient' || t === 'split';
-        if (dual(theme.backgroundType) && dual(preset.backgroundType)) {
-          return theme.backgroundGradient === preset.backgroundGradient &&
-                 preset.text === theme.text &&
-                 preset.link === theme.link;
-        } else {
-          return preset.background === theme.background &&
-                 preset.text === theme.text &&
-                 preset.link === theme.link;
-        }
-      }
-    );
-    setCurrentThemeName(matchingPreset ? matchingPreset.name : 'Custom');
-  };
+  // Reload on return from the theme picker, which saves the site's theme.
+  useEffect(() => {
+    load();
+    const unsubscribe = navigation.addListener('focus', load);
+    return unsubscribe;
+  }, [navigation, load]);
 
-  const handleToggleEnabled = async (value: boolean) => {
-    try {
-      const currentData = await getThemes();
-      // Make sure we have a complete, independent theme object
-      const existingTheme = websiteTheme || currentData?.siteThemes?.[hostname];
-      const baseTheme = existingTheme || currentData?.globalTheme || {};
-      
-      // Create a complete, independent copy
-      const completeTheme: WebsiteTheme = {
-        enabled: value,
-        background: baseTheme.background || '#000000',
-        text: baseTheme.text || '#ffffff',
-        link: baseTheme.link || '#228B22',
-        ...(baseTheme.visited ? { visited: baseTheme.visited } : {}),
-        ...(baseTheme.muted ? { muted: baseTheme.muted } : {}),
-        backgroundType: baseTheme.backgroundType || 'color',
-        backgroundImage: baseTheme.backgroundImage || null,
-        backgroundGradient: baseTheme.backgroundGradient || null,
-      };
-      
-      const newSiteThemes = {
-        ...(currentData?.siteThemes || {}),
-        [hostname]: completeTheme,
-      };
-      const newThemeData = {
-        ...currentData,
-        siteThemes: newSiteThemes,
-      };
-      await saveThemes(newThemeData);
-      setEnabled(value);
-      setWebsiteTheme(completeTheme);
-      updateThemeName(completeTheme);
-    } catch (error) {
-      console.error('Error toggling website theme:', error);
-      Alert.alert('Error', 'Failed to update setting. Please try again.');
-    }
-  };
+  const ownColors = !!site && site.enabled === false;
+  const hasTheme = !!site && site.enabled !== false;
 
-  const handleOpenInSafari = () => {
-    const url = hostname || initialHostname;
-    if (url) {
-      const cleanUrl = url.startsWith('http') ? url : `https://${url}`;
-      Linking.openURL(cleanUrl).catch(() => {
-        Alert.alert('Error', 'Could not open website in Safari.');
-      });
-    } else {
-      Alert.alert('Error', 'Please enter a website domain first.');
-    }
-  };
-
-  const handleReportIssue = () => {
-    Alert.alert(
-      'Report Issue',
-      'If you\'re experiencing issues with this website, please contact support with details about the problem.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Contact Support',
-          onPress: () => {
-            Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Website Issue Report`).catch(() => {
-              Alert.alert('Error', 'Could not open email client.');
-            });
-          },
-        },
-      ]
-    );
-  };
-
-  const handleSave = async () => {
-    const cleanHostname = hostname.trim().toLowerCase();
-    if (!cleanHostname) {
-      Alert.alert('Error', 'Please enter a website domain.');
+  const chooseTheme = () => {
+    if (!domain) {
+      Alert.alert('Enter a website first', 'Type the website’s address above, for example wikipedia.org.');
       return;
     }
+    navigation.navigate('ThemeSelection', { forWebsite: domain });
+  };
 
-    // Remove protocol and path if present
-    const domain = cleanHostname.replace(/^https?:\/\//, '').split('/')[0].split('?')[0];
-
+  const setOwnColors = async (value: boolean) => {
+    if (!domain) {
+      Alert.alert('Enter a website first', 'Type the website’s address above, for example wikipedia.org.');
+      return;
+    }
     try {
-      const currentData = await getThemes();
-      
-      // Get the base theme (existing website theme or global theme)
-      const baseTheme = websiteTheme || currentData?.siteThemes?.[domain] || currentData?.globalTheme || {};
-      
-      // Create a complete, independent copy with all properties
-      const completeTheme: WebsiteTheme = {
-        enabled: enabled,
-        background: baseTheme.background || '#000000',
-        text: baseTheme.text || '#ffffff',
-        link: baseTheme.link || '#228B22',
-        ...(baseTheme.visited ? { visited: baseTheme.visited } : {}),
-        ...(baseTheme.muted ? { muted: baseTheme.muted } : {}),
-        backgroundType: baseTheme.backgroundType || 'color',
-        backgroundImage: baseTheme.backgroundImage || null,
-        backgroundGradient: baseTheme.backgroundGradient || null,
-      };
-      
-      const newSiteThemes = {
-        ...(currentData?.siteThemes || {}),
-        [domain]: completeTheme,
-      };
-      const newThemeData = {
-        ...currentData,
-        siteThemes: newSiteThemes,
-      };
-      await saveThemes(newThemeData);
-      Alert.alert('Saved', `Settings saved for ${domain}`);
-      navigation.goBack();
+      const data = await getThemes();
+      const existing = data?.siteThemes?.[domain];
+      if (!value && (!existing || !existing.background)) {
+        // Back to "use a theme" with none chosen yet: nothing to keep.
+        const siteThemes = { ...(data?.siteThemes || {}) };
+        delete siteThemes[domain];
+        await saveThemes({ ...data, siteThemes });
+        setSite(null);
+        return;
+      }
+      const record = { ...(existing || {}), enabled: !value };
+      await saveThemes({ ...data, siteThemes: { ...(data?.siteThemes || {}), [domain]: record } });
+      setSite(record);
     } catch (error) {
-      console.error('Error saving website settings:', error);
-      Alert.alert('Error', 'Failed to save settings. Please try again.');
+      console.error('Error saving website setting:', error);
+      Alert.alert('Error', 'Failed to save the setting. Please try again.');
     }
   };
 
-  const handleDelete = () => {
-    Alert.alert(
-      'Delete Settings',
-      `Are you sure you want to delete settings for ${hostname}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const currentData = await getThemes();
-              const newSiteThemes = { ...(currentData?.siteThemes || {}) };
-              delete newSiteThemes[hostname];
-              const newThemeData = {
-                ...currentData,
-                siteThemes: newSiteThemes,
-              };
-              await saveThemes(newThemeData);
-              navigation.goBack();
-            } catch (error) {
-              console.error('Error deleting website settings:', error);
-              Alert.alert('Error', 'Failed to delete settings. Please try again.');
-            }
-          },
+  const handleRemove = () => {
+    Alert.alert('Remove this website?', `${domain} will use your main theme again.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const data = await getThemes();
+            const siteThemes = { ...(data?.siteThemes || {}) };
+            delete siteThemes[domain];
+            await saveThemes({ ...data, siteThemes });
+            navigation.goBack();
+          } catch (error) {
+            console.error('Error removing website settings:', error);
+            Alert.alert('Error', 'Failed to remove the website. Please try again.');
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
+
+  const handleDone = () => {
+    if (isNew && !site) {
+      Alert.alert('Nothing saved yet', 'Choose a theme for this website, or keep its own colors.');
+      return;
+    }
+    navigation.goBack();
+  };
+
+  const option = (selected: boolean, title: string, detail: string, onPress: () => void, last = false) => (
+    <TouchableOpacity
+      style={[styles.option, !last && { borderBottomColor: borderColor, borderBottomWidth: StyleSheet.hairlineWidth }]}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+    >
+      <Ionicons
+        name={selected ? 'radio-button-on' : 'radio-button-off'}
+        size={22}
+        color={selected ? appThemeColor : mutedTextColor}
+      />
+      <View style={styles.optionText}>
+        <Text style={[styles.optionTitle, { color: textColor }]}>{title}</Text>
+        <Text style={[styles.optionDetail, { color: mutedTextColor }]}>{detail}</Text>
+      </View>
+    </TouchableOpacity>
+  );
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
-      <View style={[styles.header, { borderBottomColor: borderColor }]}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={[styles.backButtonText, { color: appThemeColor }]}>← Back</Text>
+      <View style={[styles.header, { paddingTop: insets.top + 8, borderBottomColor: borderColor }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+          <Ionicons name="chevron-back" size={24} color={appThemeColor} />
+          <Text style={[styles.backText, { color: appThemeColor }]}>Sites</Text>
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: textColor }]}>{hostname || initialHostname || 'New Website'}</Text>
-        <View style={styles.placeholder} />
+        {isNew && (
+          <TouchableOpacity onPress={handleDone} style={styles.done} accessibilityRole="button">
+            <Text style={[styles.doneText, { color: appThemeColor }]}>Done</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+        <Text style={[styles.title, { color: textColor }]} numberOfLines={1}>
+          {isNew ? 'Add a website' : domain}
+        </Text>
+
         {isNew && (
-          <View style={styles.section}>
-            <Text style={[styles.sectionHeader, { color: textColor }]}>WEBSITE DOMAIN</Text>
+          <>
+            <Text style={[styles.section, { color: mutedTextColor }]}>WEBSITE</Text>
+            <KeyboardDoneBar />
             <TextInput
+              inputAccessoryViewID={KEYBOARD_DONE_ID}
               style={[styles.input, { backgroundColor: sectionBgColor, borderColor, color: textColor }]}
-              placeholder="example.com"
-              placeholderTextColor={textColor === '#FFFFFF' ? '#666' : '#999'}
+              placeholder="wikipedia.org"
+              placeholderTextColor={mutedTextColor}
               value={hostname}
               onChangeText={setHostname}
               autoCapitalize="none"
               autoCorrect={false}
+              keyboardType="url"
+              textContentType="URL"
+              returnKeyType="done"
+              accessibilityLabel="Website address"
             />
-            <Text style={[styles.hint, { color: textColor }]}>
-              Enter the website domain (e.g., google.com, wikipedia.org)
-            </Text>
-          </View>
+          </>
         )}
 
-        {/* Enabled Button - Only show for existing sites */}
-        {!isNew && (
-          <View style={[styles.simpleSettingRow, { backgroundColor: sectionBgColor, borderColor }]}>
-            <Text style={[styles.simpleSettingLabel, { color: enabled ? '#4CAF50' : '#FF4444' }]}>
-              {enabled ? 'Enabled' : 'Disabled'}
-            </Text>
-            <Switch
-              value={enabled}
-              onValueChange={handleToggleEnabled}
-              trackColor={{ false: appThemeMode === 'dark' ? '#3e3e3e' : '#CCC', true: appThemeColor }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-        )}
-
-        {/* Theme Button */}
-        <TouchableOpacity
-          style={[styles.themeSettingRow, { backgroundColor: sectionBgColor, borderColor }]}
-          onPress={() => navigation.navigate('ThemeSelection', { forWebsite: hostname || initialHostname })}
-        >
-          <View style={styles.themeSettingContent}>
-            <Text style={[styles.themeSettingLabel, { color: textColor }]}>Theme</Text>
-            <View style={styles.themeSettingValueRow}>
-              {websiteTheme && (
-                <ThemeColorDots
-                  theme={{
-                    ...websiteTheme,
-                    name: currentThemeName,
-                  }}
-                />
+        <Text style={[styles.section, { color: mutedTextColor }]}>ON THIS WEBSITE</Text>
+        <View style={[styles.card, { backgroundColor: sectionBgColor, borderColor }]}>
+          {option(!ownColors, 'Use a theme', 'This website gets a theme of its own.', () => (ownColors ? setOwnColors(false) : chooseTheme()))}
+          {!ownColors && (
+            <TouchableOpacity
+              style={[styles.themeRow, { borderBottomColor: borderColor, opacity: domain ? 1 : 0.5 }]}
+              onPress={chooseTheme}
+              accessibilityRole="button"
+              accessibilityLabel={hasTheme ? `Theme: ${siteThemeName(site)}. Change` : 'Choose a theme'}
+            >
+              {hasTheme ? (
+                <ThemeColorDots theme={{ ...site, name: siteThemeName(site) }} />
+              ) : (
+                <Ionicons name="color-palette-outline" size={20} color={appThemeColor} />
               )}
-              <Text style={[styles.themeSettingValue, { color: websiteTheme ? textColor : (textColor === '#FFFFFF' ? '#888888' : '#666666'), flex: 1 }]}>
-                {currentThemeName}
+              <Text style={[styles.themeName, { color: hasTheme ? textColor : appThemeColor }]} numberOfLines={1}>
+                {hasTheme ? siteThemeName(site) : 'Choose a theme'}
               </Text>
-            </View>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={appThemeColor} />
-        </TouchableOpacity>
+              <Ionicons name="chevron-forward" size={18} color={mutedTextColor} />
+            </TouchableOpacity>
+          )}
+          {option(ownColors, 'Keep its own colors', 'Aura leaves this website as it is.', () => setOwnColors(true), true)}
+        </View>
 
-        {/* ACTIONS Section */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionHeader, { color: textColor }]}>ACTIONS</Text>
+        <Text style={[styles.section, { color: mutedTextColor }]}>MORE</Text>
+        <View style={[styles.card, { backgroundColor: sectionBgColor, borderColor }]}>
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: sectionBgColor, borderColor }]}
-            onPress={handleReportIssue}
+            style={[styles.action, { borderBottomColor: borderColor, borderBottomWidth: StyleSheet.hairlineWidth }]}
+            onPress={() => domain && Linking.openURL(`https://${domain}`).catch(() => {})}
+            disabled={!domain}
+            accessibilityRole="button"
           >
-            <Ionicons name="alert-circle-outline" size={20} color="#ff6b6b" />
-            <Text style={[styles.actionButtonText, { color: '#ff6b6b' }]}>Report Issue With This Website</Text>
+            <Ionicons name="compass-outline" size={20} color={appThemeColor} />
+            <Text style={[styles.actionText, { color: textColor }]}>Open in Safari</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.actionButton, { backgroundColor: sectionBgColor, borderColor }]}
-            onPress={handleOpenInSafari}
+            style={styles.action}
+            onPress={() => navigation.navigate('WebsiteHelp', { site: domain })}
+            accessibilityRole="button"
           >
-            <Ionicons name="globe-outline" size={20} color={appThemeColor} />
-            <Text style={[styles.actionButtonText, { color: appThemeColor }]}>Open Website in Safari</Text>
+            <Ionicons name="construct-outline" size={20} color={appThemeColor} />
+            <Text style={[styles.actionText, { color: textColor }]}>Report a problem with this site</Text>
           </TouchableOpacity>
         </View>
 
-        {isNew && (
-          <TouchableOpacity style={[styles.saveButton, { backgroundColor: appThemeColor, borderColor: appThemeColor }]} onPress={handleSave}>
-            <Text style={[styles.saveButtonText, { color: onAccentColor }]}>Save</Text>
+        {!isNew && (
+          <TouchableOpacity style={[styles.remove, { backgroundColor: sectionBgColor, borderColor }]} onPress={handleRemove} accessibilityRole="button">
+            <Text style={styles.removeText}>Remove this website</Text>
           </TouchableOpacity>
         )}
-
-        {!isNew && (
-          <TouchableOpacity style={[styles.deleteButton, { backgroundColor: sectionBgColor, borderColor }]} onPress={handleDelete}>
-            <Text style={[styles.deleteButtonText, { color: '#FF4444' }]}>Delete Settings</Text>
+        {isNew && (
+          <TouchableOpacity style={[styles.save, { backgroundColor: appThemeColor }]} onPress={handleDone} accessibilityRole="button">
+            <Text style={[styles.saveText, { color: onAccentColor }]}>Done</Text>
           </TouchableOpacity>
         )}
       </ScrollView>
@@ -390,211 +232,38 @@ const WebsiteSettingsScreen: React.FC<WebsiteSettingsScreenProps> = ({ navigatio
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 60,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-    borderBottomWidth: 1,
-  },
-  backButton: {
-    padding: 8,
-  },
-  backButtonText: {
-    color: '#7ACB98',
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  placeholder: {
-    width: 60,
-  },
-  content: {
-    flex: 1,
-  },
-  scrollContent: {
-    padding: 20,
-  },
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-    opacity: 0.7,
-  },
-  label: {
-    fontSize: 16,
-    color: '#FFFFFF',
-    marginBottom: 8,
-    fontWeight: '600',
-  },
-  input: {
-    borderRadius: 8,
-    padding: 16,
-    fontSize: 16,
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  hint: {
-    fontSize: 12,
-    marginTop: 4,
-  },
-  simpleSettingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  simpleSettingLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  themeSettingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  themeSettingContent: {
-    flex: 1,
-    marginRight: 12,
-  },
-  themeSettingLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 2,
-  },
-  themeSettingValueRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  themeSettingValue: {
-    fontSize: 14,
-  },
-  colorDotsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  colorDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(128,128,128,0.3)',
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-  },
-  settingContent: {
-    flex: 1,
-    marginRight: 12,
-  },
-  settingLabel: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  settingDescription: {
-    fontSize: 14,
-    lineHeight: 18,
-    marginTop: 4,
-  },
-  switchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  switchLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    minWidth: 30,
-  },
+  container: { flex: 1 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  back: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: 12 },
+  backText: { fontSize: 17 },
+  done: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  doneText: { fontSize: 17, fontWeight: '600' },
+  content: { paddingHorizontal: 20, paddingTop: 16 },
+  title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5, marginBottom: 20 },
+  section: { fontSize: 12, fontWeight: '700', letterSpacing: 1, marginBottom: 8, marginLeft: 4 },
+  input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 14, minHeight: 48, fontSize: 16, marginBottom: 24 },
+  card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, marginBottom: 24, overflow: 'hidden' },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, minHeight: 56 },
+  optionText: { flex: 1 },
+  optionTitle: { fontSize: 16, fontWeight: '600' },
+  optionDetail: { fontSize: 13, lineHeight: 18, marginTop: 2 },
   themeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 10,
+    paddingVertical: 12,
+    paddingLeft: 50,
+    paddingRight: 16,
+    minHeight: 48,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  themeIcon: {
-    marginRight: 8,
-  },
-  themeTextContainer: {
-    flex: 1,
-  },
-  themeValue: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    gap: 12,
-  },
-  actionButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  arrow: {
-    // Style no longer used - replaced with Ionicons
-    marginLeft: 12,
-  },
-  saveButton: {
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    marginTop: 24,
-    marginBottom: 16,
-    borderWidth: 1,
-  },
-  saveButtonText: {
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  deleteButton: {
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    borderWidth: 1,
-    marginTop: 8,
-  },
-  deleteButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  themeName: { flex: 1, fontSize: 15, fontWeight: '600' },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, minHeight: 50 },
+  actionText: { fontSize: 16 },
+  remove: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
+  removeText: { color: '#FF6B6B', fontSize: 16, fontWeight: '600' },
+  save: { borderRadius: 14, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
+  saveText: { fontSize: 16, fontWeight: '700' },
 });
 
 export default WebsiteSettingsScreen;
