@@ -87,6 +87,9 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
 }) => {
   const [hsv, setHsv] = useState(hexToHsv(initialColor));
   const [selectedColor, setSelectedColor] = useState(initialColor);
+  // The sheet scrolls; a drag on the square or the hue strip must move the
+  // marker, not the sheet, so scrolling is off while a finger is down.
+  const [dragging, setDragging] = useState(false);
   
   // Dimensions for color square and hue strip
   const colorSquareSize = screenWidth - 100; // Leave space for hue strip and padding
@@ -114,9 +117,10 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onShouldBlockNativeResponder: () => false,
+    onShouldBlockNativeResponder: () => true,
     
     onPanResponderGrant: (evt) => {
+      setDragging(true);
       HapticService.light();
       updateColorSquare(evt.nativeEvent.locationX, evt.nativeEvent.locationY);
     },
@@ -126,9 +130,8 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
       const y = evt.nativeEvent.locationY;
       updateColorSquare(x, y);
     },
-    onPanResponderRelease: () => {
-      // Optional: add haptic feedback here
-    },
+    onPanResponderRelease: () => setDragging(false),
+    onPanResponderTerminate: () => setDragging(false),
   });
 
   // Hue strip PanResponder
@@ -136,9 +139,10 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onShouldBlockNativeResponder: () => false,
+    onShouldBlockNativeResponder: () => true,
     
     onPanResponderGrant: (evt) => {
+      setDragging(true);
       HapticService.light();
       updateHue(evt.nativeEvent.locationY);
     },
@@ -147,9 +151,8 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
       const y = evt.nativeEvent.locationY;
       updateHue(y);
     },
-    onPanResponderRelease: () => {
-      // Optional: add haptic feedback here
-    },
+    onPanResponderRelease: () => setDragging(false),
+    onPanResponderTerminate: () => setDragging(false),
   });
 
   const updateColorSquare = (x: number, y: number) => {
@@ -199,7 +202,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
         <View style={styles.modalContent}>
           <Text style={styles.modalTitle}>{title}</Text>
 
-          <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+          <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false} scrollEnabled={!dragging}>
             {/* Color Preview */}
             <View style={styles.previewSection}>
               <View style={[styles.colorPreview, { backgroundColor: selectedColor }]} />
@@ -214,13 +217,14 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
                 {...colorSquarePanResponder.panHandlers}
               >
                 {/* Base hue background */}
-                <View style={[
+                <View pointerEvents="none" style={[
                   styles.colorSquareBase, 
                   { backgroundColor: hsvToHex(hsv.h, 100, 100) }
                 ]} />
                 
                 {/* White to transparent gradient for saturation */}
                 <LinearGradient
+                  pointerEvents="none"
                   colors={['rgba(255,255,255,1)', 'rgba(255,255,255,0)']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
@@ -229,6 +233,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
                 
                 {/* Black to transparent gradient for brightness */}
                 <LinearGradient
+                  pointerEvents="none"
                   colors={['rgba(0,0,0,0)', 'rgba(0,0,0,1)']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 0, y: 1 }}
@@ -236,7 +241,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
                 />
                 
                 {/* Draggable indicator */}
-                <View style={[
+                <View pointerEvents="none" style={[
                   styles.colorSquareIndicator,
                   {
                     left: (hsv.s / 100) * colorSquareSize - 10,
@@ -252,6 +257,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
               >
                 {/* Smooth hue gradient */}
                 <LinearGradient
+                  pointerEvents="none"
                   colors={[
                     '#FF0000', '#FF8000', '#FFFF00', '#80FF00', 
                     '#00FF00', '#00FF80', '#00FFFF', '#0080FF',
@@ -263,7 +269,7 @@ const ModernColorPickerModal: React.FC<ModernColorPickerModalProps> = ({
                 />
                 
                 {/* Hue indicator */}
-                <View style={[
+                <View pointerEvents="none" style={[
                   styles.hueIndicator,
                   {
                     top: (hsv.h / 360) * colorSquareSize - 3,

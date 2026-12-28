@@ -19,6 +19,7 @@ import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import KeyboardDoneBar, { KEYBOARD_DONE_ID } from '../components/KeyboardDoneBar';
 import { PRESET_THEMES } from './BrowseThemesScreen';
+import { MAX_CUSTOM_THEMES } from '../constants/AppConfig';
 
 interface CustomThemeScreenProps {
   navigation: any;
@@ -134,8 +135,8 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
       const customThemes = currentData?.customThemes || [];
       
       // Check if we've reached the maximum
-      if (customThemes.length >= 5) {
-        Alert.alert('Error', 'You can only save up to 5 custom themes. Please delete one first.');
+      if (customThemes.length >= MAX_CUSTOM_THEMES) {
+        Alert.alert('Theme limit reached', `You can keep up to ${MAX_CUSTOM_THEMES} of your own themes. Delete one in Your Themes to make room.`);
         return;
       }
 
@@ -157,28 +158,17 @@ const CustomThemeScreen: React.FC<CustomThemeScreenProps> = ({ navigation, route
       const updatedCustomThemes = [...customThemes, newTheme];
 
       // Apply to Safari theme
+      // Saved to Your Themes only: Safari keeps the theme it has until the
+      // user picks this one.
       const newThemeData = {
         ...currentData,
         customThemes: updatedCustomThemes,
-        globalTheme: {
-          enabled: currentData?.globalTheme?.enabled ?? true,
-          id: newTheme.id,
-          name: newTheme.name,
-          background,
-          text,
-          link,
-          ...(visited ? { visited } : {}),
-          ...(muted ? { muted } : {}),
-          backgroundType: newTheme.backgroundType,
-          backgroundGradient: newTheme.backgroundGradient,
-          backgroundImage: null,
-        },
       };
 
       await saveThemes(newThemeData);
       Alert.alert(
-        'Theme Saved',
-        'Your custom theme has been saved and applied to Safari.',
+        'Theme saved',
+        'It’s in Your Themes. Tap it there to use it in Safari.',
         [
           {
             text: 'OK',

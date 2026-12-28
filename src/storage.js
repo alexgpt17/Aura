@@ -1,5 +1,6 @@
 // src/storage.js
 import SharedGroupPreferences from 'react-native-shared-group-preferences';
+import { MAX_CUSTOM_THEMES } from './constants/AppConfig';
 
 // The App Group ID must match the one used in the native Safari Extension.
 const APP_GROUP = 'group.com.theauradevs.aura';
@@ -76,8 +77,8 @@ export const validateThemeData = (themeData) => {
   }
   
   // Validate customThemes is an array if it exists
-  if (themeData.customThemes && (!Array.isArray(themeData.customThemes) || themeData.customThemes.length > 5)) {
-    console.error('customThemes must be an array with max 5 items');
+  if (themeData.customThemes && (!Array.isArray(themeData.customThemes) || themeData.customThemes.length > MAX_CUSTOM_THEMES)) {
+    console.error(`customThemes must be an array with max ${MAX_CUSTOM_THEMES} items`);
     return false;
   }
   

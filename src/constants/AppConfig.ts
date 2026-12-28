@@ -8,3 +8,6 @@ export const SUPPORT_EMAIL = 'theauradevs@gmail.com';
 
 /** Safari theming extension bundle id (must match Xcode PRODUCT_BUNDLE_IDENTIFIER). */
 export const SAFARI_EXTENSION_BUNDLE_ID = 'com.theauradevs.aura.SafariExtension';
+
+/** How many themes a user can save (Create a Theme). */
+export const MAX_CUSTOM_THEMES = 20;

@@ -37,9 +37,14 @@ describe('validateThemeData / defaults', () => {
     expect(validateThemeData(null)).toBe(false);
     expect(validateThemeData([])).toBe(false);
     expect(validateThemeData({ foo: 1 })).toBe(false);
+    // Up to 20 of the user's own themes (Dec 28; was 5).
     expect(validateThemeData({
       globalTheme: { background: '#000' },
-      customThemes: [1, 2, 3, 4, 5, 6],
+      customThemes: Array.from({ length: 20 }, (_, i) => i),
+    })).toBe(true);
+    expect(validateThemeData({
+      globalTheme: { background: '#000' },
+      customThemes: Array.from({ length: 21 }, (_, i) => i),
     })).toBe(false);
     expect(validateThemeData({
       globalTheme: 'not-an-object',

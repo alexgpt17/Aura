@@ -10,6 +10,7 @@ import {
 import { saveThemes, getThemes } from '../storage';
 import { useAppTheme } from '../contexts/AppThemeContext';
 import { ThemeListRow } from '../components/ThemeSwatch';
+import { MAX_CUSTOM_THEMES } from '../constants/AppConfig';
 
 interface CustomThemesListScreenProps {
   navigation: any;
@@ -26,7 +27,6 @@ interface CustomTheme {
   backgroundGradient?: string | null;
 }
 
-const MAX_CUSTOM_THEMES = 5;
 
 const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigation }) => {
   const { appThemeColor, backgroundColor, textColor, sectionBgColor, borderColor } = useAppTheme();
@@ -168,12 +168,7 @@ const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigat
     );
   };
 
-  // Generate placeholders if we have less than MAX_CUSTOM_THEMES
-  const placeholdersNeeded = Math.max(0, MAX_CUSTOM_THEMES - customThemes.length);
-  const allItems = [
-    ...customThemes,
-    ...Array(placeholdersNeeded).fill(null).map((_, index) => ({ id: `placeholder-${index}`, isPlaceholder: true })),
-  ];
+  const allItems = customThemes;
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
@@ -202,17 +197,11 @@ const CustomThemesListScreen: React.FC<CustomThemesListScreenProps> = ({ navigat
         {/* Your Themes List */}
         {allItems.length > 0 && (
           <>
-            <Text style={[styles.librarySectionHeader, { color: textColor }]}>YOUR THEMES</Text>
+            <Text style={[styles.librarySectionHeader, { color: textColor }]}>
+              YOUR THEMES · {allItems.length} OF {MAX_CUSTOM_THEMES}
+            </Text>
             <View style={[styles.themesGroup, { backgroundColor: sectionBgColor }]}>
               {allItems.map((item) => {
-                if ('isPlaceholder' in item && item.isPlaceholder) {
-                  return (
-                    <View key={item.id} style={[styles.placeholderButton, { borderColor }]}>
-                      <Text style={[styles.placeholderText, { color: textColor }]}>Empty slot</Text>
-                    </View>
-                  );
-                }
-
                 const theme = item as CustomTheme;
                 const isSelected = selectedThemeId === theme.id;
 
